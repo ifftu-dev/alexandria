@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils/formatDateTime'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -463,12 +464,12 @@ onMounted(() => {
 <template>
   <div class="pb-10">
     <!-- Skeleton loader -->
-    <div v-if="loading" class="animate-pulse space-y-6 px-4 sm:px-6 lg:px-8">
+    <div v-if="loading" class="animate-pulse space-y-6">
       <div>
         <div class="h-8 w-56 rounded bg-muted" />
         <div class="mt-2 h-4 w-80 rounded bg-muted/60" />
       </div>
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div v-for="i in 4" :key="i" class="rounded-lg border border-border p-5">
           <div class="h-3 w-16 rounded bg-muted/50" />
           <div class="mt-3 h-8 w-12 rounded bg-muted" />
@@ -483,10 +484,10 @@ onMounted(() => {
     <!-- Loaded content -->
     <template v-else>
       <!-- Header -->
-      <div class="px-4 sm:px-6 lg:px-8">
+      <div >
         <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+            <h1 class="page-title">
               {{ t('dashboard.sync.title') }}
             </h1>
             <p class="mt-1.5 text-sm text-muted-foreground">
@@ -513,10 +514,10 @@ onMounted(() => {
       </div>
 
       <!-- Load / partial errors -->
-      <div v-if="loadError" class="mt-6 px-4 sm:px-6 lg:px-8">
+      <div v-if="loadError" class="mt-6">
         <AppAlert variant="error">{{ loadError }}</AppAlert>
       </div>
-      <div v-if="partialSyncError" class="mt-4 px-4 sm:px-6 lg:px-8">
+      <div v-if="partialSyncError" class="mt-4">
         <AppAlert variant="warning">
           {{ t('dashboard.sync.errors.partialSyncRefresh', { detail: partialSyncError }) }}
         </AppAlert>
@@ -528,7 +529,7 @@ onMounted(() => {
       <section
         v-if="activeTab === 'sync'"
         role="tabpanel"
-        class="mt-6 space-y-8 px-4 sm:px-6 lg:px-8"
+        class="mt-6 space-y-8"
       >
         <!-- Suspended replication banner (unreadable or malformed policy/strategy) -->
         <AppAlert v-if="replicationSuspended" variant="error">
@@ -582,8 +583,8 @@ onMounted(() => {
         <AppAlert v-if="syncError" variant="error">{{ syncError }}</AppAlert>
 
         <!-- Stats grid -->
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="rounded-lg border border-border bg-card p-5">
+        <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div class="rounded-lg border border-border bg-card p-4 sm:p-5">
             <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {{ t('dashboard.sync.stats.devices') }}
             </p>
@@ -592,7 +593,7 @@ onMounted(() => {
             </p>
           </div>
 
-          <div class="rounded-lg border border-border bg-card p-5">
+          <div class="rounded-lg border border-border bg-card p-4 sm:p-5">
             <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {{ t('dashboard.sync.stats.queue') }}
             </p>
@@ -604,7 +605,7 @@ onMounted(() => {
             </p>
           </div>
 
-          <div class="rounded-lg border border-border bg-card p-5">
+          <div class="rounded-lg border border-border bg-card p-4 sm:p-5">
             <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {{ t('dashboard.sync.stats.autoSync') }}
             </p>
@@ -620,12 +621,12 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="rounded-lg border border-border bg-card p-5">
+          <div class="rounded-lg border border-border bg-card p-4 sm:p-5">
             <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {{ t('dashboard.sync.stats.lastSync') }}
             </p>
             <p class="mt-2 text-sm font-semibold text-foreground break-words">
-              {{ status?.last_sync ?? t('dashboard.sync.stats.never') }}
+              {{ formatDateTime(status?.last_sync, $i18n.locale) || t('dashboard.sync.stats.never') }}
             </p>
           </div>
         </div>
@@ -1112,7 +1113,7 @@ onMounted(() => {
                   <p class="mt-0.5 text-xs text-muted-foreground">
                     {{ t('dashboard.sync.paired.tables', { count: d.tables_synced }, d.tables_synced) }}
                     <template v-if="d.last_synced">
-                      {{ t('dashboard.sync.paired.last', { time: d.last_synced }) }}
+                      {{ t('dashboard.sync.paired.last', { time: formatDateTime(d.last_synced, $i18n.locale) }) }}
                     </template>
                   </p>
                 </div>
@@ -1185,7 +1186,7 @@ onMounted(() => {
       <section
         v-else-if="activeTab === 'backup'"
         role="tabpanel"
-        class="mt-6 space-y-8 px-4 sm:px-6 lg:px-8"
+        class="mt-6 space-y-8"
       >
         <AppAlert variant="info">
           {{ t('dashboard.sync.backup.scopeAlert') }}
@@ -1500,7 +1501,7 @@ onMounted(() => {
       <section
         v-else
         role="tabpanel"
-        class="mt-6 space-y-6 px-4 sm:px-6 lg:px-8"
+        class="mt-6 space-y-6"
       >
         <div class="rounded-lg border border-border bg-card p-6 space-y-4">
           <div>

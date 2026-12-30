@@ -6,6 +6,10 @@
 //! [`install`] gives the hidden window the theme background and shows it after
 //! [`SHOW_FALLBACK`] if the webview never got that far.
 //!
+//! On iOS the launch screen fades into the webview before WebKit has painted
+//! the page, and an opaque `WKWebView` is white until then. There [`install`]
+//! gives the webview the launch screen's own adaptive colour.
+//!
 //! The iOS launch screen and the Android splash/window background carry the
 //! same colours as native resources; the test below keeps all of them in step.
 
@@ -15,7 +19,7 @@ use tauri::Theme;
 /// Web first-paint background in light mode (`index.html`).
 pub const LIGHT_BACKGROUND: Color = Color(0xf7, 0xf6, 0xf3, 0xff);
 /// Web first-paint background in dark mode (`index.html`).
-pub const DARK_BACKGROUND: Color = Color(0x11, 0x18, 0x27, 0xff);
+pub const DARK_BACKGROUND: Color = Color(0x00, 0x00, 0x00, 0xff);
 
 /// Shows the window even if the webview never runs its first-paint handoff.
 #[cfg(desktop)]
@@ -53,6 +57,58 @@ pub fn install<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     });
 }
 
+/// The asset catalogue colour behind the iOS launch screen
+/// (`LaunchScreen.storyboard`), light and dark.
+#[cfg(any(target_os = "ios", test))]
+const IOS_LAUNCH_COLOR: &std::ffi::CStr = c"LaunchBackground";
+
+/// Paints the main webview like the launch screen until the page paints.
+///
+/// Tauri builds the window just before its setup hook, on the main thread, so
+/// called from there this lands before the webview's first frame.
+#[cfg(target_os = "ios")]
+pub fn install<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use tauri::Manager;
+
+    let Some(webview) = app.get_webview_window("main") else {
+        return;
+    };
+    let painted = webview.with_webview(|platform| {
+        // SAFETY: WRY owns a live WKWebView for the duration of this callback,
+        // which runs on the main thread. `stringWithUTF8String:` gets a
+        // NUL-terminated string, and `colorNamed:` may return nil.
+        unsafe {
+            let name: Retained<AnyObject> = objc2::msg_send![
+                objc2::class!(NSString),
+                stringWithUTF8String: IOS_LAUNCH_COLOR.as_ptr()
+            ];
+            let color: Option<Retained<AnyObject>> =
+                objc2::msg_send![objc2::class!(UIColor), colorNamed: &*name];
+            match color {
+                Some(color) => paint(&*(platform.inner() as *const AnyObject), &color),
+                None => log::warn!("launch background colour is missing from the app bundle"),
+            }
+        }
+    });
+    if let Err(e) = painted {
+        log::warn!("launch webview background: {e}");
+    }
+}
+
+/// Shows `color` wherever the page has not painted. An opaque webview would
+/// fill that with white instead.
+///
+/// # Safety
+/// `webview` must be a live `UIView` and `color` a live `UIColor`, on the main
+/// thread.
+#[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
+unsafe fn paint(webview: &objc2::runtime::AnyObject, color: &objc2::runtime::AnyObject) {
+    let _: () = objc2::msg_send![webview, setOpaque: false];
+    let _: () = objc2::msg_send![webview, setBackgroundColor: color];
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,9 +141,9 @@ mod tests {
     fn native_launch_surfaces_match_the_web_first_paint() {
         let first_paint = read("../index.html");
         assert!(first_paint.contains("'#f7f6f3'"), "index.html light paint");
-        assert!(first_paint.contains("'#111827'"), "index.html dark paint");
+        assert!(first_paint.contains("'#000000'"), "index.html dark paint");
         assert_eq!(hex(LIGHT_BACKGROUND), "#f7f6f3");
-        assert_eq!(hex(DARK_BACKGROUND), "#111827");
+        assert_eq!(hex(DARK_BACKGROUND), "#000000");
 
         let res = "gen/android/app/src/main/res";
         let light = read(&format!("{res}/values/colors.xml"));
@@ -129,7 +185,65 @@ mod tests {
             assert!(night.contains(&c), "iOS dark component {c}");
         }
         let storyboard = read("gen/apple/LaunchScreen.storyboard");
-        assert!(storyboard.contains("name=\"launchbackground\""));
+        let name = IOS_LAUNCH_COLOR.to_str().unwrap().to_lowercase();
+        assert_eq!(name, "launchbackground");
+        assert!(storyboard.contains(&format!("key=\"backgroundcolor\" name=\"{name}\"")));
         assert!(!storyboard.contains("systembackgroundcolor"));
+    }
+
+    #[test]
+    fn setup_paints_the_ios_webview_before_other_work() {
+        let setup = read("src/lib.rs");
+        let call = setup
+            .find("#[cfg(any(desktop, target_os = \"ios\"))]\n            launch_window::install(app.handle());")
+            .expect("setup installs the launch handoff on desktop and iOS");
+        let state = setup.find("app.manage(app_state)").expect("app state");
+        assert!(call < state);
+    }
+
+    /// Stands in for the `WKWebView`: records what [`paint`] asks of it.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn paint_makes_the_webview_show_the_launch_colour() {
+        use objc2::rc::Retained;
+        use objc2::runtime::{AnyObject, NSObject};
+        use objc2::{define_class, msg_send, AnyThread, DefinedClass};
+        use std::cell::Cell;
+
+        struct Seen {
+            opaque: Cell<bool>,
+            color: Cell<*const AnyObject>,
+        }
+        define_class!(
+            // SAFETY: NSObject has no subclassing requirements, and the class
+            // does not implement Drop.
+            #[unsafe(super(NSObject))]
+            #[name = "AlexandriaLaunchPaintProbe"]
+            #[ivars = Seen]
+            struct Probe;
+
+            impl Probe {
+                #[unsafe(method(setOpaque:))]
+                fn set_opaque(&self, opaque: bool) {
+                    self.ivars().opaque.set(opaque);
+                }
+                #[unsafe(method(setBackgroundColor:))]
+                fn set_background_color(&self, color: &AnyObject) {
+                    self.ivars().color.set(color);
+                }
+            }
+        );
+
+        let probe = Probe::alloc().set_ivars(Seen {
+            opaque: Cell::new(true),
+            color: Cell::new(std::ptr::null()),
+        });
+        // SAFETY: plain NSObject initialisers; the probe answers both setters.
+        let (probe, color): (Retained<Probe>, Retained<NSObject>) =
+            unsafe { (msg_send![super(probe), init], NSObject::new()) };
+        let color: &AnyObject = &color;
+        unsafe { paint(&probe, color) };
+        assert!(!probe.ivars().opaque.get());
+        assert!(std::ptr::eq(probe.ivars().color.get(), color));
     }
 }

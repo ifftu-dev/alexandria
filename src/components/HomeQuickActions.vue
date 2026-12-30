@@ -6,7 +6,7 @@ import { useAccountStatus } from '@/composables/useAccountStatus'
 import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import { AppButton, AppModal } from '@/components/ui'
 
-const props = defineProps<{ teaching?: boolean }>()
+const props = defineProps<{ teaching?: boolean; compact?: boolean }>()
 const { status } = useAccountStatus()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
@@ -91,6 +91,9 @@ onUnmounted(() => document.removeEventListener('pointerdown', onOutside))
     <AppButton
       ref="trigger"
       size="sm"
+      :icon="compact"
+      :aria-label="$t('dashboard.quick.new')"
+      :class="{ 'min-w-11': compact }"
       class="min-h-11 md:min-h-10"
       data-testid="quick-actions"
       data-tour="new"
@@ -100,8 +103,8 @@ onUnmounted(() => document.removeEventListener('pointerdown', onOutside))
       @click="toggle"
     >
       <svg class="size-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
-      {{ $t('dashboard.quick.new') }}
-      <svg class="size-3.5 opacity-80 transition-transform duration-(--duration-base) ease-(--ease-settle)" :class="{ 'rotate-180': open }" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+      <template v-if="!compact">{{ $t('dashboard.quick.new') }}</template>
+      <svg v-if="!compact" class="size-3.5 opacity-80 transition-transform duration-(--duration-base) ease-(--ease-settle)" :class="{ 'rotate-180': open }" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
     </AppButton>
     <Transition name="motion-pop">
       <div

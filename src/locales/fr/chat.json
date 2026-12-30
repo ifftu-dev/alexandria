@@ -66,10 +66,10 @@
     "goal": "Objectif · {title}",
     "attachGoal": "Utiliser cet objectif",
     "note": "Note · {title}",
-    "notebook": "Notebook · {title}",
-    "notebookSection": "From your notebook",
-    "attachEntireNotebook": "Attach entire notebook",
-    "searchNotes": "Filter notes…"
+    "notebook": "Carnet · {title}",
+    "notebookSection": "Depuis votre carnet",
+    "attachEntireNotebook": "Joindre tout le carnet",
+    "searchNotes": "Filtrer les notes…"
   },
   "review": {
     "title": "Vérifier avant d'envoyer",
@@ -185,7 +185,7 @@
     "endpoint": "URL de base de l'API",
     "model": "Modèle",
     "modelPlaceholder": "llama3.1:8b",
-    "apiKey": "API key",
+    "apiKey": "Clé API",
     "apiKeyOptional": "API key (facultative)",
     "contextTokens": "Fenêtre de contexte (tokens, facultatif)",
     "contextHint": "Laisse vide pour supposer 8 000 tokens.",
@@ -282,7 +282,7 @@
     "deleteTitle": "Supprimer cette note ?",
     "deleteBody": "Elle est effacée de cet appareil. Le chat d'où elle vient ne change pas.",
     "fromChat": "Issue d'un chat",
-    "untitledNote": "Note"
+    "untitledNote": "Note sans titre"
   },
   "actions": {
     "asking": "Le chat demande à",

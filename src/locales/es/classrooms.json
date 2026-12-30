@@ -14,7 +14,7 @@
   },
   "create": {
     "title": "Crear clase",
-    "nameLabel": "Nombre del clase",
+    "nameLabel": "Nombre de la clase",
     "namePlaceholder": "p. ej. Matemáticas avanzadas",
     "descriptionLabel": "Descripción",
     "descriptionPlaceholder": "¿De qué trata esta clase?",
@@ -40,7 +40,7 @@
     "account": "Cuenta"
   },
   "settings": {
-    "title": "Ajustes del clase",
+    "title": "Ajustes de la clase",
     "inviteCode": "Invitación",
     "inviteHint": "Comparte esta invitación. Quien la use pide unirse, y tú o un moderador decidís.",
     "membersHeading": "Miembros",
@@ -56,10 +56,10 @@
     "confirmArchive": "¿Archivar esta clase? Esto no se puede deshacer.",
     "confirmLeave": "¿Abandonar esta clase?",
     "personalPreferences": {
-      "title": "Preferencias personales del clase",
+      "title": "Preferencias personales de la clase",
       "scopeBadge": "Preferencia personal",
       "subtitle": "Cambia solo cómo ves esta clase. Las reglas compartidas, canales y permisos de los miembros no se modifican.",
-      "resetAllRoom": "Restablecer ajustes del clase",
+      "resetAllRoom": "Restablecer ajustes de la clase",
       "removeOverride": "Quitar ajuste",
       "resetDefault": "Restablecer",
       "pinLabel": "Fijar clase",
@@ -78,7 +78,7 @@
     "inviteCopied": "Copiado",
     "roleLabel": "Rol",
     "details": {
-      "title": "Datos del clase",
+      "title": "Datos de la clase",
       "hint": "Todos los miembros los ven.",
       "saved": "Guardado. Los miembros recibirán el cambio la próxima vez que estén en línea.",
       "saveFailed": "No se pudieron guardar los cambios."
@@ -129,7 +129,7 @@
   "join": {
     "open": "Unirse con una invitación",
     "title": "Unirse con una invitación",
-    "hint": "Pega la invitación que alguien te compartió. El propietario del clase o un moderador te dejará entrar.",
+    "hint": "Pega la invitación que alguien te compartió. El propietario de la clase o un moderador te dejará entrar.",
     "inviteLabel": "Invitación",
     "invitePlaceholder": "alexandria-classroom:…",
     "messageLabel": "Mensaje (opcional)",

@@ -28,3 +28,23 @@ test('production settings omit the developer switch on a direct link', async ({ 
   await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
   await expect(page.getByRole('switch', { name: 'Use local decisions only' })).toHaveCount(0)
 })
+
+for (const [device, viewport] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 360, height: 780 }]] as const) {
+  test(`a published alpha lists test data without other developer tools on ${device}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await page.goto('/tests/desktop-ui/?screen=system-settings&path=/settings&testData')
+    // Not promoted: the default Essentials view leaves it out, Advanced has it.
+    await expect(page.getByTestId('hub-tier-essentials')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('[data-settings-list]').getByText('Developer', { exact: true })).toHaveCount(0)
+    await page.getByTestId('hub-tier-advanced').click()
+    await page.locator('[data-settings-list]').getByText('Developer', { exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Test data', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Seed everything' })).toBeVisible()
+    for (const name of ['Example discussion', 'Example class', 'Community council (demo)']) await expect(page.getByText(name, { exact: true })).toBeVisible()
+    await expect(page.getByRole('switch', { name: 'Use local decisions only' })).toHaveCount(0)
+    await expect(page.getByText('Alexandria Cloud address')).toHaveCount(0)
+
+    await page.goto('/tests/desktop-ui/?screen=system-settings&path=/settings/advanced&testData')
+    await expect(page.getByText('Alexandria Cloud address').first()).toBeVisible()
+  })
+}

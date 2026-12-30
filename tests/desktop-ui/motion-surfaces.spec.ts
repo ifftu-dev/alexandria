@@ -18,7 +18,7 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
     await expect(page.locator('output')).toHaveText('/courses/course-sorting')
 
     await sidebar.getByRole('button', { name: 'Home', exact: true }).click()
-    await expectPressFeedback(page, page.getByRole('button', { name: /Algorithms foundations/ }), mode)
+    await expectPressFeedback(page, page.getByTestId('home-widget-upcoming_deadlines').getByRole('button', { name: /Algorithms foundations/ }), mode)
 
     await page.goto('/tests/desktop-ui/?screen=motion-surfaces&path=/courses')
     await setMode(page, mode)
@@ -98,7 +98,7 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
     expectMotion(entry, mode)
     const continueCard = page.getByTestId('home-learning-card').filter({ has: page.getByRole('link', { name: /Sorting algorithms/ }) })
     await expect(continueCard).toHaveCSS('opacity', '1')
-    await expect(page.getByRole('button', { name: /Algorithms foundations/ })).toHaveCSS('opacity', '1')
+    await expect(page.getByTestId('home-widget-upcoming_deadlines').getByRole('button', { name: /Algorithms foundations/ })).toHaveCSS('opacity', '1')
 
     await page.goto('/tests/desktop-ui/?screen=motion-surfaces&path=/courses')
     await setMode(page, mode)
@@ -124,7 +124,10 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
     await expect(cards).toHaveCount(2)
 
     const algorithms = cards.filter({ hasText: 'Algorithms foundations' })
+    // Remove belongs to the opened goal, away from an accidental tap.
     const remove = algorithms.getByRole('button', { name: 'Remove' })
+    await expect(remove).toHaveCount(0)
+    await algorithms.getByRole('button', { name: /Algorithms foundations/ }).click()
     await expect(remove).toHaveCSS('opacity', '1')
     expectMotion(await motionAfter(remove, page.locator('[data-goal-grid]')), mode)
     await expect(page.getByRole('status').filter({ hasText: 'Removed “Algorithms foundations” from your goals.' })).toBeVisible()

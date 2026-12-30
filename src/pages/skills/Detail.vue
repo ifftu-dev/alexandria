@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useSkillAtlas } from '@/composables/useSkillAtlas'
 import { useGoals } from '@/composables/useGoals'
 import { AppBadge, AppButton, EmptyState } from '@/components/ui'
@@ -159,14 +160,17 @@ const relationLabels: Record<string, string> = {
   complementary: t('skills.detail.relation.complementary'),
   alternative: t('skills.detail.relation.alternative'),
 }
+
+function back() { useSkillAtlas().returnToAtlas(router) }
+usePhoneTopBar(() => ({ back }))
 </script>
 
 <template>
   <div>
     <!-- Back button -->
     <button
-      class="mb-6 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-      @click="useSkillAtlas().returnToAtlas(router)"
+      class="page-back mb-6 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+      @click="back"
     >
       <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />

@@ -67,8 +67,8 @@
       "complementary": "Complémentaire",
       "alternative": "Alternative"
     },
-    "relatedContent": "Related content",
-    "relatedOpinions": "Discussions in this field",
+    "relatedContent": "Contenu associé",
+    "relatedOpinions": "Discussions dans ce domaine",
     "assessNext": "Passer au niveau suivant",
     "orCourse": "ou apprenez-la dans un cours ci-dessous"
   },
@@ -81,6 +81,7 @@
     "addMore": "Ajouter d'autres",
     "chooseFile": "Choisir un fichier",
     "filePlaceholder": "PDF, image ou texte — conservé comme preuve",
+    "noTextFromFile": "Nous n’avons pas pu lire de texte dans ce fichier. Collez plutôt le texte dans la zone ci-dessous.",
     "textPlaceholder": "Collez le texte du document ici (requis pour les PDF / images)…",
     "findSkills": "Trouver des compétences",
     "noSkillsFound": "Aucune compétence correspondante trouvée — essayez d'ajouter plus de détails.",
@@ -110,8 +111,8 @@
     "goalBadge": "★ objectif",
     "empty": "Rien à apprendre — vous avez déjà tout prouvé dans cet objectif.",
     "noCourse": "Aucun cours ne couvre encore ceci.",
-    "assess": "Assess",
-    "cooldownUntil": "in {when}"
+    "assess": "Évaluer",
+    "cooldownUntil": "dans {when}"
   },
   "atlas": {
     "bloomSummary": "Mise en évidence de {level} · Correspondances dans la liste : {count}. Les autres compétences restent accessibles.",

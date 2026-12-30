@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { AppAlert, AppSpinner, EmptyState } from '@/components/ui'
 import ProfileHeader from '@/components/profile/ProfileHeader.vue'
 import { useLocalApi } from '@/composables/useLocalApi'
@@ -16,6 +17,7 @@ function goBack() {
   if (router.options.history.state.back) router.back()
   else void router.push({ name: 'courses' })
 }
+usePhoneTopBar(() => ({ back: goBack }))
 
 const did = computed(() => String(route.params.id ?? ''))
 interface TeachingCourse {
@@ -60,7 +62,7 @@ watch([did, activeProfileId], async ([instructor], _, onCleanup) => {
 
 <template>
   <div class="space-y-6">
-    <button type="button" class="text-xs text-muted-foreground hover:text-foreground" @click="goBack">
+    <button type="button" class="page-back text-xs text-muted-foreground hover:text-foreground" @click="goBack">
       ‹ {{ $t('common.actions.back') }}
     </button>
     <AppSpinner v-if="loading" size="lg" :label="$t('profile.fetching')" />

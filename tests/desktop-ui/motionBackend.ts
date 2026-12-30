@@ -27,7 +27,11 @@ import type { SettingEntry } from '@/composables/useSettings'
  * duplicate enrolment. `resumeCount` keeps only that many of the most recent
  * started courses, or adds older started ones after them.
  */
-export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null }: {
+export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, publishedTestData = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null, workspaces = false, workspaceFailures = 0 }: {
+  /** Two private workspaces: one with an item of each kind, one empty with a long name. */
+  workspaces?: boolean
+  /** How many workspace switches fail before one works. */
+  workspaceFailures?: number
   chatEntry?: string
   homeLayout?: string
   started?: boolean
@@ -37,6 +41,8 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
   resumeCount?: number | null
   covers?: Record<string, string> | null
   developerBuild?: boolean
+  /** A published test-network alpha: test data, but no other developer tools. */
+  publishedTestData?: boolean
   previewPack?: string | null
   callKind?: TutoringSessionInfo['kind']
   inCall?: boolean
@@ -245,6 +251,7 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     entry('ui.haptics', 'device', 'bool', 'true'),
     entry('ui.accent', 'sync', 'string', 'indigo'),
     entry('ui.density', 'sync', 'string', 'comfortable'),
+    entry('ui.dark_depth', 'device', 'string', 'pitch'),
     entry('ui.font_scale', 'sync', 'string', 'md'),
     entry('ui.high_contrast', 'device', 'bool', 'false'),
     entry('ui.reduce_transparency', 'device', 'bool', 'false'),
@@ -261,7 +268,10 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     entry('dashboard.widget_config_mobile', 'sync', 'json', '{}'),
     entry('home.section_order_desktop', 'sync', 'json', '[]'),
     entry('home.section_order_mobile', 'sync', 'json', '[]'),
-    entry('workspaces.list', 'sync', 'json', '[]'),
+    { ...entry('workspaces.list', 'sync', 'json', '[]'), ...workspaces && { is_default: false, current_value: JSON.stringify([
+      { id: 'ws-exam', name: 'Exam prep', description: 'Sorting before Friday', color: 'rose', course_ids: ['course-sorting'], goal_ids: ['goal-algorithms'], classroom_ids: ['classroom-fixture'], created_at: '2026-11-01' },
+      { id: 'ws-empty', name: 'Weekend reading and other long projects', description: '', color: 'sky', course_ids: [], goal_ids: [], classroom_ids: [], created_at: '2026-11-02' },
+    ]) } },
     entry('workspaces.active_id', 'device', 'string', 'all'),
     { ...entry('ui.chat_entry', 'sync', 'string', 'tab'), current_value: chatEntry ?? 'tab', is_default: (chatEntry ?? 'tab') === 'tab' },
     { ...entry('ui.home_card_layout', 'sync', 'string', 'row'), current_value: homeLayout ?? 'row', is_default: (homeLayout ?? 'row') === 'row' },
@@ -456,6 +466,12 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     guardian_get_notebook: { display_name: 'Asha', cover: { cover_preset: 'paper_fox', cover_image: null, cover_story: '', accent_color: 'copper', chart_pattern: 'solid' }, highlight: null, last_received_at: null, recommendation: null },
     guardian_list_links: links, guardian_get_child_activity: [], guardian_sync_now: 0,
     resolve_display_names: {}, resolve_profiles: {},
+    course_notes_list_all: [{ id: 'note-1', course_id: 'course-sorting', course_title: 'Sorting algorithms', element_id: 'reading-1', element_title: 'Insertion sort',
+      title: null, body: 'Insertion sort keeps the left side sorted.', origin: 'learner', anchor_kind: 'lesson', anchor_label: null, anchor_subscreen: null,
+      video_timestamp_seconds: null, created_at: '2026-11-04', updated_at: '2026-11-04' }],
+    notebook_questions: [{ id: 'recall-1', question_text: 'Why is merge sort stable?', course_id: 'course-sorting', element_id: 'reading-1', lesson_title: 'Merge sort' }],
+    chat_list_artifacts: [],
+    hiring_interviews: { items: [], problems: [] }, hiring_offers: { items: [], problems: [] }, hiring_history: [], interview_panel_seats: [],
     list_discussions: discussions, list_opinions: [],
   }
 
@@ -479,7 +495,12 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
           return instructor ? [{ course_id: item.id, title: item.title, kind: item.kind, instructor }] : []
         })
       }
-      case 'dev_seed_catalog': return { enabled: developerBuild, resources: [] }
+      case 'developer_access': return { test_data: developerBuild || publishedTestData, tools: developerBuild }
+      case 'dev_seed_catalog': return { enabled: developerBuild || publishedTestData, resources: publishedTestData ? [
+        { id: 'thread:example', title: 'Example discussion', category: 'Discussions', description: 'Example post', dependencies: [], installed: false },
+        { id: 'joined-classroom:example', title: 'Example class', category: 'Classes', description: 'A class to look at', dependencies: [], installed: false },
+        { id: 'council:demo', title: 'Community council (demo)', category: 'Governance', description: 'Demo council', dependencies: [], installed: false },
+      ] : [] }
       case 'keyword_search': return args?.query === 'sort alg' ? [
         { kind: 'course', id: courses[0]!.id, title: courses[0]!.title },
         { kind: 'skill', id: skills[0]!.id, title: skills[0]!.name },
@@ -505,6 +526,10 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
         return null
       case 'list_settings': return structuredClone(settings)
       case 'set_setting': {
+        if (args?.key === 'workspaces.active_id' && workspaceFailures > 0) {
+          workspaceFailures--
+          throw new Error('disk full')
+        }
         const found = settings.find(item => item.key === args?.key)
         if (found) {
           found.current_value = String(args?.value)

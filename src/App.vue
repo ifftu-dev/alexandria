@@ -104,7 +104,7 @@ function onWheel(e: WheelEvent) {
 
 const route = useRoute()
 const router = useRouter()
-const { initialize, isUnlocked, isLockBlocked, lockState, lockProfile } = useProfiles()
+const { initialize, profiles, isUnlocked, isLockBlocked, lockState, lockProfile } = useProfiles()
 const { refreshAccountStatus } = useAccountStatus()
 installP2PAutostart()
 const { stage: startupStage, errorCode: startupErrorCode, failedStage: startupFailedStage } = useStartupDiagnostics()
@@ -314,8 +314,8 @@ onUnmounted(() => {
 
 <template>
   <SkillAtlasHost />
-  <AppOpening :ready="ready || showLockScreen" />
-  <AppLockScreen v-if="showLockScreen" :state="lockState === 'failed' ? 'failed' : 'locking'" @retry="retryLock" />
+  <AppOpening :ready="ready || showLockScreen" :failed="!ready && !showLockScreen && startupErrorCode !== null" />
+  <AppLockScreen v-if="showLockScreen" :profiles="profiles" :state="lockState === 'failed' ? 'failed' : 'locking'" @retry="retryLock" />
   <AppStartupStatus
     v-else-if="!ready"
     :stage="startupFailedStage ?? startupStage"

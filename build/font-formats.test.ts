@@ -42,7 +42,7 @@ describe('bundled font formats', () => {
   })
 
   it('preserves all installed subsets and weights imported by the application', () => {
-    const main = readFileSync(resolve(root, 'src/main.ts'), 'utf8')
+    const main = readFileSync(resolve(root, 'src/assets/scriptFonts.ts'), 'utf8')
     const imports = [...main.matchAll(/import '(@fontsource\/[^']+\.css)'/g)].map(match => match[1]!)
     expect(imports.length).toBeGreaterThan(0)
     let faces = 0

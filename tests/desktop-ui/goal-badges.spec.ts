@@ -53,7 +53,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 360, height: 780 
       await openShell(page, '/goals', { viewport, persistSettings: true })
       expect(await artwork(goal)).toBe(saved)
       await navigateShell(page, '/home')
-      const homeGoal = page.getByRole('button', { name: /Algorithms foundations/ })
+      const homeGoal = page.getByTestId('home-widget-upcoming_deadlines').getByRole('button', { name: /Algorithms foundations/ })
       expect(await artwork(homeGoal)).toBe(saved)
       await homeGoal.click()
       await expect(page.getByRole('dialog', { name: 'Algorithms foundations' })).toBeVisible()

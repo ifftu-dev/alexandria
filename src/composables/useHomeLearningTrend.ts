@@ -56,18 +56,24 @@ export function homeLearningHeadline(trend: ReturnType<typeof useHomeLearningTre
   }
 }
 
-export function useHomeLearningTrend(enrollments: Readonly<Ref<readonly Enrollment[]>>, enabled: Readonly<Ref<boolean>>) {
+export type HomeLearningTrend = ReturnType<typeof summarizeHomeLearning> & {
+  partial: boolean
+  unavailable: boolean
+  historyStart: number
+}
+
+/** `trend` can be kept by the caller: it shows until a newer one is worked out for the same profile. */
+export function useHomeLearningTrend(
+  enrollments: Readonly<Ref<readonly Enrollment[]>>,
+  enabled: Readonly<Ref<boolean>>,
+  trend: Ref<HomeLearningTrend | null> = shallowRef(null),
+) {
   const { invoke } = useLocalApi()
   const { activeProfile, activeProfileId } = useProfiles()
-  const trend = shallowRef<(ReturnType<typeof summarizeHomeLearning> & {
-    partial: boolean
-    unavailable: boolean
-    historyStart: number
-  }) | null>(null)
 
   let oldProfileEnrollments: readonly Enrollment[] | undefined
   watch([enabled, enrollments, activeProfileId], async ([show, enrolled, profileId], previous, onCleanup) => {
-    trend.value = null
+    if (!show || (previous.length && previous[2] !== profileId)) trend.value = null
     // When a profile changes, wait for Home's enrolment list for the new session.
     if (previous?.[2] !== profileId) oldProfileEnrollments = previous?.[1]
     if (!show || !profileId || enrolled === oldProfileEnrollments) return

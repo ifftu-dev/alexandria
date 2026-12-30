@@ -100,7 +100,7 @@ describe('Developer seed picker', () => {
   it('opens seeded discussion and proposal drafts by their draft row id', async () => {
     const drafts: SeedResource[] = [
       { id: 'draft:testing', title: 'Which tests earn their maintenance cost?', category: 'Discussions', description: 'Prompt', dependencies: [], installed: true },
-      { id: 'proposal:civics', title: 'Proposal: require a source list', category: 'Proposals', description: 'Civic Engagement · Prompt', dependencies: [], installed: true },
+      { id: 'proposal:civics', title: 'Proposal: require a source list', category: 'Proposal drafts', description: 'Civic Engagement · Prompt', dependencies: [], installed: true },
       { id: 'bank:js', title: 'JS questions', category: 'Assessments', description: 'Questions', dependencies: [], installed: true },
     ]
     mocks.invoke.mockImplementation(async (command: string) => {
@@ -110,7 +110,23 @@ describe('Developer seed picker', () => {
     const RouterLink = defineComponent({ props: { to: { type: Object as () => { query: { seedDraft: string } }, required: true } }, setup: (p) => () => h('a', { 'data-seed': p.to.query.seedDraft }) })
     const wrapper = mount(DeveloperSeedsPanel, { global: { stubs: { RouterLink } } }); await flushPromises()
     expect(wrapper.findAll('a[data-seed]').map(a => a.attributes('data-seed'))).toEqual(['testing', 'proposal-civics'])
-    expect(wrapper.findAll('option').map(o => o.text())).toContain('Proposals')
+    expect(wrapper.findAll('option').map(o => o.text())).toContain('Proposal drafts')
+  })
+
+  it('filters to discussions, classes and governance and links to each screen', async () => {
+    const seeds: SeedResource[] = [
+      { id: 'thread:arrays-first', title: 'Arrays first', category: 'Discussions', description: 'Example post', dependencies: [], installed: true },
+      { id: 'joined-classroom:paper-circle', title: 'Paper circle', category: 'Classes', description: 'Example class', dependencies: [], installed: true },
+      { id: 'council:demo', title: 'Community council (demo)', category: 'Governance', description: 'Example proposals', dependencies: [], installed: true },
+    ]
+    mocks.invoke.mockResolvedValue({ enabled: true, resources: seeds })
+    const RouterLink = defineComponent({ props: { to: { type: Object as () => { path: string }, required: true } }, setup: (p, { slots }) => () => h('a', { href: p.to.path }, slots.default?.()) })
+    const wrapper = mount(DeveloperSeedsPanel, { global: { stubs: { RouterLink } } }); await flushPromises()
+    for (const [category, href, label] of [['Discussions', '/discussions', 'Open Discussions'], ['Classes', '/classrooms', 'Open Classes'], ['Governance', '/community', 'Open Community']]) {
+      await wrapper.find('select').setValue(category)
+      const links = wrapper.findAll('a')
+      expect(links.map(a => [a.attributes('href'), a.text()])).toEqual([[href, label]])
+    }
   })
 
   it('keeps hidden selections when filters change and clears them explicitly', async () => {

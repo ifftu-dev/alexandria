@@ -1,7 +1,7 @@
 {
   "developer": {
     "localDecisions": "Usar solo decisiones locales",
-    "localDecisionsHelp": "Usa las reglas de Alexandria para las sugerencias, el orden de los resultados de búsqueda y las revisiones. Este perfil dejará de hacer llamadas a Jev en este dispositivo."
+    "localDecisionsHelp": "Usa las reglas integradas de Alexandria para las sugerencias, el orden de los resultados de búsqueda y las revisiones. Este perfil dejará de usar comprobaciones de IA en este dispositivo."
   },
   "searchPack": {
     "title": "Paquete de búsqueda en el dispositivo",
@@ -47,13 +47,17 @@
         "label": "Todos los ajustes",
         "desc": "Todos los ajustes de esta cuenta"
       },
+      "integrity": {
+        "label": "Integridad",
+        "desc": "Sesiones supervisadas y las pruebas que hayas conservado"
+      },
       "organisations": {
         "label": "Organizaciones",
         "desc": "Quién puede ver tus habilidades y qué te han pedido las organizaciones"
       },
       "assistants": {
-        "label": "Assistant access",
-        "desc": "External AI assistants that can read this profile"
+        "label": "Acceso de asistentes",
+        "desc": "Asistentes de IA externos que pueden leer este perfil"
       }
     }
   },
@@ -81,7 +85,7 @@
     "published": "¡Publicado!",
     "error": "Error: {msg}",
     "avatarLabel": "Foto de perfil",
-    "avatarHint": "Arte geométrico único generado desde una semilla aleatoria.",
+    "avatarHint": "Crea un personaje o elige arte Folio.",
     "shuffleAvatar": "Mezclar"
   },
   "account": {
@@ -148,7 +152,18 @@
     "pressKeys": "Pulsa las teclas…",
     "resetToDefault": "Restablecer al valor predeterminado",
     "reset": "restablecer",
+    "shortcutsModalTitle": "Atajos de teclado",
+    "shortcutsModalHint": "Reasigna cualquiera de estos en Ajustes → Personalización.",
     "shortcutNames": {
+      "search": "Buscar",
+      "toggle-sidebar": "Mostrar u ocultar barra lateral",
+      "settings": "Abrir ajustes",
+      "nav-back": "Ir atrás",
+      "nav-forward": "Ir adelante",
+      "focus-search": "Ir a la búsqueda",
+      "switch-profile": "Cambiar de usuario",
+      "toggle-mode": "Cambiar entre modo estudiante e instructor",
+      "shortcuts-help": "Mostrar atajos de teclado",
       "toggle-chat": "Abrir o cerrar el chat"
     },
     "input": {
@@ -342,26 +357,26 @@
     "tryAgain": "Intentar de nuevo"
   },
   "assistants": {
-    "title": "Assistant access",
-    "intro": "Connect an external MCP assistant, such as Claude Code, to this profile. You choose what it may read; drafts it proposes wait for your approval in Workflows → Runs.",
-    "unavailable": "Local assistant access is unavailable. It currently requires Alexandria running on macOS or Linux.",
-    "name": "Assistant name",
-    "permissions": "Permissions",
+    "title": "Acceso de asistentes",
+    "intro": "Conecta a este perfil un asistente MCP externo, como Claude Code. Tú decides qué puede leer; los borradores que proponga esperan tu aprobación en Flujos de trabajo → Ejecuciones.",
+    "unavailable": "El acceso de asistentes locales no está disponible. Actualmente requiere que Alexandria se ejecute en macOS o Linux.",
+    "name": "Nombre del asistente",
+    "permissions": "Permisos",
     "draftsScope": "Allow reading your course titles, text lessons, instructor instructions and selected source notes.",
-    "credentialsScope": "Read your credentials: issuer, skill, dates and revocation status. The signed credential documents themselves are never shared.",
-    "proposeScope": "Also allow submitting lesson proposals for my review.",
-    "expiry": "Access expires after one hour and is revoked when you lock, switch profiles or close Alexandria. Your assistant may send what it reads to its model provider.",
-    "grant": "Grant access for one hour",
-    "ready": "Access granted",
-    "setup": "Add this server configuration to your MCP client.",
-    "setupHelp": "Use the full path to the built alexandria-mcp executable if it is not on your PATH. Keep Alexandria open. The private connection file contains the grant; do not share it.",
-    "scopeLearning": "Published courses",
-    "scopeDrafts": "Read drafts",
-    "scopeCredentials": "Credentials",
-    "scopePropose": "Propose drafts",
-    "expiresAt": "Expires {time}",
-    "revoke": "Revoke access",
-    "none": "No active assistant grants.",
+    "credentialsScope": "Leer tus credenciales: emisor, habilidad, fechas y estado de revocación. Los documentos de credenciales firmados nunca se comparten.",
+    "proposeScope": "Permitir también enviar propuestas de lección para mi revisión.",
+    "expiry": "El acceso caduca tras una hora y se revoca al bloquear, cambiar de perfil o cerrar Alexandria. Tu asistente puede enviar lo que lea a su proveedor de modelos.",
+    "grant": "Conceder acceso durante una hora",
+    "ready": "Acceso concedido",
+    "setup": "Añade esta configuración de servidor a tu cliente MCP.",
+    "setupHelp": "Usa la ruta completa al ejecutable alexandria-mcp compilado si no está en tu PATH. Mantén Alexandria abierto. El archivo privado de conexión contiene el acceso; no lo compartas.",
+    "scopeLearning": "Cursos publicados",
+    "scopeDrafts": "Leer borradores",
+    "scopeCredentials": "Credenciales",
+    "scopePropose": "Proponer borradores",
+    "expiresAt": "Caduca {time}",
+    "revoke": "Revocar acceso",
+    "none": "No hay accesos de asistente activos.",
     "learningContent": "Leer cursos publicados: el catálogo, los temarios de los cursos, el texto de las lecciones y los capítulos de video. Se pueden obtener de otros nodos hasta 20 lecciones por hora que no estén guardadas en este dispositivo. Los cuestionarios y las evaluaciones nunca se comparten.",
     "privateSkillsScope": "Incluir las habilidades que mantienes privadas en tu mapa de habilidades. Desactivado de forma predeterminada.",
     "verifyScope": "Verificar credenciales que alguien te muestra. Esto registra que se vio una presentación, para que no pueda aceptarse dos veces.",
@@ -405,6 +420,7 @@
     "allLearningDesc": "Vista predeterminada que muestra todos tus cursos, metas y clases.",
     "activeLabel": "Espacio de trabajo activo",
     "switchLabel": "Espacio de trabajo",
+    "manage": "Gestionar espacios de trabajo",
     "createTitle": "Crear espacio de trabajo",
     "nameLabel": "Nombre del espacio de trabajo",
     "namePlaceholder": "p. ej., Preparación de exámenes, Teoría musical, Habilidades laborales",
@@ -447,15 +463,15 @@
     "roleBadge": "Rol: {role}",
     "matchingSettings": "Ajustes coincidentes",
     "openSection": "Abrir sección",
-    "protectedBadge": "Protected",
-    "manageInPanel": "Open panel",
-    "dedicatedPanelOnly": "Managed in its section",
-    "secretUnset": "Not set",
-    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
-    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
-    "confirmRelaxTitle": "Confirm resetting protected setting",
-    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
-    "confirmRelaxAction": "Reset setting"
+    "protectedBadge": "Protegido",
+    "manageInPanel": "Abrir panel",
+    "dedicatedPanelOnly": "Se gestiona en su sección",
+    "secretUnset": "No definido",
+    "protectedSkippedNotice": "{count} ajustes protegidos de privacidad, seguridad, complementos, IA, compartición, integridad o mapa de habilidades no se modificaron.",
+    "undoStaleWarning": "Se canceló deshacer porque {count} ajustes cambiaron después del restablecimiento.",
+    "confirmRelaxTitle": "Confirmar el restablecimiento de un ajuste protegido",
+    "confirmRelaxBody": "Restablecer \"{label}\" puede relajar una restricción de privacidad, seguridad o protección. ¿Continuar?",
+    "confirmRelaxAction": "Restablecer ajuste"
   },
   "navigation": {
     "title": "Navegación",
@@ -556,14 +572,30 @@
       "search": "Dentro de la búsqueda",
       "floating": "Botón flotante",
       "hidden": "Oculto"
-    }
+    },
+    "highlightLabel": "Color destacado",
+    "depthLabel": "Estilo oscuro",
+    "depthPitch": "Casi negro",
+    "depthBlack": "Negro total",
+    "sight": "Ver mejor",
+    "progressShort": "Progreso en portadas",
+    "tabs": {
+      "label": "Personalización",
+      "look": "Apariencia",
+      "reading": "Lectura",
+      "home": "Inicio",
+      "navigation": "Navegación",
+      "shortcuts": "Atajos"
+    },
+    "syncedShort": "Todos tus dispositivos",
+    "deviceShort": "Solo este dispositivo"
   },
   "dashboard": {
     "title": "Panel de Inicio",
     "subtitle": "Elige qué widgets aparecen en Inicio y en qué orden. Sincronizado entre tus dispositivos.",
     "addSamples": "Añadir datos de ejemplo",
     "customizeButton": "Personalizar Inicio",
-    "customizeWidgets": "Widgets",
+    "customizeWidgets": "Módulos",
     "widgetOrder": "Orden y visibilidad de widgets",
     "visible": "Visible",
     "hidden": "Oculto",
@@ -630,8 +662,8 @@
     "places": {
       "title": "Mostrar los puntos de otras personas en",
       "reset": "Restablecer",
-      "members": "Miembros del clase",
-      "chat": "Chat del clase",
+      "members": "Miembros de la clase",
+      "chat": "Chat de la clase",
       "tutoring": "Tutoría",
       "team": "Equipo docente",
       "guardian": "Vínculos de tutela",

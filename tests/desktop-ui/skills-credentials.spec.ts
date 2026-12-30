@@ -42,8 +42,9 @@ for (const [surface, viewport] of SURFACES) {
       // Phone: the top bar names the page, so the page heading is not repeated.
       const heading = page.getByRole('main').getByRole('heading', { level: 1, name: 'Skills & Credentials' })
       if (surface === 'phone') {
-        await expect(page.getByRole('banner').getByRole('heading', { name: 'Skills', exact: true })).toBeVisible()
-        expect(await heading.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(1)
+        await expect(page.getByRole('banner').getByRole('heading', { level: 1, name: 'Skills', exact: true })).toBeVisible()
+        await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+        await expect(heading).toHaveCount(0)
       } else {
         await expect(heading).toBeVisible()
       }
@@ -147,7 +148,8 @@ test('Bloom steps replace the goal ring on Home and Goals, keeping the skill cou
 for (const [surface, viewport] of SURFACES) {
   test(`goal path steps open their skill from Home and Goals on ${surface}`, async ({ page }) => {
     await open(page, '/home', { viewport })
-    await page.getByRole('button', { name: /Front-end developer/ }).click()
+    const goals = page.getByTestId('home-widget-upcoming_deadlines')
+    await goals.getByRole('button', { name: /Front-end developer/ }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Front-end developer' })).toBeVisible()
     const skill = page.getByRole('link', { name: 'TypeScript', exact: true })
@@ -160,9 +162,9 @@ for (const [surface, viewport] of SURFACES) {
     await expect(page.getByRole('heading', { name: 'TypeScript', exact: true })).toBeVisible()
 
     await page.goBack()
-    await expect(page.getByRole('button', { name: /Front-end developer/ })).toBeVisible()
+    await expect(goals.getByRole('button', { name: /Front-end developer/ })).toBeVisible()
     await expect(dialog).toBeHidden()
-    await page.getByRole('button', { name: /Data engineer/ }).click()
+    await goals.getByRole('button', { name: /Data engineer/ }).click()
     await dialog.getByRole('link', { name: 'Sorting algorithms', exact: true }).click()
     await expect(page).toHaveURL(/#\/learn\/course-sorting(?:\?|$)/)
     await expect(dialog).toBeHidden()
@@ -190,6 +192,9 @@ test('the skill page shows the learner\'s level with the way to the next one', a
 
 test('the profile lists the learner\'s skills for the talent index instead of saying there are none', async ({ page }) => {
   await open(page, '/profile', { viewport: PHONE })
+  await expect(page.getByTestId('listing-availability')).toContainText('No Alexandria Cloud is set up')
+  await expect(page.getByRole('button', { name: 'Publish now' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Save choices' })).toBeEnabled()
   await expect(page.getByText('Skills employers could find you by')).toBeVisible()
   await expect(page.getByRole('checkbox', { name: /Sorting Algorithms/ })).toBeVisible()
   await expect(page.getByText(/don.t have any (verified )?skills/)).toHaveCount(0)

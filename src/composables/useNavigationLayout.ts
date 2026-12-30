@@ -10,6 +10,8 @@ export type NavSurfaceRole = 'learner' | 'instructor' | 'guardian'
 
 export type NavDestinationId =
   | 'home'
+  | 'learn'
+  | 'live'
   | 'goals'
   | 'opportunities'
   | 'skills'
@@ -46,6 +48,10 @@ export interface NavDestination {
   icon: string
   roles: NavSurfaceRole[]
   requiresInstructor?: boolean
+  /** Destinations a phone hub already holds, so More leaves them out while the hub is in the bar. */
+  contains?: readonly NavDestinationId[]
+  /** Other sections this tab stands for, unless a tab of their own is in the bar. */
+  alsoActiveOn?: readonly string[]
   alwaysLastOnMobile?: boolean
   supportsDesktopSidebar?: boolean
   supportsTopBarPin?: boolean
@@ -100,9 +106,31 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     supportsTopBarPin: true,
     supportsLanding: true,
   },
+  // The learner's phone hubs. Desktop keeps the separate destinations they hold.
+  {
+    id: 'learn',
+    path: '/learn',
+    labelKey: 'nav.primary.learn',
+    descKey: 'nav.more.learnDesc',
+    icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
+    roles: ['learner'],
+    contains: ['courses'],
+    alsoActiveOn: ['/courses', '/learning'],
+  },
+  {
+    id: 'live',
+    path: '/live',
+    labelKey: 'nav.primary.live',
+    descKey: 'nav.more.liveDesc',
+    icon: 'M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z',
+    roles: ['learner'],
+    contains: ['classrooms', 'tutoring'],
+    alsoActiveOn: ['/classrooms', '/tutoring'],
+  },
   {
     id: 'goals',
     path: '/goals',
+    alsoActiveOn: ['/skills'],
     labelKey: 'nav.primary.goals',
     descKey: 'nav.more.goalsDesc',
     icon: '',
@@ -310,7 +338,8 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
   {
     id: 'guardian-family',
     path: '/guardian?tab=planner',
-    labelKey: 'nav.primary.family',
+    labelKey: 'guardian.notebook.planner',
+    mobileLabelKey: 'nav.primary.planner',
     descKey: 'nav.more.guardianFamilyDesc',
     icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
     roles: ['guardian'],
@@ -321,8 +350,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
   {
     id: 'guardian-children',
     path: '/guardian?tab=notebooks',
-    labelKey: 'nav.primary.myChildren',
-    mobileLabelKey: 'nav.primary.children',
+    labelKey: 'nav.primary.children',
     descKey: 'nav.more.guardianChildrenDesc',
     icon: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z',
     roles: ['guardian'],
@@ -407,8 +435,8 @@ export function defaultMobileTabsForRole(
   }
   // With the Ask tab in the middle, Goals moves under More.
   return hasAskTab(role, askTabChosen)
-    ? ['home', 'classrooms', 'tutoring', 'more']
-    : ['home', 'goals', 'classrooms', 'tutoring', 'more']
+    ? ['home', 'learn', 'live', 'more']
+    : ['home', 'learn', 'goals', 'live', 'more']
 }
 
 export function defaultDesktopSidebarOrderForRole(
@@ -639,9 +667,9 @@ export function useNavigationLayout() {
       .filter((d): d is NavDestination => Boolean(d)),
   )
 
-  /** Destinations permitted for this role that are NOT currently in the mobile tab bar. */
+  /** Destinations permitted for this role that the mobile tab bar does not reach, directly or through a hub. */
   const moreDestinations = computed<NavDestination[]>(() => {
-    const pinnedSet = new Set(mobileTabIds.value)
+    const pinnedSet = new Set(mobileTabs.value.flatMap((tab) => [tab.id, ...tab.contains ?? []]))
     return permittedDestinations(activeRole.value, isInstructor.value).filter(
       (d) => d.id !== 'more' && !pinnedSet.has(d.id),
     )

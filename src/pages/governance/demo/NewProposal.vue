@@ -103,8 +103,8 @@ const stepKeys = ['type', 'details', 'review'] as const
 </script>
 <template>
   <div class="mx-auto max-w-3xl">
-    <router-link to="/community" class="mb-3 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><span class="rtl:-scale-x-100" aria-hidden="true">←</span> {{ $t('nav.primary.community') }}</router-link>
-    <h1 class="text-xl font-bold sm:text-2xl">{{ $t('governance.new.title') }}</h1>
+    <router-link to="/community" class="page-back mb-3 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><span class="rtl:-scale-x-100" aria-hidden="true">←</span> {{ $t('nav.primary.community') }}</router-link>
+    <h1 class="page-title">{{ $t('governance.new.title') }}</h1>
     <template v-if="view && view.active && view.member">
       <ol class="mt-3 flex items-center gap-2 text-xs" :aria-label="$t('governance.new.steps')">
         <template v-for="(s, i) in stepKeys" :key="s">

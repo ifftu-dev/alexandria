@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMotion } from '@/composables/useMotion'
 
 interface Tab {
@@ -59,25 +59,48 @@ const { reduced } = useMotion()
  * On a narrow screen the tab row scrolls sideways; keep the selected tab in
  * view there. Only the row moves, never the page.
  */
-function revealSelected() {
+function revealSelected(behavior: ScrollBehavior = reduced.value ? 'auto' : 'smooth') {
   const row = list.value
   const tab = row?.querySelector<HTMLElement>('[aria-selected="true"]')
   const scroller = row && tab ? sidewaysScroller(row) : null
   if (!scroller || !tab) return
   const box = scroller.getBoundingClientRect()
   const at = tab.getBoundingClientRect()
-  const margin = 16
+  // Clear of the edge fade (main.css, `data-more-*`).
+  const margin = 48
   let shift = 0
   if (at.left < box.left + margin) shift = at.left - box.left - margin
   else if (at.right > box.right - margin) shift = at.right - box.right + margin
-  if (shift) scroller.scrollBy({ left: shift, behavior: reduced.value ? 'auto' : 'smooth' })
+  if (shift) scroller.scrollBy({ left: shift, behavior })
 }
-watch([() => props.modelValue, () => props.tabs], () => { void nextTick(revealSelected) })
-onMounted(revealSelected)
+watch([() => props.modelValue, () => props.tabs], () => { void nextTick(() => revealSelected()) })
+
+/** Which edges hide more tabs, so the row can fade there. Physical sides: a right-to-left row scrolls from 0 down. */
+const moreLeft = ref(false)
+const moreRight = ref(false)
+function measureEdges() {
+  const row = list.value
+  if (!row) return
+  const hidden = row.scrollWidth - row.clientWidth
+  const fromLeft = getComputedStyle(row).direction === 'rtl' ? hidden + row.scrollLeft : row.scrollLeft
+  moreLeft.value = hidden > 1 && fromLeft > 1
+  moreRight.value = hidden > 1 && fromLeft < hidden - 1
+}
+let resize: ResizeObserver | undefined
+onMounted(() => {
+  revealSelected('auto')
+  measureEdges()
+  if (typeof ResizeObserver === 'undefined' || !list.value) return
+  // The row and its labels: a late font or a rotated phone changes what fits.
+  resize = new ResizeObserver(() => { revealSelected('auto'); measureEdges() })
+  resize.observe(list.value)
+  for (const tab of list.value.children) resize.observe(tab)
+})
+onBeforeUnmount(() => resize?.disconnect())
 </script>
 
 <template>
-  <div ref="list" class="tabs" :class="{ 'tabs--underline': variant === 'underline' }" role="tablist">
+  <div ref="list" class="tabs" :class="{ 'tabs--underline': variant === 'underline' }" :data-more-left="moreLeft || undefined" :data-more-right="moreRight || undefined" role="tablist" @scroll.passive="measureEdges">
     <button
       v-for="(tab, index) in tabs"
       :key="tab.key"

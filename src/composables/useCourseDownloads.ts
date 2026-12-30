@@ -1,6 +1,7 @@
 import { readonly, ref } from 'vue'
 import { useLocalApi } from './useLocalApi'
 import { useNetwork } from './useNetwork'
+import { onProfileLocked } from './useProfiles'
 
 /** How often a waiting download rechecks the connection. */
 export const WIFI_RECHECK_MS = 15_000
@@ -12,6 +13,22 @@ const waiting = ref<string[]>([])
 let timer: ReturnType<typeof setInterval> | null = null
 let checking = false
 
+// One install batch per course at a time, whoever asks: the enrol button and a
+// waiting download share the run, and so its progress events.
+const installs = new Map<string, Promise<void>>()
+
+function installCoursePlugins(courseId: string): Promise<void> {
+  const running = installs.get(courseId)
+  if (running) return running
+  const run = useLocalApi().invoke<void>('install_course_plugins', { courseId })
+    .finally(() => { if (installs.get(courseId) === run) installs.delete(courseId) })
+  installs.set(courseId, run)
+  return run
+}
+
+// The next profile has its own installed plugins, so it never joins this one's run.
+onProfileLocked(() => installs.clear())
+
 /** Start the waiting downloads if the connection is now unmetered. */
 async function check(): Promise<void> {
   if (checking || waiting.value.length === 0) return
@@ -21,10 +38,9 @@ async function check(): Promise<void> {
     const courses = [...waiting.value]
     waiting.value = []
     stop()
-    const { invoke } = useLocalApi()
     for (const courseId of courses) {
       try {
-        await invoke('install_course_plugins', { courseId })
+        await installCoursePlugins(courseId)
       } catch (e) {
         // The activity shows why (needs a connection, needs space) and
         // retries when it opens.
@@ -63,5 +79,5 @@ export function useCourseDownloads() {
     start()
   }
 
-  return { waiting: readonly(waiting), deferUntilWifi, check }
+  return { waiting: readonly(waiting), deferUntilWifi, installCoursePlugins, check }
 }

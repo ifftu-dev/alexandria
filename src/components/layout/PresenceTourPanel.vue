@@ -11,6 +11,7 @@ import { useGuardian } from '@/composables/useGuardian'
 import { usePresence } from '@/composables/usePresence'
 import {
   PRESENCE_PLACES,
+  RECOMMENDED_CHILD_RULES,
   lastSeenDot,
   type Audience,
   type ChildAudience,
@@ -53,8 +54,7 @@ const kids = computed(() => guardian.children.value
   .map(l => ({ id: l.id, name: l.peer_display_name || t('guardian.children.unnamedChild') })))
 const many = computed(() => kids.value.length > 1)
 const rules = ref<Record<string, ChildRules>>({})
-const RECOMMENDED: ChildRules = { audience: 'shared', last_seen: 'hidden' }
-const shared = computed<ChildRules>(() => (kids.value[0] && rules.value[kids.value[0].id]) || RECOMMENDED)
+const shared = computed<ChildRules>(() => (kids.value[0] && rules.value[kids.value[0].id]) || RECOMMENDED_CHILD_RULES)
 const guardianSample = computed(() => sample(shared.value.last_seen))
 const firstName = computed(() => kids.value[0]?.name ?? '')
 
@@ -62,7 +62,7 @@ onMounted(async () => {
   if (!guardian.loaded.value) await guardian.refreshLinks()
   const loaded: Record<string, ChildRules> = {}
   await Promise.all(kids.value.map(async kid => {
-    try { loaded[kid.id] = await presence.childRules(kid.id) } catch { loaded[kid.id] = RECOMMENDED }
+    try { loaded[kid.id] = await presence.childRules(kid.id) } catch { loaded[kid.id] = RECOMMENDED_CHILD_RULES }
   }))
   rules.value = loaded
 })
@@ -70,7 +70,7 @@ onMounted(async () => {
 async function setFor(ids: readonly string[], next: Partial<ChildRules>) {
   if (!ids.length) return
   const previous = rules.value
-  const base = rules.value[ids[0]!] ?? RECOMMENDED
+  const base = rules.value[ids[0]!] ?? RECOMMENDED_CHILD_RULES
   const updated: ChildRules = { ...base, ...next }
   rules.value = { ...rules.value, ...Object.fromEntries(ids.map(id => [id, updated])) }
   try {
@@ -80,7 +80,7 @@ async function setFor(ids: readonly string[], next: Partial<ChildRules>) {
   }
 }
 const setAll = (next: Partial<ChildRules>) => setFor(kids.value.map(k => k.id), next)
-const ruleFor = (id: string) => rules.value[id] ?? RECOMMENDED
+const ruleFor = (id: string) => rules.value[id] ?? RECOMMENDED_CHILD_RULES
 </script>
 
 <template>
@@ -150,7 +150,7 @@ const ruleFor = (id: string) => rules.value[id] ?? RECOMMENDED
               v-for="o in CHILD_AUDIENCE" :key="o" type="button" role="radio" :aria-checked="shared.audience === o"
               class="tour-choice tour-choice--row" :class="{ 'tour-choice--on': shared.audience === o }" :data-testid="`tour-child-audience-${o}`" @click="setAll({ audience: o })"
             >
-              <span class="tour-radio" aria-hidden="true" /><span class="flex-1">{{ childAudienceTitle(o) }}</span><span v-if="o === 'shared'" class="tour-rec">{{ t('settings.presence.recommended') }}</span>
+              <span class="tour-radio" aria-hidden="true" /><span class="flex-1">{{ childAudienceTitle(o) }}</span><span v-if="o === RECOMMENDED_CHILD_RULES.audience" class="tour-rec">{{ t('settings.presence.recommended') }}</span>
             </button>
           </div>
         </fieldset>
@@ -160,7 +160,7 @@ const ruleFor = (id: string) => rules.value[id] ?? RECOMMENDED
             <button
               v-for="f in CHILD_SEEN" :key="f" type="button" role="radio" :aria-checked="shared.last_seen === f"
               class="tour-choice" :class="{ 'tour-choice--on': shared.last_seen === f }" :data-testid="`tour-child-seen-${f}`" @click="setAll({ last_seen: f })"
-            >{{ t(`settings.presence.format.${f}`) }}<span v-if="f === 'hidden'" class="block text-[10px] font-normal opacity-80">{{ t('settings.presence.recommended') }}</span></button>
+            >{{ t(`settings.presence.format.${f}`) }}<span v-if="f === RECOMMENDED_CHILD_RULES.last_seen" class="block text-[10px] font-normal opacity-80">{{ t('settings.presence.recommended') }}</span></button>
           </div>
           <p class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground" data-testid="presence-tour-sample">
             <span class="relative grid size-5 shrink-0 place-items-center rounded-full bg-primary/15 text-[9px] font-semibold text-primary-text">

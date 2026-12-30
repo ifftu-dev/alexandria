@@ -35,49 +35,61 @@
     "search": "వెతుకు",
     "loading": "లోడ్ అవుతోంది…"
   },
+  "diagnostics": {
+    "enter": "డయాగ్నోస్టిక్స్ ప్రారంభించు",
+    "enterTitle": "డయాగ్నోస్టిక్స్ ప్రారంభించాలా?",
+    "enterMessage": "మీరు ఈ ప్రొఫైల్ నుండి నిష్క్రమించే లేదా లాక్ చేసే వరకు డయాగ్నోస్టిక్స్ సాంకేతిక సాధనాలను చూపుతుంది.",
+    "assessmentWarning": "మీ క్రియాశీల మూల్యాంకనం ముందుగా ముగుస్తుంది. మద్దతు ఉన్న చోట సేవ్ చేసిన సమాధానాలు భద్రపరచబడతాయి, మరియు సాధారణ ప్రయత్న పరిమితులు మరియు కూల్‌డౌన్‌లు వర్తిస్తాయి. డయాగ్నోస్టిక్స్ ఎటువంటి జరిమానా విధించదు.",
+    "active": "డయాగ్నోస్టిక్స్ క్రియాశీలంగా ఉంది",
+    "reload": "రీలోడ్ చేయి",
+    "devtools": "డెవలపర్ సాధనాలు",
+    "sentinel": "Sentinel లైవ్ వీక్షణ",
+    "installCli": "CLI ని ఇన్‌స్టాల్ చేయి",
+    "exit": "డయాగ్నోస్టిక్స్ నుండి నిష్క్రమించు"
+  },
   "governanceGenesisImport": {
-    "openImport": "Import trust anchor",
-    "title": "Import governance trust anchor",
-    "subtitle": "Review the locator, retrieve the exact canonical genesis, inspect every trust fact, then explicitly pin it on this device.",
-    "locatorLabel": "Genesis locator",
+    "openImport": "ట్రస్ట్ యాంకర్‌ను దిగుమతి చేయి",
+    "title": "గవర్నెన్స్ ట్రస్ట్ యాంకర్‌లు",
+    "subtitle": "డిఫాల్ట్ నెట్‌వర్క్ యొక్క ధృవీకరించబడిన స్థాపన పత్రాన్ని చూడండి, లేదా మరో సముదాయం కోసం జెనెసిస్ లొకేటర్‌ను సమీక్షించండి.",
+    "locatorLabel": "జెనెసిస్ లొకేటర్",
     "locatorPlaceholder": "alexandria://governance/genesis/…",
-    "locatorHint": "Reviewing a locator does not fetch content or trust a DAO.",
-    "reviewLocator": "Review locator",
-    "locatorFacts": "Locator facts",
-    "daoId": "DAO ID / genesis hash",
-    "contentHash": "Content hash",
-    "sources": "Content-addressed sources",
-    "qr": "Share this locator as a QR code",
-    "retrieveHint": "Retrieval checks the BLAKE3 content hash and every founding signature. It still does not pin the DAO.",
-    "retrieve": "Retrieve and verify",
-    "trustFacts": "Verified founding trust facts",
-    "name": "Name",
-    "scope": "Scope",
-    "rulesHash": "Rules hash",
-    "versions": "Protocol / rules versions",
-    "thresholds": "Committee / receipt / outcome thresholds",
-    "turnout": "Minimum eligible-voter turnout",
-    "approvalRule": "Proposal approval numerator / denominator",
-    "activation": "Consensus chain / epoch / height",
-    "activationTime": "Activation time",
-    "policyVersion": "Qualification policy version",
-    "resolvedFrom": "Retrieved from",
-    "issuers": "Accepted issuers",
-    "evidence": "Accepted assessment evidence",
-    "founders": "Seven founding members and keys",
-    "identityKey": "Identity key",
-    "consensusKey": "Consensus key",
-    "governanceKey": "Governance key",
-    "confirmLabel": "Type the full DAO ID to pin this trust anchor",
-    "confirmHint": "Pinning trusts these exact genesis bytes on this device. Discovery and software updates cannot replace them.",
-    "pin": "Pin trust anchor",
-    "pinned": "The governance trust anchor is now pinned on this device.",
-    "alreadyPinned": "These exact genesis bytes were already pinned on this device.",
-    "canonicalLocator": "Normalized locator (used for retrieval and the QR code)",
-    "coreHash": "Genesis core hash",
-    "envelopeHash": "Signed envelope hash",
-    "retrievedMismatch": "The retrieved genesis does not match the reviewed locator. Review the locator again.",
-    "equivalentAlreadyPinned": "An equivalent copy of this genesis with different signature bytes was already pinned on this device. The stored copy was kept.",
+    "locatorHint": "లొకేటర్‌ను సమీక్షించడం కంటెంట్‌ను తీసుకురాదు లేదా DAO ను విశ్వసించదు.",
+    "reviewLocator": "లొకేటర్‌ను సమీక్షించు",
+    "locatorFacts": "లొకేటర్ వాస్తవాలు",
+    "daoId": "DAO ID / జెనెసిస్ హ్యాష్",
+    "contentHash": "కంటెంట్ హ్యాష్",
+    "sources": "కంటెంట్-చిరునామా మూలాలు",
+    "qr": "ఈ లొకేటర్‌ను QR కోడ్‌గా షేర్ చేయి",
+    "retrieveHint": "తిరిగి పొందడంలో BLAKE3 కంటెంట్ హ్యాష్ మరియు ప్రతి స్థాపన సంతకం తనిఖీ చేయబడతాయి. అయినప్పటికీ ఇది DAO ను పిన్ చేయదు.",
+    "retrieve": "తిరిగి పొంది ధృవీకరించు",
+    "trustFacts": "ధృవీకరించబడిన స్థాపన ట్రస్ట్ వాస్తవాలు",
+    "name": "పేరు",
+    "scope": "పరిధి",
+    "rulesHash": "నియమాల హ్యాష్",
+    "versions": "ప్రోటోకాల్ / నియమాల వెర్షన్‌లు",
+    "thresholds": "కమిటీ / రసీదు / ఫలితం పరిమితులు",
+    "turnout": "కనీస అర్హత కలిగిన ఓటర్ పాల్గొనడం",
+    "approvalRule": "ప్రతిపాదన ఆమోద న్యూమరేటర్ / డినామినేటర్",
+    "activation": "కన్సెన్సస్ చైన్ / ఎపోక్ / ఎత్తు",
+    "activationTime": "క్రియాశీలత సమయం",
+    "policyVersion": "అర్హత విధాన వెర్షన్",
+    "resolvedFrom": "ఇక్కడి నుండి తిరిగి పొందబడింది",
+    "issuers": "ఆమోదించబడిన జారీదారులు",
+    "evidence": "ఆమోదించబడిన మూల్యాంకన ఆధారం",
+    "founders": "ఏడుగురు స్థాపక సభ్యులు మరియు కీలు",
+    "identityKey": "గుర్తింపు కీ",
+    "consensusKey": "కన్సెన్సస్ కీ",
+    "governanceKey": "గవర్నెన్స్ కీ",
+    "confirmLabel": "ఈ ట్రస్ట్ యాంకర్‌ను పిన్ చేయడానికి పూర్తి DAO IDని టైప్ చేయండి",
+    "confirmHint": "పిన్ చేయడం ఈ ఖచ్చితమైన జెనెసిస్ బైట్‌లను ఈ పరికరంలో విశ్వసిస్తుంది. డిస్కవరీ మరియు సాఫ్ట్‌వేర్ అప్‌డేట్‌లు వాటిని భర్తీ చేయలేవు.",
+    "pin": "ట్రస్ట్ యాంకర్‌ను పిన్ చేయి",
+    "pinned": "గవర్నెన్స్ ట్రస్ట్ యాంకర్ ఇప్పుడు ఈ పరికరంలో పిన్ చేయబడింది.",
+    "alreadyPinned": "ఈ ఖచ్చితమైన జెనెసిస్ బైట్‌లు ఇప్పటికే ఈ పరికరంలో పిన్ చేయబడ్డాయి.",
+    "canonicalLocator": "సాధారణీకరించిన లొకేటర్ (తిరిగి పొందడానికి మరియు QR కోడ్ కోసం ఉపయోగించబడుతుంది)",
+    "coreHash": "జెనెసిస్ కోర్ హ్యాష్",
+    "envelopeHash": "సంతకం చేసిన ఎన్వలప్ హ్యాష్",
+    "retrievedMismatch": "తిరిగి పొందిన జెనెసిస్ సమీక్షించిన లొకేటర్‌తో సరిపోలడం లేదు. లొకేటర్‌ను మళ్లీ సమీక్షించండి.",
+    "equivalentAlreadyPinned": "వేరే సంతకం బైట్‌లతో ఈ జెనెసిస్ యొక్క సమానమైన కాపీ ఈ పరికరంలో ఇప్పటికే పిన్ చేయబడింది. నిల్వ చేసిన కాపీ ఉంచబడింది.",
     "defaultNetwork": "డిఫాల్ట్ నెట్‌వర్క్ పాలన",
     "defaultPinned": "ఈ ప్రొఫైల్ కోసం పిన్ చేయబడింది",
     "defaultAvailable": "ఈ ప్రొఫైల్ కోసం అందుబాటులో ఉంది",
@@ -102,8 +114,8 @@
     "systemHint": "మీ పరికరం భాషను అనుసరించండి."
   },
   "unreviewedBanner": {
-    "message": "ఈ అనువాదం యంత్రం ద్వారా రూపొందించబడింది మరియు ఇంకా సమీక్షించబడలేదు. ఏదైనా తప్పుగా ఉందా? మీరు సెట్టింగ్‌లలో తిరిగి ఆంగ్లానికి మారవచ్చు.",
-    "dismiss": "అర్థమైంది"
+    "message": "ఈ యంత్ర అనువాదాన్ని ఇంకా సమీక్షించలేదు. సెట్టింగ్‌లలో మళ్లీ ఇంగ్లీష్ ఎంచుకోవచ్చు.",
+    "dismiss": "సరే"
   },
   "empty": {
     "title": "ఇక్కడ ఇంకా ఏమీ లేదు"
@@ -123,6 +135,11 @@
     "monthPlaceholder": "నెల",
     "yearPlaceholder": "సంవత్సరం"
   },
+  "notFound": {
+    "title": "ఈ పేజీ ఉనికిలో లేదు",
+    "body": "ఈ లింక్ Alexandria యొక్క పాత వెర్షన్ నుండి వచ్చి ఉండవచ్చు, లేదా చిరునామా తప్పుగా టైప్ చేసి ఉండవచ్చు.",
+    "goHome": "హోమ్‌కు వెళ్ళు"
+  },
   "contentSync": {
     "checking": "కొత్త కోర్సుల కోసం చూస్తోంది…",
     "added": "{count} కొత్త కోర్సు | {count} కొత్త కోర్సులు",
@@ -141,6 +158,8 @@
     "geminiNotice": "Google Gemini API నిబంధనలు 18 ఏళ్లు లేదా అంతకంటే ఎక్కువ వయస్సు ఉన్న వినియోగదారుల కోసం, మరియు 18 ఏళ్ల లోపు వారు ఉపయోగించే అవకాశం ఉన్న యాప్‌లలో దీన్ని ఉపయోగించడాన్ని అనుమతించవు. Alexandria ని అన్ని వయస్సుల అభ్యాసకులు ఉపయోగిస్తారు, కాబట్టి మీ వినియోగం Google నిబంధనలకు అనుగుణంగా ఉందో లేదో చూసుకోండి. 18 ఏళ్ల లోపు అభ్యాసకులు దీన్ని ఇక్కడ ఉపయోగించలేరు."
   },
   "tour": {
+    "choose": "ముందుగా ఏ మోడ్ గురించి తెలుసుకోవాలనుకుంటున్నారు?",
+    "failed": "టూర్ ప్రారంభం కాలేదు. మళ్లీ ప్రయత్నించండి.",
     "title": "Alexandria ఎలా పనిచేస్తుంది",
     "skip": "దాటవేయి",
     "sentinel": {
@@ -177,6 +196,18 @@
       "learnerSearch": {
         "title": "ఏదైనా కనుగొనండి",
         "body": "ఎక్కడి నుంచైనా నైపుణ్యాలు, కోర్సులు మరియు వ్యక్తులను వెతకండి."
+      },
+      "workspace": {
+        "title": "కార్యస్థలాలు",
+        "body": "మీ కోర్సులు, లక్ష్యాలు, తరగతుల వ్యక్తిగత వీక్షణలను మార్చండి. అన్నీ మళ్లీ చూడటానికి పూర్తి జాబితాను ఎంచుకోండి."
+      },
+      "learnerLearn": {
+        "title": "నేర్చుకోండి",
+        "body": "పాఠాన్ని కొనసాగించండి, కోర్సులు, ట్యుటోరియల్‌లు వెతకండి లేదా సేవ్ చేసిన వాటిని చూడండి."
+      },
+      "learnerLive": {
+        "title": "లైవ్",
+        "body": "రాబోయే సెషన్‌లు, తరగతులు, ట్యూటరింగ్ చూడండి."
       },
       "learnerAsk": {
         "title": "అడగండి",
@@ -272,6 +303,14 @@
       "backup": "ఏదీ క్లౌడ్‌లో బ్యాకప్ అవ్వదు. పరికరం మార్చే ముందు సెట్టింగ్‌ల నుంచి బ్యాకప్ తీసుకోండి.",
       "again": "దీన్ని మళ్లీ సహాయంలో చూడండి.",
       "done": "అర్థమైంది"
+    },
+    "offer": {
+      "title": "చిన్న టూర్ కావాలా?",
+      "learner": "ఏది ఎక్కడ ఉందో, మీరు ఆన్‌లైన్‌లో ఉన్నప్పుడు ఎవరు చూస్తారో.",
+      "instructor": "మీ కోర్సులు, ఇన్‌బాక్స్, తరగతులు ఎక్కడ ఉన్నాయో.",
+      "guardian": "పిల్లలు, ప్రణాళికలు, హెచ్చరికలు ఎక్కడ ఉన్నాయో, పిల్లలు ఆన్‌లైన్‌లో ఉన్నప్పుడు ఎవరు చూస్తారో.",
+      "start": "చూపించండి",
+      "later": "వద్దు, ధన్యవాదాలు"
     }
   },
   "byline": {
@@ -335,5 +374,16 @@
       "evaluate": "విధానాలను సమీక్షించి సాంకేతిక నిర్ణయాలను సమర్థించడం.",
       "create": "కొత్త వ్యవస్థలు, నిరూపణలు లేదా పరిష్కారాలను రూపొందించడం."
     }
+  },
+  "statusBadge": {
+    "draft": "డ్రాఫ్ట్",
+    "published": "ప్రచురించబడింది",
+    "archived": "ఆర్కైవ్ చేయబడింది",
+    "active": "క్రియాశీలం",
+    "completed": "పూర్తయింది",
+    "dropped": "వదిలేశారు",
+    "pending": "పెండింగ్‌లో ఉంది",
+    "reviewing": "సమీక్షలో ఉంది",
+    "failed": "విఫలమైంది"
   }
 }

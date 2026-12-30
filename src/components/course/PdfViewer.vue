@@ -98,7 +98,7 @@ watch(() => props.contentCid, loadPdf)
 
     <!-- Error -->
     <div v-else-if="error" class="rounded-lg border border-red-500/20 bg-red-500/10 p-4">
-      <p class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
+      <p class="text-sm text-error">{{ error }}</p>
       <a
         v-if="pdfUrl"
         :href="pdfUrl"

@@ -214,11 +214,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="mx-auto max-w-4xl space-y-6 p-4 md:p-6">
+  <main class="mx-auto max-w-4xl space-y-6">
     <!-- Header -->
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-bold text-foreground">{{ $t('learn.notebook.title') }}</h1>
+        <h1 class="page-title">{{ $t('learn.notebook.title') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">{{ $t('learn.notebook.subtitle') }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">

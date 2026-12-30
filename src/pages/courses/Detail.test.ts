@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import Detail from './Detail.vue'
 import type { Course } from '@/types'
 
-const mocks = vi.hoisted(() => ({ invoke: vi.fn(), push: vi.fn() }))
+const mocks = vi.hoisted(() => ({ invoke: vi.fn(), push: vi.fn(), staffCourses: { value: [] as unknown[] } }))
 vi.mock('@/composables/useSkillAtlas', () => ({ useSkillAtlas: () => ({
   ensureLoaded: vi.fn(),
   model: { value: { nodes: [
@@ -15,8 +15,17 @@ vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 'course-1' } }),
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@/composables/useProfiles', () => ({ useProfiles: () => ({ stakeAddress: { value: 'author' } }), onProfileLocked: vi.fn() }))
+vi.mock('@/composables/useAccountStatus', () => ({ useAccountStatus: () => ({ staffCourses: mocks.staffCourses }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }))
-vi.mock('@/components/course/EnrollPluginDialog.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/components/course/EnrollPluginDialog.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return { default: defineComponent({
+    name: 'EnrollPluginDialog',
+    props: ['open', 'plugins', 'installing', 'progress', 'error', 'metered'],
+    emits: ['continue', 'defer', 'cancel'],
+    setup: () => () => h('div'),
+  }) }
+})
 
 let course: Course
 const mounted: ReturnType<typeof mount>[] = []
@@ -42,6 +51,201 @@ beforeEach(() => {
 afterEach(() => { mounted.splice(0).forEach(w => w.unmount()); vi.clearAllMocks() })
 
 describe('course enrollment', () => {
+  describe('with plugins', () => {
+    const plugin = (id: string, size_bytes: number, installed = false, available = true) =>
+      ({ plugin_id: id, min_version: '1.0.0', name: id, icon_path: null, scope: 'course', available, installed, size_bytes })
+    const dialog = (w: ReturnType<typeof render>) => w.getComponent({ name: 'EnrollPluginDialog' })
+    const calls = () => mocks.invoke.mock.calls.map(c => c[0])
+    const enrollButton = (w: ReturnType<typeof render>) => w.findAll('button').find(b => b.text() === 'courses.detail.enroll')!
+    let plugins: ReturnType<typeof plugin>[]
+    let install: () => Promise<void>
+
+    beforeEach(() => {
+      course.status = 'published'; course.content_cid = 'b'.repeat(64)
+      install = async () => {}
+      const handler = mocks.invoke.getMockImplementation()!
+      mocks.invoke.mockImplementation(async (command: string) => {
+        if (command === 'course_required_plugins') return plugins
+        if (command === 'network_is_metered') return false
+        if (command === 'install_course_plugins') return install()
+        if (command === 'get_progress') return []
+        return handler(command)
+      })
+    })
+
+    it('sets plugins up and enrolls without a dialog when nothing downloads', async () => {
+      plugins = [plugin('chart', 0), plugin('mcq', 0, true)]
+      let finish!: () => void
+      install = () => new Promise(resolve => { finish = resolve })
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(dialog(wrapper).props('open')).toBe(false)
+      expect(enrollButton(wrapper).attributes('aria-busy')).toBe('true')
+      expect(calls()).not.toContain('enroll')
+      finish(); await flushPromises()
+      expect(calls().indexOf('install_course_plugins')).toBeLessThan(calls().indexOf('enroll'))
+      expect(dialog(wrapper).props('open')).toBe(false)
+      expect(wrapper.text()).toContain('courses.detail.continueLearning')
+    })
+
+    it('opens the dialog with the error when setup fails, and retries from there', async () => {
+      plugins = [plugin('chart', 0)]
+      install = async () => { throw new Error('disk is read-only') }
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(dialog(wrapper).props('open')).toBe(true)
+      expect(dialog(wrapper).props('error')).toContain('disk is read-only')
+      expect(calls()).not.toContain('enroll')
+      expect(enrollButton(wrapper).attributes('disabled')).toBeUndefined()
+
+      install = async () => {}
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(calls()).toContain('enroll')
+      expect(dialog(wrapper).props('open')).toBe(false)
+    })
+
+    it('still asks when nothing downloads but a plugin is unavailable', async () => {
+      plugins = [plugin('chart', 0), plugin('gone', 0, false, false)]
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(dialog(wrapper).props('open')).toBe(true)
+      expect(calls()).not.toContain('install_course_plugins')
+      expect(calls()).not.toContain('enroll')
+    })
+
+    it('asks first when something downloads', async () => {
+      plugins = [plugin('workout', 7_300_000), plugin('chart', 0)]
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(dialog(wrapper).props('open')).toBe(true)
+      expect(calls()).not.toContain('install_course_plugins')
+      expect(calls()).not.toContain('enroll')
+    })
+
+    it('enrolls directly when everything is installed', async () => {
+      plugins = [plugin('mcq', 0, true)]
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(calls()).toContain('enroll')
+      expect(calls()).not.toContain('install_course_plugins')
+    })
+
+    it('shows a plugin as installed when it arrived after the page opened', async () => {
+      plugins = [plugin('mcq', 10)]
+      const wrapper = render(); await flushPromises()
+      expect(wrapper.text()).not.toContain('courses.detail.pluginInstalled')
+      plugins = [plugin('mcq', 10, true)]
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(wrapper.text()).toContain('courses.detail.pluginInstalled')
+    })
+
+    it('starts a retry from the plugins still missing', async () => {
+      plugins = [plugin('workout', 7_300_000), plugin('chart', 0)]
+      const { listen } = await import('@tauri-apps/api/event')
+      let report!: (e: { payload: unknown }) => void
+      vi.mocked(listen).mockImplementation(async (_name, handler) => { report = handler as never; return () => {} })
+      install = async () => {
+        report({ payload: { course_id: course.id, plugin_id: 'workout', step: 'done', index: 1, total: 2 } })
+        plugins = [plugin('chart', 0), plugin('workout', 0, true)]
+        throw new Error('disk is read-only')
+      }
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(dialog(wrapper).props('plugins')).toEqual(plugins)
+
+      let end = () => {}
+      install = () => new Promise(resolve => { end = resolve })
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(dialog(wrapper).props('progress')).toEqual({})
+      end(); await flushPromises()
+    })
+
+    it('follows its own batch while another course installs a plugin they share', async () => {
+      plugins = [plugin('workout', 7_300_000), plugin('chart', 0)]
+      const { listen } = await import('@tauri-apps/api/event')
+      let send!: (e: { payload: unknown }) => void
+      vi.mocked(listen).mockImplementation(async (_name, handler) => { send = handler as never; return () => {} })
+      const report = (course_id: string, plugin_id: string, step: string, index: number, total: number) =>
+        send({ payload: { course_id, plugin_id, step, index, total } })
+      let end = () => {}
+      install = () => new Promise(resolve => { end = resolve })
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+
+      report('course-2', 'chart', 'installing', 1, 1)
+      report(course.id, 'workout', 'installing', 1, 2)
+      report('course-2', 'chart', 'done', 1, 1)
+      report('course-2', 'other', 'done', 3, 9)
+      await flushPromises()
+      expect(dialog(wrapper).props('progress')).toEqual({ workout: { step: 'installing', index: 1, total: 2 } })
+      report(course.id, 'workout', 'done', 1, 2)
+      report(course.id, 'chart', 'installing', 2, 2)
+      report('course-2', 'chart', 'failed', 1, 1)
+      await flushPromises()
+      expect(dialog(wrapper).props('progress')).toEqual({
+        workout: { step: 'done', index: 1, total: 2 }, chart: { step: 'installing', index: 2, total: 2 },
+      })
+      end(); await flushPromises()
+    })
+
+    it('shows a plugin the app does not have, and asks before enrolling without it', async () => {
+      plugins = [plugin('gone', 0, false, false), plugin('mcq', 0, true)]
+      const wrapper = render(); await flushPromises()
+      expect(wrapper.text()).toContain('courses.enrollPlugins.status.unavailable')
+      expect(wrapper.text()).not.toContain('courses.enrollPlugins.status.noDownload')
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(dialog(wrapper).props('open')).toBe(true)
+      expect(calls()).not.toContain('enroll')
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(calls()).toContain('enroll')
+    })
+
+    it('updates the plugin list on the page after setup, also when it stops halfway', async () => {
+      plugins = [plugin('workout', 7_300_000), plugin('chart', 0)]
+      install = async () => {
+        plugins = [plugin('chart', 0), plugin('workout', 0, true)]
+        throw new Error('disk is read-only')
+      }
+      const wrapper = render(); await flushPromises()
+      const count = (key: string) => wrapper.text().split(key).length - 1
+      expect(count('courses.detail.pluginInstalled')).toBe(0)
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(count('courses.detail.pluginInstalled')).toBe(1)
+
+      install = async () => { plugins = plugins.map(p => ({ ...p, installed: true })) }
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(count('courses.detail.pluginInstalled')).toBe(2)
+      expect(wrapper.text()).not.toContain('courses.enrollPlugins.status.noDownload')
+    })
+
+    it.each(['before', 'after'])('stops listening exactly once when the page closes %s the listener starts', async (when) => {
+      plugins = [plugin('workout', 7_300_000)]
+      const { listen } = await import('@tauri-apps/api/event')
+      const unlisten = vi.fn()
+      let listening!: (stop: () => void) => void
+      vi.mocked(listen).mockImplementation(() => new Promise(resolve => { listening = resolve }))
+      let finish!: () => void
+      install = () => new Promise(resolve => { finish = resolve })
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      if (when === 'before') wrapper.unmount()
+      listening(unlisten); await flushPromises()
+      if (when === 'after') wrapper.unmount()
+      finish(); await flushPromises()
+      expect(unlisten).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not say a plugin downloads when it needs no download', async () => {
+      plugins = [plugin('chart', 0)]
+      const wrapper = render(); await flushPromises()
+      expect(wrapper.text()).toContain('courses.enrollPlugins.status.noDownload')
+      expect(wrapper.text()).not.toContain('courses.detail.pluginDownloadNeeded')
+    })
+  })
   it('prepares an owned draft before enrolling and offers Continue learning', async () => {
     const wrapper = render(); await flushPromises()
     const button = wrapper.findAll('button').find(b => b.text().includes('prepareAndEnroll'))!
@@ -97,7 +301,7 @@ describe('finished courses', () => {
           { id: 'old', course_id: course.id, status },
           { id: 'other', course_id: 'course-2', status: 'active' },
         ]
-        case 'course_required_plugins': return [{ plugin_id: 'p', min_version: '1.0.0', name: 'Chart Maker', installed: true, size_bytes: 0 }]
+        case 'course_required_plugins': return [{ plugin_id: 'p', min_version: '1.0.0', name: 'Chart Maker', available: true, installed: true, size_bytes: 0 }]
         case 'restart_course': return { id: args?.enrollmentId, course_id: course.id, status: 'active' }
         case 'leave_course': return { id: args?.enrollmentId, course_id: course.id, status: 'dropped' }
         default: return handler(command)
@@ -126,6 +330,26 @@ describe('finished courses', () => {
     expect(wrapper.get('[data-testid="enrollment-status"]').text()).toBe('courses.leave.statusLeft')
     expect(wrapper.find('[data-testid="leave-course"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="restart-course"]').exists()).toBe(true)
+  })
+})
+
+describe('editing', () => {
+  const edit = (w: ReturnType<typeof render>) => w.findAll('button').some(b => b.text() === 'courses.detail.editCourse')
+
+  it('offers Edit Course to the author only', async () => {
+    const mine = render(); await flushPromises()
+    expect(edit(mine)).toBe(true)
+    course.author_address = 'someone-else'
+    const theirs = render(); await flushPromises()
+    expect(edit(theirs)).toBe(false)
+  })
+
+  it('offers it to a teacher the author lets edit the course', async () => {
+    course.author_address = 'someone-else'
+    mocks.staffCourses.value = [{ course_id: 'course-1', capabilities: { can_edit_course: true } }]
+    const wrapper = render(); await flushPromises()
+    expect(edit(wrapper)).toBe(true)
+    mocks.staffCourses.value = []
   })
 })
 
@@ -179,7 +403,7 @@ describe('course overview', () => {
     mocks.invoke.mockImplementation(async (command: string) => {
       switch (command) {
         case 'course_required_plugins':
-          return [{ plugin_id: 'p-1', min_version: '1.0.0', name: 'SQL Sandbox', installed: true, size_bytes: 0 }]
+          return [{ plugin_id: 'p-1', min_version: '1.0.0', name: 'SQL Sandbox', available: true, installed: true, size_bytes: 0 }]
         default:
           return handler(command)
       }

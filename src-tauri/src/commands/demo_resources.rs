@@ -9,49 +9,74 @@ use crate::AppState;
 
 const RESOURCES: &str = include_str!("../../../demo-world/content/resources.json");
 const LESSON_VIDEOS: &str = include_str!("../../../demo-world/content/english-videos.json");
+const OPEN_VIDEOS: &str = include_str!("../../../demo-world/content/open-videos.json");
 
 macro_rules! media {
-    ($($id:literal),+ $(,)?) => {
-        const MEDIA: &[(&str, &[u8])] = &[$(($id, include_bytes!(concat!("../../../demo-world/content/videos/", $id, ".mp4")))),+];
+    ($($extension:literal: [$($id:literal),+ $(,)?]),+ $(,)?) => {
+        const MEDIA: &[(&str, &[u8])] = &[$($(($id, include_bytes!(concat!("../../../demo-world/content/videos/", $id, ".", $extension)))),+),+];
     };
 }
 media!(
-    "counting",
-    "binary-search",
-    "merge-sort",
-    "hash-tables",
-    "http",
-    "state",
-    "validation",
-    "sql",
-    "op_cs_01",
-    "op_cs_02",
-    "op_web_01",
-    "op_cyber_01",
-    "op_design_01",
-    "op_design_02",
-    "op_civics_01",
-    "eng_v_1_1",
-    "eng_v_1_2",
-    "eng_v_1_3",
-    "eng_v_1_4",
-    "eng_v_2_1",
-    "eng_v_2_2",
-    "eng_v_2_3",
-    "eng_v_2_4",
-    "eng_v_3_1",
-    "eng_v_3_2",
-    "eng_v_3_3",
-    "eng_v_3_4",
-    "eng_v_4_1",
-    "eng_v_4_2",
-    "eng_v_4_3",
-    "eng_v_5_1",
-    "eng_v_5_2",
-    "eng_v_5_3",
-    "eng_v_6_1",
-    "eng_v_6_2",
-    "eng_v_6_3",
+    "mp4": [
+        "counting",
+        "binary-search",
+        "merge-sort",
+        "hash-tables",
+        "http",
+        "state",
+        "validation",
+        "sql",
+        "op_cs_01",
+        "op_cs_02",
+        "op_web_01",
+        "op_cyber_01",
+        "op_design_01",
+        "op_design_02",
+        "op_civics_01",
+        "eng_v_1_1",
+        "eng_v_1_2",
+        "eng_v_1_3",
+        "eng_v_1_4",
+        "eng_v_2_1",
+        "eng_v_2_2",
+        "eng_v_2_3",
+        "eng_v_2_4",
+        "eng_v_3_1",
+        "eng_v_3_2",
+        "eng_v_3_3",
+        "eng_v_3_4",
+        "eng_v_4_1",
+        "eng_v_4_2",
+        "eng_v_4_3",
+        "eng_v_5_1",
+        "eng_v_5_2",
+        "eng_v_5_3",
+        "eng_v_6_1",
+        "eng_v_6_2",
+        "eng_v_6_3",
+        "ov_selection_sort",
+        "ov_quick_sort",
+        "ov_shortest_path",
+        "ov_web_request",
+        "ov_scatter_plot",
+        "ov_regression_errors",
+        "ov_perceptron",
+        "ov_public_key",
+        "ov_xor_key",
+        "ov_typing_search",
+        "ov_typing_fluent",
+        "ov_binary_tree",
+        "ov_dice",
+        "ov_orlyk_constitution",
+        "ov_constitution_care",
+        "ov_mint_quarters",
+        "ov_rowing_crews",
+        "ov_piano_hand_mp4",
+        "ov_river_portrait",
+    ],
+    "webm": [
+        "ov_piano_hand_webm",
+    ],
 );
 
 const THUMBNAILS: &[(&str, &[u8])] = &[
@@ -104,9 +129,9 @@ struct LessonVideoSpec {
     videos: Vec<LessonVideo>,
 }
 
-/// A narrated lesson video that an example course places in front of one of
-/// its lessons (`media_id` on a corpus `video` element). Its bytes are in
-/// `MEDIA` and its script is in `english-videos.json`.
+/// A bundled video that an example course plays (`media_id` on a corpus
+/// `video` element). Its bytes are in `MEDIA`. Narrated ones have their script
+/// in `english-videos.json`; open-licence footage is in `open-videos.json`.
 #[derive(Deserialize)]
 pub(super) struct LessonVideo {
     pub(super) id: String,
@@ -115,9 +140,111 @@ pub(super) struct LessonVideo {
 }
 
 pub(super) fn lesson_videos() -> Result<Vec<LessonVideo>, String> {
-    serde_json::from_str::<LessonVideoSpec>(LESSON_VIDEOS)
-        .map(|spec| spec.videos)
-        .map_err(|e| e.to_string())
+    let narrated: LessonVideoSpec =
+        serde_json::from_str(LESSON_VIDEOS).map_err(|e| e.to_string())?;
+    let open: LessonVideoSpec = serde_json::from_str(OPEN_VIDEOS).map_err(|e| e.to_string())?;
+    Ok(narrated.videos.into_iter().chain(open.videos).collect())
+}
+
+#[derive(Deserialize)]
+struct OpenVideoSpec {
+    sources: std::collections::BTreeMap<String, OpenVideoSource>,
+    videos: Vec<OpenVideo>,
+}
+
+/// Where a clip's footage came from, as its licence asks us to say.
+#[derive(Deserialize)]
+struct OpenVideoSource {
+    title: String,
+    page: String,
+    author: String,
+    license: String,
+    license_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct OpenVideo {
+    id: String,
+    source: String,
+    changes: String,
+    summary: Vec<String>,
+    watch_for: Vec<String>,
+    transcript: Vec<TranscriptLine>,
+}
+
+#[derive(Deserialize)]
+struct TranscriptLine {
+    at: u32,
+    text: String,
+}
+
+fn open_video(id: &str) -> Result<Option<(OpenVideo, OpenVideoSource)>, String> {
+    let mut spec: OpenVideoSpec = serde_json::from_str(OPEN_VIDEOS).map_err(|e| e.to_string())?;
+    let Some(video) = spec.videos.into_iter().find(|v| v.id == id) else {
+        return Ok(None);
+    };
+    let source = spec
+        .sources
+        .remove(&video.source)
+        .ok_or_else(|| format!("missing source for bundled video: {id}"))?;
+    Ok(Some((video, source)))
+}
+
+/// One line naming a bundled video's origin, for the test-data picker.
+pub(super) fn media_summary(id: &str) -> Result<String, String> {
+    Ok(match open_video(id)? {
+        Some((_, source)) => format!(
+            "Silent open-licence footage. {}, {}.",
+            source.author, source.license
+        ),
+        None => "Bundled narrated lesson video with synthetic narration.".into(),
+    })
+}
+
+/// The reading lesson that goes with an open-licence clip: what it teaches,
+/// what to look for, a transcript, and the credit its licence requires. It is
+/// built here so the credit travels with every published copy of the course.
+/// `None` for the narrated videos, which are original.
+pub(super) fn video_notes(id: &str) -> Result<Option<String>, String> {
+    let Some((video, source)) = open_video(id)? else {
+        return Ok(None);
+    };
+    let list = |items: &[String]| {
+        items
+            .iter()
+            .map(|item| format!("<li>{}</li>", html(item)))
+            .collect::<String>()
+    };
+    let summary: String = video
+        .summary
+        .iter()
+        .map(|p| format!("<p>{}</p>", html(p)))
+        .collect();
+    let transcript: String = video
+        .transcript
+        .iter()
+        .map(|line| {
+            format!(
+                "<li><strong>{}:{:02}</strong> {}</li>",
+                line.at / 60,
+                line.at % 60,
+                html(&line.text)
+            )
+        })
+        .collect();
+    let licence_url = source
+        .license_url
+        .map(|url| format!(" ({})", html(&url)))
+        .unwrap_or_default();
+    Ok(Some(format!(
+        "{summary}<h2>Look for</h2><ul>{}</ul><h2>Transcript</h2><p>The clip has no sound.</p><ul>{transcript}</ul><h2>Credit</h2><p>“{}” by {}. Licence: {}{licence_url}. Source: {}. Changes: {}. The author does not endorse this course.</p>",
+        list(&video.watch_for),
+        html(&source.title),
+        html(&source.author),
+        html(&source.license),
+        html(&source.page),
+        html(&video.changes),
+    )))
 }
 
 #[derive(Deserialize)]
@@ -158,8 +285,14 @@ pub(super) fn media_info(id: &str) -> Result<(String, i64), String> {
     resources
         .media
         .into_iter()
-        .find(|m| m.id == id)
-        .map(|m| (m.title, m.duration_seconds))
+        .map(|m| (m.id, m.title, m.duration_seconds))
+        .chain(
+            lesson_videos()?
+                .into_iter()
+                .map(|v| (v.id, v.title, v.duration_seconds)),
+        )
+        .find(|(media_id, ..)| media_id == id)
+        .map(|(_, title, seconds)| (title, seconds))
         .ok_or_else(|| format!("missing bundled video: {id}"))
 }
 pub(super) fn thumbnail_bytes(id: &str) -> Result<&'static [u8], String> {
@@ -198,6 +331,54 @@ pub(crate) async fn install_for_profile(state: &AppState) -> Result<(), String> 
         log::info!("profile resources ready: 3 classrooms, 2 video courses, {} local videos; retired viewpoints removed", MEDIA.len());
         Ok::<_, String>(())
     }).await.map_err(|e| format!("resource install task failed: {e}"))?
+}
+
+/// Store and pin bundled videos in this profile, so the example lessons that
+/// use them play offline and can be published.
+pub(super) async fn prepare_media(
+    state: &State<'_, AppState>,
+    ids: Vec<String>,
+) -> Result<(), String> {
+    let lease = state.profile_lease();
+    store_media(&state.content_node, &ids, || lease.is_current()).await?;
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Instructor,
+            state.profile_lease(),
+            "courses.pin_example_media",
+            move |db| pin_media(db.conn(), &ids),
+        )
+        .await
+}
+
+async fn store_media(
+    node: &crate::content_store::node::ContentNode,
+    ids: &[String],
+    session_is_current: impl Fn() -> bool,
+) -> Result<(), String> {
+    use crate::content_store::content;
+    for id in ids {
+        if !session_is_current() {
+            return Err("Profile session is locked or has changed".into());
+        }
+        if !content::has(node, &media_cid(id)?)
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            content::add_bytes_unencrypted(node, media_bytes(id)?)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn pin_media(conn: &rusqlite::Connection, ids: &[String]) -> Result<(), String> {
+    for id in ids {
+        install_selected_rows(conn, Some(&format!("media:{id}")))?;
+    }
+    Ok(())
 }
 
 fn install_rows(conn: &rusqlite::Connection) -> Result<(), String> {
@@ -381,6 +562,103 @@ fn list_examples(conn: &rusqlite::Connection) -> Result<Vec<OpinionExample>, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_licence_clips_are_credited_silent_files_in_the_format_they_claim() {
+        let manifest: serde_json::Value = serde_json::from_str(OPEN_VIDEOS).unwrap();
+        let clips = manifest["videos"].as_array().unwrap();
+        let mut total = 0;
+        let mut shapes = std::collections::BTreeSet::new();
+        let mut formats = std::collections::BTreeSet::new();
+        for clip in clips {
+            let id = clip["id"].as_str().unwrap();
+            let bytes = media_bytes(id).unwrap();
+            total += bytes.len();
+            match clip["format"].as_str().unwrap() {
+                "mp4" => assert_eq!(&bytes[4..8], b"ftyp", "{id}"),
+                "webm" => assert_eq!(&bytes[..4], [0x1A, 0x45, 0xDF, 0xA3], "{id}"),
+                other => panic!("{id}: unexpected format {other}"),
+            }
+            formats.insert(clip["format"].as_str().unwrap());
+            shapes.insert((clip["width"].as_u64(), clip["height"].as_u64()));
+            // An MP4 sound track is a handler of type `soun`.
+            assert!(!bytes.windows(4).any(|w| w == b"soun"), "{id} has sound");
+            assert!(clip["duration_seconds"].as_i64().unwrap() > 0, "{id}");
+
+            let (video, source) = open_video(id).unwrap().unwrap();
+            assert!(!video.watch_for.is_empty() && !video.transcript.is_empty());
+            assert!(source
+                .page
+                .starts_with("https://commons.wikimedia.org/wiki/File:"));
+            assert!(
+                source.license == "CC0"
+                    || source.license == "Public domain"
+                    || (source.license.starts_with("CC BY ") && source.license_url.is_some()),
+                "{id}: {}",
+                source.license
+            );
+            let notes = video_notes(id).unwrap().unwrap();
+            for credit in [
+                &source.author,
+                &source.license,
+                &source.page,
+                &video.changes,
+            ] {
+                assert!(notes.contains(&html(credit)), "{id} notes omit {credit}");
+            }
+            // Nothing in a lesson may load from another site.
+            for remote in ["src=", "href=", "<iframe", "<img"] {
+                assert!(!notes.contains(remote), "{id}: {remote}");
+            }
+        }
+        assert_eq!(formats.len(), 2);
+        assert!(shapes.len() >= 8, "clips come in varied sizes");
+        assert!(
+            total < 22_000_000,
+            "clips add {total} bytes to every install"
+        );
+        assert!(video_notes("eng_v_1_1").unwrap().is_none());
+    }
+    #[tokio::test]
+    async fn loading_example_courses_stores_and_pins_every_video_they_play() {
+        use crate::commands::demo_courses::{course_media, import_selected};
+        let directory = tempfile::tempdir().unwrap();
+        let node = crate::content_store::node::ContentNode::new(directory.path());
+        node.start_on_loopback_for_test().await.unwrap();
+        let db = crate::db::Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        crate::db::bundled::install_foundation(db.conn()).unwrap();
+        db.conn().execute("INSERT INTO local_identity (id,stake_address,payment_address) VALUES (1,'loader','key')", []).unwrap();
+        for plugin_only in [false, true] {
+            let ids = course_media(plugin_only, None).unwrap();
+            // A locked or switched profile receives nothing.
+            assert_eq!(
+                store_media(&node, &ids, || false).await.is_err(),
+                !ids.is_empty()
+            );
+            store_media(&node, &ids, || true).await.unwrap();
+            pin_media(db.conn(), &ids).unwrap();
+            import_selected(db.conn(), plugin_only, None).unwrap();
+        }
+        let mut stmt = db
+            .conn()
+            .prepare("SELECT e.content_cid, EXISTS(SELECT 1 FROM pins p WHERE p.cid=e.content_cid) FROM course_elements e WHERE e.element_type='video'")
+            .unwrap();
+        let videos: Vec<(String, bool)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(!videos.is_empty());
+        for (cid, pinned) in videos {
+            assert!(pinned, "{cid} is not pinned");
+            let bytes = crate::content_store::content::get_bytes(&node, &cid)
+                .await
+                .unwrap();
+            assert_eq!(blake3::hash(&bytes).to_hex().to_string(), cid);
+        }
+        let _ = node.shutdown().await;
+    }
     #[test]
     fn resources_are_local_owned_idempotent_and_have_real_bundled_media() {
         for author in ["first-profile", "second-profile"] {

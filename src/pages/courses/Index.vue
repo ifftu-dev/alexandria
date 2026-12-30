@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCatalogArrivals } from '@/composables/useCatalogArrivals'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -11,9 +12,11 @@ import { useMode } from '@/composables/useMode'
 import { AppButton, EmptyState, MotionList } from '@/components/ui'
 import CourseCard from '@/components/course/CourseCard.vue'
 import OpenPackageFileButton from '@/components/course/package/OpenPackageFileButton.vue'
-import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
+import WorkspaceContext from '@/components/workspaces/WorkspaceContext.vue'
 import type { Course, SkillDetail } from '@/types'
 
+/** `kind` embeds one kind's catalogue in the Learn hub, which has its own heading and tabs. */
+const props = defineProps<{ kind?: 'course' | 'tutorial' }>()
 const { t } = useI18n()
 const { invoke } = useLocalApi()
 const { activeProfileId } = useProfiles()
@@ -35,12 +38,15 @@ const loadError = ref<'settings' | 'courses' | null>(null)
 let loadSeq = 0
 
 const courses = ref<Course[]>([])
+useCatalogArrivals(rows => { courses.value = rows })
 const loading = ref(true)
 // Kind filter: 'all' | 'course' | 'tutorial'. Persisted in sessionStorage
 // so navigating away and back doesn't reset the user's selection.
 const kindFilter = ref<'all' | 'course' | 'tutorial'>(
   (sessionStorage.getItem('courses-kind-filter') as 'all' | 'course' | 'tutorial') || 'all',
 )
+
+const activeKind = computed(() => props.kind ?? kindFilter.value)
 
 function setKindFilter(k: 'all' | 'course' | 'tutorial') {
   kindFilter.value = k
@@ -65,17 +71,17 @@ const skillCourses = computed(() => skillId.value
   ? workspaceCourses.value.filter(course => course.skill_ids?.includes(skillId.value))
   : workspaceCourses.value)
 const filteredCourses = computed(() =>
-  kindFilter.value === 'all'
+  activeKind.value === 'all'
     ? skillCourses.value
-    : skillCourses.value.filter((c) => c.kind === kindFilter.value),
+    : skillCourses.value.filter((c) => c.kind === activeKind.value),
 )
 const unfilteredMatchingCount = computed(() => {
   const bySkill = skillId.value
     ? courses.value.filter((course) => course.skill_ids?.includes(skillId.value))
     : courses.value
-  return kindFilter.value === 'all'
+  return activeKind.value === 'all'
     ? bySkill.length
-    : bySkill.filter((c) => c.kind === kindFilter.value).length
+    : bySkill.filter((c) => c.kind === activeKind.value).length
 })
 
 const counts = computed(() => ({
@@ -156,8 +162,8 @@ onMounted(() => {
 <template>
   <div>
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-      <div>
-        <h1 class="text-xl font-bold">{{ $t('courses.index.title') }}</h1>
+      <div v-if="!kind">
+        <h1 class="page-title">{{ $t('courses.index.title') }}</h1>
         <p class="text-sm text-muted-foreground">
           {{ $t('courses.index.subtitle') }}
         </p>
@@ -179,8 +185,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <WorkspaceSwitcherBar
-      test-id-prefix="courses"
+    <WorkspaceContext
       :shown="workspaceCourses.length"
       :total="courses.length"
     />
@@ -196,7 +201,7 @@ onMounted(() => {
     </div>
 
     <!-- Kind filter chips -->
-    <div class="flex items-center gap-2 mb-6">
+    <div v-if="!kind" class="flex items-center gap-2 mb-6">
       <button
         v-for="opt in (['all', 'course', 'tutorial'] as const)"
         :key="opt"
@@ -274,9 +279,9 @@ onMounted(() => {
 
     <EmptyState
       v-else-if="!filteredCourses.length"
-      :illustration="kindFilter === 'tutorial' ? 'video' : 'books'"
-      :title="skillId ? $t('courses.index.emptySkill') : kindFilter === 'tutorial' ? $t('courses.index.emptyTutorialsTitle') : $t('courses.index.emptyCoursesTitle')"
-      :description="skillId ? '' : kindFilter === 'tutorial' && canCompose ? $t('courses.index.emptyTutorialsBody') : $t('courses.index.emptyCoursesBody')"
+      :illustration="activeKind === 'tutorial' ? 'video' : 'books'"
+      :title="skillId ? $t('courses.index.emptySkill') : activeKind === 'tutorial' ? $t('courses.index.emptyTutorialsTitle') : $t('courses.index.emptyCoursesTitle')"
+      :description="skillId ? '' : activeKind === 'tutorial' && canCompose ? $t('courses.index.emptyTutorialsBody') : $t('courses.index.emptyCoursesBody')"
     >
       <template #action>
         <AppButton
@@ -286,15 +291,15 @@ onMounted(() => {
         >
           {{ $t('settings.workspaces.switchAllLearning') }}
         </AppButton>
-        <AppButton v-else-if="kindFilter !== 'all' && skillCourses.length" @click="setKindFilter('all')">
+        <AppButton v-else-if="!kind && kindFilter !== 'all' && skillCourses.length" @click="setKindFilter('all')">
           {{ $t('courses.dashboard.browseCourses') }}
         </AppButton>
         <AppButton v-else-if="skillId" @click="router.push('/skills')">{{ $t('goals.index.browseSkills') }}</AppButton>
         <AppButton
           v-else-if="canCompose"
-          @click="router.push('/instructor/composer/new?kind=' + (kindFilter === 'tutorial' ? 'tutorial' : 'course'))"
+          @click="router.push('/instructor/composer/new?kind=' + (activeKind === 'tutorial' ? 'tutorial' : 'course'))"
         >
-          {{ kindFilter === 'tutorial' ? $t('courses.index.createFirstTutorial') : $t('courses.index.createFirstCourse') }}
+          {{ activeKind === 'tutorial' ? $t('courses.index.createFirstTutorial') : $t('courses.index.createFirstCourse') }}
         </AppButton>
         <AppButton v-if="canCompose && !skillId && !courses.length && kindFilter === 'all'" variant="outline" @click="router.push('/instructor/composer/new?kind=tutorial')">
           {{ $t('courses.index.newTutorial') }}

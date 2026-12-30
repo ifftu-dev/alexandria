@@ -167,6 +167,12 @@ function mountCoursesIndex(component: Parameters<typeof mount>[0]) {
   })
 }
 
+/** Switching lives in the app's top bar, outside this page. */
+async function switchWorkspace(id: string) {
+  const { useWorkspaces } = await import('@/composables/useWorkspaces')
+  await useWorkspaces().switchWorkspace(id)
+}
+
 describe('Courses Index workspace filtering', () => {
   it('offers local package import without instructor-only routes for an empty learner catalog', async () => {
     mocks.emptyCatalog = true
@@ -222,7 +228,7 @@ describe('Courses Index workspace filtering', () => {
     ])
 
     // Switch to Math Track workspace (c-1 + t-1).
-    await wrapper.get('[data-testid="courses-ws-ws-math-1"]').trigger('click')
+    await switchWorkspace('ws-math-1')
     await flushPromises()
     expect(wrapper.findAll('[data-testid="course-card"]').map((c) => c.text())).toEqual([
       'Linear Algebra',
@@ -230,13 +236,13 @@ describe('Courses Index workspace filtering', () => {
     ])
 
     // Compose with kind filter = tutorial -> only Quick Matrices.
-    const kindButtons = wrapper.findAll('button[aria-pressed]').filter((b) => !b.attributes('data-testid')?.startsWith('courses-ws-'))
+    const kindButtons = wrapper.findAll('button[aria-pressed]')
     await kindButtons[2]!.trigger('click')
     await flushPromises()
     expect(wrapper.findAll('[data-testid="course-card"]').map((c) => c.text())).toEqual(['Quick Matrices'])
 
     // Switch to empty workspace -> dedicated empty state with All Learning button.
-    await wrapper.get('[data-testid="courses-ws-ws-empty-1"]').trigger('click')
+    await switchWorkspace('ws-empty-1')
     await flushPromises()
     expect(wrapper.findAll('[data-testid="course-card"]')).toHaveLength(0)
     expect(wrapper.find('[data-testid="courses-workspace-empty"]').exists()).toBe(true)

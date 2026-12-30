@@ -11,12 +11,12 @@ function luminance(rgb: Rgb): number {
   return (linear[0] ?? 0) * 0.2126 + (linear[1] ?? 0) * 0.7152 + (linear[2] ?? 0) * 0.0722
 }
 
-function contrast(a: Rgb, b: Rgb): number {
+export function contrast(a: Rgb, b: Rgb): number {
   const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x)
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05)
 }
 
-function pixel(png: PNG, x: number, y: number): Rgb {
+export function pixel(png: PNG, x: number, y: number): Rgb {
   const offset = (y * png.width + x) * 4
   return [png.data[offset] ?? 0, png.data[offset + 1] ?? 0, png.data[offset + 2] ?? 0]
 }
@@ -26,7 +26,7 @@ function shadowBlurs(shadow: string): number[] {
   return shadow.split(/,(?![^(]*\))/).map((layer) => Number(layer.match(/(-?[\d.]+)px/g)?.[2]?.replace('px', '') ?? 0))
 }
 
-/** The mean colour of a small patch in the viewport's top-left corner, well clear of any dialog. */
+/** The mean brightness of a small patch in the viewport's top-left corner, well clear of any dialog. */
 async function cornerPatch(page: Page): Promise<number> {
   const png = PNG.sync.read(await page.screenshot({ animations: 'disabled', clip: { x: 2, y: 2, width: 8, height: 8 } }))
   let sum = 0
@@ -37,10 +37,18 @@ async function cornerPatch(page: Page): Promise<number> {
 /**
  * How much of the page's brightness shows through the scrim, from rendered
  * pixels: the corner of the viewport with the scrim on, against the same
- * corner with the scrim's colour and blur switched off.
+ * corner with the scrim's colour and blur switched off. A black page has no
+ * brightness to lose, so a grey swatch stands in for page content, painted
+ * directly behind the scrim.
  */
 async function scrimShowThrough(page: Page): Promise<number> {
   const backdrop = page.locator('[data-backdrop]').last()
+  await backdrop.evaluate((el: HTMLElement) => {
+    const swatch = document.createElement('div')
+    swatch.dataset.scrimSwatch = ''
+    swatch.style.cssText = `position:fixed;left:0;top:0;width:64px;height:64px;background:#c8c8c8;pointer-events:none;z-index:${getComputedStyle(el).zIndex}`
+    el.before(swatch)
+  })
   const dimmed = await cornerPatch(page)
   await backdrop.evaluate((el: HTMLElement) => {
     el.style.setProperty('background', 'transparent', 'important')
@@ -48,10 +56,12 @@ async function scrimShowThrough(page: Page): Promise<number> {
     el.style.setProperty('-webkit-backdrop-filter', 'none', 'important')
   })
   const bare = await cornerPatch(page)
+  expect(bare, 'the swatch shows once the scrim is off').toBeCloseTo(200, -1)
   await backdrop.evaluate((el: HTMLElement) => {
     el.style.removeProperty('background')
     el.style.removeProperty('backdrop-filter')
     el.style.removeProperty('-webkit-backdrop-filter')
+    document.querySelector('[data-scrim-swatch]')?.remove()
   })
   return dimmed / bare
 }

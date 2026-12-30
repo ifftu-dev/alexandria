@@ -313,7 +313,7 @@ async function decline() {
 .act-title { font-weight: 500; color: var(--app-foreground); margin-bottom: 0.125rem; }
 .act-skill { display: flex; align-items: center; gap: 0.5rem; border-radius: 0.5rem; padding: 0.3rem 0.5rem; color: var(--app-foreground); background: color-mix(in srgb, var(--app-foreground) 5%, transparent); }
 .act-hint, .act-error { padding: 0 0.875rem 0.5rem 3.25rem; font-size: 0.75rem; }
-.act-error { color: var(--app-error); }
+.act-error { color: var(--app-error-text); }
 .act-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; padding: 0.5rem 0.875rem 0.75rem 3.25rem; }
 .act-allow { border-radius: 999px; padding: 0.3rem 0.9rem; font-weight: 600; background: var(--app-primary); color: var(--app-primary-foreground); }
 .act-deny { border-radius: 999px; padding: 0.3rem 0.8rem; font-weight: 500; color: var(--app-foreground); background: color-mix(in srgb, var(--app-foreground) 7%, transparent); }

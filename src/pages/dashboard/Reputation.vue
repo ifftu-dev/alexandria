@@ -48,7 +48,7 @@ function formatConfidence(n: number): string {
   <div>
     <!-- Header -->
     <div class="mb-8">
-      <h1 class="text-3xl font-bold text-foreground">{{ $t('dashboard.reputation.title') }}</h1>
+      <h1 class="page-title">{{ $t('dashboard.reputation.title') }}</h1>
       <p class="mt-2 text-muted-foreground">
         {{ $t('dashboard.reputation.subtitle') }}
       </p>

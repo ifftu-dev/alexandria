@@ -1,0 +1,1202 @@
+{
+  "format": "alexandria-open-video-manifest",
+  "format_version": 1,
+  "sources": {
+    "sort": {
+      "title": "15 Sorting Algorithms in 6 Minutes",
+      "page": "https://commons.wikimedia.org/wiki/File:15_Sorting_Algorithms_in_6_Minutes.webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/7/7b/15_Sorting_Algorithms_in_6_Minutes.webm",
+      "sha1": "272d8f8d807a4ff1d3313d0b92ec6b4069ba7051",
+      "author": "Timo Bingmann",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0"
+    },
+    "dij": {
+      "title": "Dijkstra Animation",
+      "page": "https://commons.wikimedia.org/wiki/File:Dijkstra_Animation.gif",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/5/57/Dijkstra_Animation.gif",
+      "sha1": "e6c1e1b8c4555508d90f08cc76b283c0be358fc9",
+      "author": "Ibmua",
+      "license": "Public domain"
+    },
+    "web": {
+      "title": "What is \"The Web\" and how does it work- - Web Demystified, Episode 0",
+      "page": "https://commons.wikimedia.org/wiki/File:What_is_%22The_Web%22_and_how_does_it_work-_-_Web_Demystified,_Episode_0.webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/5/52/What_is_%22The_Web%22_and_how_does_it_work-_-_Web_Demystified%2C_Episode_0.webm",
+      "sha1": "47c6474c121e9f9f11d7ce862ff5b899a0dd24c8",
+      "author": "Mozilla Hacks",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0"
+    },
+    "perc": {
+      "title": "Perceptron Animation, Linearly Separate Gaussian Cloud, Cooled Learning Rate",
+      "page": "https://commons.wikimedia.org/wiki/File:Perceptron_Animation,_Linearly_Separate_Gaussian_Cloud,_Cooled_Learning_Rate.ogv",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/9/91/Perceptron_Animation%2C_Linearly_Separate_Gaussian_Cloud%2C_Cooled_Learning_Rate.ogv",
+      "sha1": "a026c45522659eb5df24295898200291c39d28d0",
+      "author": "Viet The Nguyen",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "qkd": {
+      "title": "How Quantum Key Distribution Works (BB84 & E91)",
+      "page": "https://commons.wikimedia.org/wiki/File:How_Quantum_Key_Distribution_Works_(BB84_%26_E91).webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/9/97/How_Quantum_Key_Distribution_Works_%28BB84_%26_E91%29.webm",
+      "sha1": "4dc12c74c180d1037d8c5f1f6bdff79bb976162b",
+      "author": "Improbable Matter",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0"
+    },
+    "hunt": {
+      "title": "Hunt and peck typing — Monkeytype benchmark",
+      "page": "https://commons.wikimedia.org/wiki/File:Hunt_and_peck_typing_%E2%80%94_Monkeytype_benchmark.webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/d/d0/Hunt_and_peck_typing_%E2%80%94_Monkeytype_benchmark.webm",
+      "sha1": "b124e88ebd993611fe14a2eb169667d7fcafc40c",
+      "author": "C40115",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0"
+    },
+    "dvorak": {
+      "title": "Speed typing with dvorak",
+      "page": "https://commons.wikimedia.org/wiki/File:Speed_typing_with_dvorak.webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Speed_typing_with_dvorak.webm",
+      "sha1": "f99927ce6d1fecb7b9c609b209dedb4f1019f43d",
+      "author": "Enteryourname0000",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "dice": {
+      "title": "Dice-rolling-slowmotion-2018-9",
+      "page": "https://commons.wikimedia.org/wiki/File:Dice-rolling-slowmotion-2018-9.webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/9/96/Dice-rolling-slowmotion-2018-9.webm",
+      "sha1": "06c93fe5e70be8f5d333ad0b2d59c3a41d1de116",
+      "author": "Nesnad",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0"
+    },
+    "tree": {
+      "title": "KU machine binary tree",
+      "page": "https://commons.wikimedia.org/wiki/File:KU_machine_binary_tree.webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/2/2c/KU_machine_binary_tree.webm",
+      "sha1": "479b8fd75e024f738ffaf476038e6beec6e25b5b",
+      "author": "Cosmia Nebula",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "orlyk": {
+      "title": "Video of a conservator paging through the Constitution of Pylyp Orlyk",
+      "page": "https://commons.wikimedia.org/wiki/File:Video_of_a_conservator_paging_through_the_Constitution_of_Pylyp_Orlyk.webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/6/6e/Video_of_a_conservator_paging_through_the_Constitution_of_Pylyp_Orlyk.webm",
+      "sha1": "32cd2211f7f507861ab2dd53d192a0f7468ad2d2",
+      "author": "National Archives of Sweden (Riksarkivet)",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "page5": {
+      "title": "US Constitution -- The \"Fifth Page\" (Transmittal Page)",
+      "page": "https://commons.wikimedia.org/wiki/File:US_Constitution_--_The_%22Fifth_Page%22_(Transmittal_Page).webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/d/db/US_Constitution_--_The_%22Fifth_Page%22_%28Transmittal_Page%29.webm",
+      "sha1": "43b38c6441546116701bb28e13251e4f53a38c24",
+      "author": "US National Archives",
+      "license": "Public domain"
+    },
+    "mint": {
+      "title": "West Point Quarters B-Roll",
+      "page": "https://commons.wikimedia.org/wiki/File:West_Point_Quarters_B-Roll.webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/5/5d/West_Point_Quarters_B-Roll.webm",
+      "sha1": "1f19c363f76e54d93cdeb1526783fd551b489797",
+      "author": "United States Mint",
+      "license": "Public domain"
+    },
+    "rowing": {
+      "title": "Rowing - sport - odaiba - japan - 2016 6 19",
+      "page": "https://commons.wikimedia.org/wiki/File:Rowing_-_sport_-_odaiba_-_japan_-_2016_6_19.webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/5/53/Rowing_-_sport_-_odaiba_-_japan_-_2016_6_19.webm",
+      "sha1": "f318774aeb212feb18fbd9985eb7eeca8ddaf0e6",
+      "author": "Nesnad",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0"
+    },
+    "river": {
+      "title": "Rowing competition on the Manning River",
+      "page": "https://commons.wikimedia.org/wiki/File:Rowing_competition_on_the_Manning_River.webm",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/2/23/Rowing_competition_on_the_Manning_River.webm",
+      "sha1": "cfbc8578111804dc1c11ce0d6e5d0b9582100035",
+      "author": "JaredMcKenzie",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "piano": {
+      "title": "Temporal Control and Hand Movement Efficiency in Skilled Music Performance, Video S1",
+      "page": "https://commons.wikimedia.org/wiki/File:Temporal-Control-and-Hand-Movement-Efficiency-in-Skilled-Music-Performance-pone.0050901.s001.ogv",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Temporal-Control-and-Hand-Movement-Efficiency-in-Skilled-Music-Performance-pone.0050901.s001.ogv",
+      "sha1": "dfb6d1e1834e9da5afd9ab20a79845b34c403572",
+      "author": "Werner Goebl and Caroline Palmer",
+      "license": "CC BY 2.5",
+      "license_url": "https://creativecommons.org/licenses/by/2.5"
+    },
+    "stats": {
+      "title": "Elementary Statistics Video Lecture Linear Regression and Correlation",
+      "page": "https://commons.wikimedia.org/wiki/File:Elementary_Statistics_Video_Lecture_Linear_Regression_and_Correlation.ogv",
+      "file": "https://upload.wikimedia.org/wikipedia/commons/f/f5/Elementary_Statistics_Video_Lecture_Linear_Regression_and_Correlation.ogv",
+      "sha1": "859b2000d0211f2674bc7ddb46edbb6e4125fa81",
+      "author": "Susan Dean, Barbara Illowsky",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0"
+    }
+  },
+  "videos": [
+    {
+      "id": "ov_selection_sort",
+      "title": "Selection sort, counting every comparison",
+      "source": "sort",
+      "format": "mp4",
+      "duration_seconds": 10,
+      "width": 854,
+      "height": 480,
+      "changes": "A silent excerpt, resized to 854 × 480, saved as MP4",
+      "summary": [
+        "Each bar is a number, and its height is the value. Selection sort scans everything that is left, finds the smallest value and swaps it into place. Then it scans again.",
+        "The counters at the top show the cost. For n items the scans take n − 1, then n − 2, then n − 3 steps, and so on. That adds up to n(n − 1) ÷ 2 comparisons, which is O(n²)."
+      ],
+      "watch_for": [
+        "The sorted part grows from the left. What happens to the length of each scan as it grows?",
+        "Pause near the start and near the end. Which half of the run uses more comparisons, and why?",
+        "Would a list that is already sorted need fewer comparisons? Check your answer against the formula."
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "Bars of random height. Red marks the values being compared; green marks the current smallest."
+        },
+        {
+          "at": 3,
+          "text": "A smooth ramp of sorted bars builds up on the left."
+        },
+        {
+          "at": 6,
+          "text": "The last few bars fall into place and a green sweep checks the order."
+        },
+        {
+          "at": 8,
+          "text": "The list is sorted. The counters stop."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            0.5,
+            10.6
+          ]
+        ],
+        "width": 854,
+        "height": 480,
+        "fps": 30,
+        "crf": 30
+      }
+    },
+    {
+      "id": "ov_quick_sort",
+      "title": "Quick sort, splitting around a pivot",
+      "source": "sort",
+      "format": "mp4",
+      "duration_seconds": 26,
+      "width": 640,
+      "height": 360,
+      "changes": "A silent excerpt, resized to 640 × 360, saved as MP4",
+      "summary": [
+        "Quick sort chooses a pivot value and moves smaller values to one side and larger values to the other. It then sorts each side the same way.",
+        "This run holds many more bars than the selection sort clip, so compare the counters rather than the seconds. On typical data quick sort needs about n log n comparisons. With unlucky pivots it can still reach O(n²)."
+      ],
+      "watch_for": [
+        "Blocks of similar height appear before any part is fully sorted. Which step of the algorithm makes them?",
+        "Which side is finished first? What does that tell you about the order of the recursive calls?",
+        "What input would make every pivot a bad one?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "A dense field of random bars splits into a low group and a high group."
+        },
+        {
+          "at": 4,
+          "text": "The low group splits again and again, forming steps on the left."
+        },
+        {
+          "at": 9,
+          "text": "The left side is a finished ramp. Work moves to the taller bars."
+        },
+        {
+          "at": 17,
+          "text": "Only small blocks at the top right are left."
+        },
+        {
+          "at": 22,
+          "text": "The last blocks are sorted and the ramp is complete."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            39.8,
+            66
+          ]
+        ],
+        "width": 640,
+        "height": 360,
+        "fps": 30,
+        "crf": 31
+      }
+    },
+    {
+      "id": "ov_shortest_path",
+      "title": "Dijkstra's algorithm on six nodes",
+      "source": "dij",
+      "format": "mp4",
+      "duration_seconds": 32,
+      "width": 566,
+      "height": 444,
+      "changes": "A silent copy, resized to 566 × 444, saved as MP4",
+      "summary": [
+        "The algorithm finds the cheapest route from node 1 (marked a) to node 5 (marked b). Black numbers are the cost of each edge. The number beside each node is the best total found so far, and ∞ means no route is known yet.",
+        "At each step it takes the closest unfinished node, tries every edge out of it, and lowers a neighbour's total when the new route is cheaper. A finished node turns red and is marked Out."
+      ],
+      "watch_for": [
+        "The total for node 6 changes from 14 to 11. Which route caused that?",
+        "Node 4 changes from 22 to 20. Trace both routes with your finger.",
+        "The best total for node 5 is 20. Write down the route, then add up its edges. (1 → 3 → 6 → 5: 9 + 2 + 9.)",
+        "Why would a negative edge cost break the rule that finished nodes never change?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "Node 1 starts at 0 and every other node at ∞."
+        },
+        {
+          "at": 3,
+          "text": "From node 1: node 2 becomes 7, node 3 becomes 9 and node 6 becomes 14."
+        },
+        {
+          "at": 10,
+          "text": "Node 2 is processed. Node 4 becomes 22; node 3 keeps 9."
+        },
+        {
+          "at": 16,
+          "text": "Node 3 is processed. Node 4 improves to 20 and node 6 to 11."
+        },
+        {
+          "at": 25,
+          "text": "Node 6 is processed. Node 5 becomes 20."
+        },
+        {
+          "at": 30,
+          "text": "Node 4 cannot beat node 5, so the search stops."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            0,
+            32.1
+          ]
+        ],
+        "width": 566,
+        "height": 444,
+        "scaler": "neighbor",
+        "fps": 10,
+        "crf": 22
+      }
+    },
+    {
+      "id": "ov_web_request",
+      "title": "A page request, there and back",
+      "source": "web",
+      "format": "mp4",
+      "duration_seconds": 37,
+      "width": 1280,
+      "height": 720,
+      "changes": "3 excerpts joined, without sound, resized to 1280 × 720, saved as MP4",
+      "summary": [
+        "Opening a web page is a conversation. The browser sends a request, a server answers with an HTML document, and the browser reads it. The HTML names other files, so the browser asks again for the styles, scripts and images it needs.",
+        "A REST API works the same way. The client sends a request to an address, and the server answers with a status and a body, often JSON instead of HTML."
+      ],
+      "watch_for": [
+        "How many round trips happen before the page can be drawn?",
+        "In the second trip three requests travel together. What would the user notice if they went one at a time?",
+        "Which of these messages would your own API answer, and which would a static file server answer?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "A laptop sends out a circle with a question mark. It travels along a line to a server."
+        },
+        {
+          "at": 9,
+          "text": "The server sends back a document marked HTML, which travels to the laptop."
+        },
+        {
+          "at": 15,
+          "text": "The laptop sends three more question marks towards the server."
+        },
+        {
+          "at": 23,
+          "text": "The server receives them."
+        },
+        {
+          "at": 28,
+          "text": "Documents marked CSS, JS and IMG travel back to the laptop."
+        },
+        {
+          "at": 34,
+          "text": "The finished web page appears."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            74.8,
+            84.2
+          ],
+          [
+            93.9,
+            112.7
+          ],
+          [
+            118.9,
+            127.5
+          ]
+        ],
+        "width": 1280,
+        "height": 720,
+        "fps": 25,
+        "crf": 26
+      }
+    },
+    {
+      "id": "ov_scatter_plot",
+      "title": "Fitting a line to scattered points",
+      "source": "stats",
+      "format": "mp4",
+      "duration_seconds": 60,
+      "width": 320,
+      "height": 240,
+      "changes": "A silent excerpt, kept at its original size, saved as MP4",
+      "summary": [
+        "Before calculating anything, plot the data. If the points roughly follow a line, a linear model may be useful. If they curve or show no pattern, it will mislead you.",
+        "The lecturer's words appear as captions in the picture. The clip has no sound."
+      ],
+      "watch_for": [
+        "Before the line is drawn, sketch where you would put it.",
+        "The line touches few of the points. What is it trying to do instead?",
+        "What kind of scatter would make you refuse to draw a line at all?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "“Before we do any calculations” we look at a scatter plot."
+        },
+        {
+          "at": 15,
+          "text": "The lecturer plots points that rise from lower left to upper right."
+        },
+        {
+          "at": 28,
+          "text": "The points show a positive relationship: as x increases, so does y."
+        },
+        {
+          "at": 36,
+          "text": "A straight line is drawn through the middle of the points."
+        },
+        {
+          "at": 48,
+          "text": "This is the line of best fit, also called the least squares line."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            196,
+            256
+          ]
+        ],
+        "width": 320,
+        "height": 240,
+        "fps": 15,
+        "crf": 27
+      }
+    },
+    {
+      "id": "ov_regression_errors",
+      "title": "Measuring how far a line misses",
+      "source": "stats",
+      "format": "mp4",
+      "duration_seconds": 60,
+      "width": 320,
+      "height": 240,
+      "changes": "A silent excerpt, kept at its original size, saved as MP4",
+      "summary": [
+        "Every line makes a prediction for each x. The gap between the real value y and the predicted value ŷ (say “y-hat”) is the error, or residual. The lecturer draws a poor line on purpose so that the gap is easy to see. Her words appear as captions; the clip has no sound.",
+        "Some errors are positive and some negative, so adding them up lets them cancel. Least squares squares each error first and picks the line with the smallest total.",
+        "For the line ŷ = a + bx that gives two formulas. The slope is b = Σ(x − x̄)(y − ȳ) ÷ Σ(x − x̄)². The intercept is a = ȳ − b·x̄.",
+        "Try it with (1, 2), (2, 3) and (3, 5). The means are x̄ = 2 and ȳ = 10/3. The slope is 3 ÷ 2 = 1.5, and the intercept is 10/3 − 3 = 1/3. The errors are 1/6, −1/3 and 1/6, which add up to zero."
+      ],
+      "watch_for": [
+        "Point to the real value and the predicted value on the drawing. Which one is on the line?",
+        "Choose a point above the line. Is its error positive or negative?",
+        "Why does squaring make one large miss matter more than several small ones?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "A scatter of points, and a marker drawing a line."
+        },
+        {
+          "at": 5,
+          "text": "“Let's say I thought the best-fitting line was this one.” The line slopes the wrong way."
+        },
+        {
+          "at": 20,
+          "text": "One point is marked (x, y): the actual value."
+        },
+        {
+          "at": 35,
+          "text": "Straight up from it, on the line, is the value the line would estimate."
+        },
+        {
+          "at": 50,
+          "text": "That estimate is written with a hat: (x, ŷ)."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            548,
+            608
+          ]
+        ],
+        "width": 320,
+        "height": 240,
+        "fps": 15,
+        "crf": 27
+      }
+    },
+    {
+      "id": "ov_perceptron",
+      "title": "A perceptron learning a boundary",
+      "source": "perc",
+      "format": "mp4",
+      "duration_seconds": 24,
+      "width": 432,
+      "height": 432,
+      "changes": "A silent copy, slowed down 2.5 times, kept at its original size, saved as MP4",
+      "summary": [
+        "A perceptron is one artificial neuron. It draws a straight line and says red on one side, blue on the other. When it gets a point wrong, it nudges its weights, and the line turns.",
+        "The learning rate shrinks with every step, so early corrections are large and later ones are small. The pale line is the boundary that really separates the two groups. The dark line is what the neuron has learned so far."
+      ],
+      "watch_for": [
+        "Pause at the first frame. Which points does the dark line get wrong?",
+        "How does the size of each turn change over time? Link that to the learning rate.",
+        "What would happen if the red and blue points overlapped?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "Red points above, blue points below. The dark line is almost vertical and cuts through both groups."
+        },
+        {
+          "at": 6,
+          "text": "The dark line turns towards the pale one in large steps."
+        },
+        {
+          "at": 14,
+          "text": "The turns get smaller."
+        },
+        {
+          "at": 22,
+          "text": "The dark line settles close to the pale line and separates the colours."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            0,
+            9.6
+          ]
+        ],
+        "slow": 2.5,
+        "width": 432,
+        "height": 432,
+        "fps": 10,
+        "crf": 24
+      }
+    },
+    {
+      "id": "ov_public_key",
+      "title": "Two keys: one public, one private",
+      "source": "qkd",
+      "format": "mp4",
+      "duration_seconds": 30,
+      "width": 960,
+      "height": 540,
+      "changes": "A silent excerpt, resized to 960 × 540, saved as MP4",
+      "summary": [
+        "A website shows its public key to everyone. Anyone can use it to encrypt a message or check a signature. Only the matching private key can decrypt that message or make that signature.",
+        "In RSA the public key is the pair n and e, and the private key is d. The numbers in the clip are short so that they fit on screen. Real RSA keys use an n of at least 2,048 bits."
+      ],
+      "watch_for": [
+        "Which values can be sent over an open network, and which must never leave their owner?",
+        "The browser and the server have never met. What does the public key let them do that a shared password would not?",
+        "What must stay hard to work out from n for RSA to be safe?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "A browser window opens on a screen. Two small figures, one on each side, stand for the people talking."
+        },
+        {
+          "at": 9,
+          "text": "The page reads “Public key cryptography”."
+        },
+        {
+          "at": 12,
+          "text": "The label “RSA method” appears, then a private key, d."
+        },
+        {
+          "at": 16,
+          "text": "A public key appears above it: n and e."
+        },
+        {
+          "at": 22,
+          "text": "Notes mark all of them as very large binary numbers."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            137,
+            166.5
+          ]
+        ],
+        "width": 960,
+        "height": 540,
+        "fps": 30,
+        "crf": 26
+      }
+    },
+    {
+      "id": "ov_xor_key",
+      "title": "Mixing a key into a message with XOR",
+      "source": "qkd",
+      "format": "mp4",
+      "duration_seconds": 46,
+      "width": 1280,
+      "height": 720,
+      "changes": "A silent excerpt, resized to 1280 × 720, saved as MP4",
+      "summary": [
+        "XOR compares two bits. It gives 1 when they differ and 0 when they match. Put another way, a key bit of 1 flips the message bit and a key bit of 0 leaves it alone. Applying the same key twice returns the original message.",
+        "The clip shows a one-time pad, where the key is random, as long as the message and never reused. AES uses the same XOR step, called AddRoundKey, but it must stay secure with a short key that is used many times. So each AES round surrounds it with other steps.",
+        "SubBytes replaces each byte using a fixed table, the S-box. The table is deliberately not linear. Without it, the whole cipher would be a set of linear equations that an attacker could solve.",
+        "ShiftRows moves bytes sideways and MixColumns blends each column of four bytes, so one changed input bit soon affects the whole 16-byte block. AddRoundKey then XORs in a fresh key made from the main one. AES-128 repeats this for 10 rounds and leaves MixColumns out of the last."
+      ],
+      "watch_for": [
+        "Pause when the encoded message appears. Check the first eight bits by hand.",
+        "Bits that the key flipped turn blue. What do all the key bits above them have in common?",
+        "XOR the encoded message with the key again. What do you get?",
+        "If two messages used the same key, what would XORing the two encoded messages reveal?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "A message in binary, with a random key of the same length below it."
+        },
+        {
+          "at": 5,
+          "text": "The XOR symbol appears between them."
+        },
+        {
+          "at": 12,
+          "text": "The encoded message is written underneath, one bit per column."
+        },
+        {
+          "at": 20,
+          "text": "Encoded bits that the key flipped turn blue."
+        },
+        {
+          "at": 37,
+          "text": "A note says XOR undoes itself: applying the key again decodes the message."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            61,
+            107
+          ]
+        ],
+        "width": 1280,
+        "height": 720,
+        "fps": 30,
+        "crf": 26
+      }
+    },
+    {
+      "id": "ov_typing_search",
+      "title": "Watch a person at work: searching for keys",
+      "source": "hunt",
+      "format": "mp4",
+      "duration_seconds": 19,
+      "width": 960,
+      "height": 540,
+      "changes": "A silent excerpt, resized to 960 × 540, saved as MP4",
+      "summary": [
+        "Observation shows what people do, which is often different from what they say they do. Here someone types with their index fingers only. The hands travel, and often the whole arm moves.",
+        "Write down only what you can see. Keep guesses about the reason in a separate column, and turn them into interview questions later."
+      ],
+      "watch_for": [
+        "Watch once without notes. Then watch again and list five things you can see.",
+        "Which fingers press the keys, and what do the others do?",
+        "This person averaged 113 words per minute and says they never looked at the keyboard. Did you expect that? What does it say about judging skill by appearance?",
+        "Write one open question you would ask this person next."
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "Two hands above a dark laptop keyboard, seen from the side."
+        },
+        {
+          "at": 4,
+          "text": "The hands lift and move across the keys instead of resting in one place."
+        },
+        {
+          "at": 10,
+          "text": "The arms move with the fingers for keys that are further away."
+        },
+        {
+          "at": 17,
+          "text": "The typing continues at the same pace until the clip ends."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            0,
+            18.9
+          ]
+        ],
+        "width": 960,
+        "height": 540,
+        "fps": 30,
+        "crf": 28
+      }
+    },
+    {
+      "id": "ov_typing_fluent",
+      "title": "Watch before you ask",
+      "source": "dvorak",
+      "format": "mp4",
+      "duration_seconds": 24,
+      "width": 640,
+      "height": 360,
+      "changes": "A silent excerpt, resized to 640 × 360, saved as MP4",
+      "summary": [
+        "A good interview starts with something real. Ask the person to do the task, watch quietly, and then ask about what you both just saw. The person who filmed this says they are typing on a Dvorak layout, but the keys carry the usual QWERTY labels. You would not learn that from “How do you type?”.",
+        "Three opening questions work for almost any product. “Tell me about the last time you did this.” “What did you do next?” “What was the hardest part?” Each asks about a real event and none suggests an answer.",
+        "Avoid questions that lead (“Was that easy?”), questions about the future (“Would you use this?”) and two questions at once. After an answer, count to three before you speak. People often fill the silence with the most useful detail.",
+        "Before you record anyone, say what you are recording, what it is for and how to stop. End by asking what you should have asked."
+      ],
+      "watch_for": [
+        "List what you can see without explaining it.",
+        "The labels on the keys do not match the layout in use. Which question would bring that out without giving it away?",
+        "Rewrite “Do you like this keyboard?” so that it asks about a real event."
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "Two hands rest on a white keyboard, seen from the screen side."
+        },
+        {
+          "at": 6,
+          "text": "The fingers move quickly while the hands stay almost still."
+        },
+        {
+          "at": 15,
+          "text": "There is no pause to look for a key."
+        },
+        {
+          "at": 22,
+          "text": "The typing continues at the same speed."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            10,
+            34
+          ]
+        ],
+        "width": 640,
+        "height": 360,
+        "fps": 30,
+        "crf": 28
+      }
+    },
+    {
+      "id": "ov_binary_tree",
+      "title": "A graph that grows by simple rules",
+      "source": "tree",
+      "format": "mp4",
+      "duration_seconds": 27,
+      "width": 1280,
+      "height": 720,
+      "changes": "A silent excerpt, resized to 1280 × 720, saved as MP4",
+      "summary": [
+        "Each dot is a node and each line is an edge. The highlighted node is active. At every step the machine looks at the area around it, finds the matching rule in the panel on the right, and replaces that small piece with a slightly larger one.",
+        "No node ever has more than three edges. The inside looks like a tree that keeps branching, while the outer nodes stay joined in a ring. Because of the ring there are cycles, so the whole graph is not a tree."
+      ],
+      "watch_for": [
+        "Pick a node in the middle and count its edges. Now try one on the ring.",
+        "Suppose every node has exactly three edges. Explain why the number of nodes must then be even. (Add up the degrees: each edge is counted twice.)",
+        "Which edges would you remove to turn the picture into a tree?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "A single node appears, then a small triangle around it."
+        },
+        {
+          "at": 4,
+          "text": "The graph becomes a ring with a branching centre. The matching rule lights up on the right."
+        },
+        {
+          "at": 12,
+          "text": "The active node moves around the ring and adds nodes as it goes."
+        },
+        {
+          "at": 20,
+          "text": "The branches reach another level and the ring has many more nodes."
+        },
+        {
+          "at": 26,
+          "text": "The graph fills the circle."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            0,
+            27.4
+          ]
+        ],
+        "width": 1280,
+        "height": 720,
+        "fps": 30,
+        "crf": 26
+      }
+    },
+    {
+      "id": "ov_dice",
+      "title": "One roll in slow motion",
+      "source": "dice",
+      "format": "mp4",
+      "duration_seconds": 10,
+      "width": 688,
+      "height": 480,
+      "changes": "A silent excerpt, resized to 688 × 480, saved as MP4",
+      "summary": [
+        "Two large and two small dice are thrown together. Each fair die has the same chance of showing any face from 1 to 6, whatever the others do. Its expected value is (1 + 2 + 3 + 4 + 5 + 6) ÷ 6 = 3.5, a number that no die can show.",
+        "Expected values add. For four fair dice the expected total is 4 × 3.5 = 14. One roll can be far from that. The average of many rolls gets close to it."
+      ],
+      "watch_for": [
+        "Before the dice settle, write down your guess for the total.",
+        "Pause on the last frame and add up the top faces. How far is the total from 14?",
+        "Does this roll tell you anything about the next one?",
+        "Roll four dice, or simulate them, 20 times. Compare your average with 14."
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "An empty tray lined with crumpled foil."
+        },
+        {
+          "at": 1,
+          "text": "Four blue dice, two large and two small, tumble in from the lower left."
+        },
+        {
+          "at": 3,
+          "text": "They bounce off the back and roll towards the camera."
+        },
+        {
+          "at": 6,
+          "text": "The dice slow down and settle."
+        },
+        {
+          "at": 8,
+          "text": "All four dice have stopped."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            0,
+            10
+          ]
+        ],
+        "width": 688,
+        "height": 480,
+        "fps": 30,
+        "crf": 28
+      }
+    },
+    {
+      "id": "ov_orlyk_constitution",
+      "title": "Turning the pages of a 1710 constitution",
+      "source": "orlyk",
+      "format": "mp4",
+      "duration_seconds": 34,
+      "width": 1280,
+      "height": 720,
+      "changes": "A silent excerpt, resized to 1280 × 720, saved as MP4",
+      "summary": [
+        "This is the Latin version of the Constitution of Pylyp Orlyk, held by the National Archives of Sweden. It was agreed in 1710, when Orlyk was elected hetman (leader) of the Zaporozhian Cossacks. It set out limits on his power and a role for a general council.",
+        "The object itself is evidence. It is small, handwritten and divided into numbered articles, so that people could refer to an exact promise and hold a leader to it."
+      ],
+      "watch_for": [
+        "Find the Roman numerals. Why number the articles?",
+        "How large is the document compared with the hands? Who do you think was meant to read it?",
+        "Open your own country's constitution and find one article that limits the head of government."
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "A stained handwritten page lies on a black surface."
+        },
+        {
+          "at": 4,
+          "text": "Gloved hands open the document and turn the first pages."
+        },
+        {
+          "at": 12,
+          "text": "Each spread is covered in neat Latin handwriting, with Roman numerals marking the articles."
+        },
+        {
+          "at": 24,
+          "text": "The hands smooth a page and turn to the next articles."
+        },
+        {
+          "at": 32,
+          "text": "The numbering has passed ten."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            0,
+            34
+          ]
+        ],
+        "width": 1280,
+        "height": 720,
+        "fps": 25,
+        "crf": 30
+      }
+    },
+    {
+      "id": "ov_constitution_care",
+      "title": "Opening the case of a 1787 page",
+      "source": "page5",
+      "format": "mp4",
+      "duration_seconds": 37,
+      "width": 640,
+      "height": 360,
+      "changes": "A silent excerpt, resized to 640 × 360, saved as MP4",
+      "summary": [
+        "Conservators at the US National Archives open the sealed frame that holds the transmittal page of the US Constitution. This page went with the text when it was sent to Congress in 1787. The paper needs all this care, but the paper is not what makes a constitution work.",
+        "A constitution does three jobs. It creates the institutions of the state, such as a parliament, a government and courts. It divides power between them and says who can stop whom. It sets limits that ordinary laws may not cross, usually as a list of rights.",
+        "It does not do everything. It does not contain most laws, it does not settle every argument about its own words, and it cannot enforce itself. That takes courts that are obeyed, officials who follow the rules, and people who notice when they do not.",
+        "So “follow the constitution” is only the start of an answer. Ask which article applies, who has the power to interpret it, and what happened last time."
+      ],
+      "watch_for": [
+        "What do the gloves, the frame and the number of people tell you about how this page is valued?",
+        "The page can be kept safe in a frame. What keeps the rules on it safe?",
+        "Pick one right in your own constitution. Who would you go to if it were ignored?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "People in white coats stand around a large framed document."
+        },
+        {
+          "at": 4,
+          "text": "Gloved fingers work along the edge of the frame."
+        },
+        {
+          "at": 13,
+          "text": "One person looks closely at the seal while another steadies the frame."
+        },
+        {
+          "at": 24,
+          "text": "Tools loosen the metal edge."
+        },
+        {
+          "at": 32,
+          "text": "The glass and backing are lifted away together."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            42.8,
+            79.6
+          ]
+        ],
+        "width": 640,
+        "height": 360,
+        "fps": 30,
+        "crf": 27
+      }
+    },
+    {
+      "id": "ov_mint_quarters",
+      "title": "Making coins is not making a budget",
+      "source": "mint",
+      "format": "mp4",
+      "duration_seconds": 31,
+      "width": 854,
+      "height": 480,
+      "changes": "A silent excerpt, resized to 854 × 480, saved as MP4",
+      "summary": [
+        "Workers at the US Mint press plain metal discs into quarters. It looks like a government making its own money. But a budget is about something else: what the state collects, what it spends, and how it covers the difference.",
+        "Look for three numbers first. Total revenue is mostly taxes. Total spending covers services, salaries, pensions and interest on debt. The balance is revenue minus spending, and a negative balance is a deficit, usually covered by borrowing.",
+        "Then compare. Set each number against last year, against prices, and against the size of the economy. A budget line can rise in money and still buy less. Also check the plan against what was really spent, which appears in a later report.",
+        "At a public meeting, ask: Which service gets less this year after inflation? What was planned last year but not spent? How much goes on interest before anything else is paid?"
+      ],
+      "watch_for": [
+        "Which costs can you see in this room? Which budget line would each belong to?",
+        "A state collects 80, spends 100 and pays 10 of that in interest. What is the balance, and what share of spending is interest? (−20, and 10%.)",
+        "Find your own country's latest budget summary and write down the three numbers."
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "A worker in gloves scoops plain metal discs from a bin."
+        },
+        {
+          "at": 12,
+          "text": "Discs lie stacked in long tubes, ready for the press."
+        },
+        {
+          "at": 17,
+          "text": "A press strikes at high speed."
+        },
+        {
+          "at": 22,
+          "text": "Shiny finished quarters fill a container."
+        },
+        {
+          "at": 27,
+          "text": "A worker checks a coin through a magnifier."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            5.4,
+            36.3
+          ]
+        ],
+        "width": 854,
+        "height": 480,
+        "fps": 24,
+        "crf": 28
+      }
+    },
+    {
+      "id": "ov_rowing_crews",
+      "title": "Two crews, two ways of working together",
+      "source": "rowing",
+      "format": "mp4",
+      "duration_seconds": 13,
+      "width": 960,
+      "height": 540,
+      "changes": "A silent excerpt, slowed to half speed, resized to 960 × 540, saved as MP4",
+      "summary": [
+        "The clip plays at half speed. The far boat has eight rowers and a cox, who steers and calls the rhythm. The near boat has a smaller crew, and its rowers are not all doing the same thing.",
+        "A team needs a shared goal, clear roles and a rhythm that everyone can follow. The cox does not row. Their work is to see the whole boat and help the others move together. That is close to what a lead does in a good meeting."
+      ],
+      "watch_for": [
+        "Watch only the far boat. When do the rowers reach forward and when do they pull? Are they together?",
+        "Now watch the near boat. Who seems to be working, waiting or talking?",
+        "The cox faces the crew. What can they see that the rowers cannot?",
+        "What sets the rhythm for your own team, and who would notice if it slipped?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "Two rowing boats on open water. The near boat fills the lower part of the picture."
+        },
+        {
+          "at": 3,
+          "text": "The far crew, in white, pulls in time and moves to the left."
+        },
+        {
+          "at": 7,
+          "text": "In the near boat some people row while others sit and turn to each other."
+        },
+        {
+          "at": 11,
+          "text": "The far crew has pulled away."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            0,
+            6.5
+          ]
+        ],
+        "slow": 2,
+        "width": 960,
+        "height": 540,
+        "fps": 30,
+        "crf": 29
+      }
+    },
+    {
+      "id": "ov_piano_hand_mp4",
+      "title": "Two pianists as moving lines (MP4)",
+      "source": "piano",
+      "format": "mp4",
+      "duration_seconds": 20,
+      "width": 1000,
+      "height": 500,
+      "changes": "A silent excerpt, kept at its original size, saved as MP4",
+      "summary": [
+        "Researchers fixed small markers to pianists' hands and to the piano keys, filmed them, and rebuilt the movement as moving lines. You see the hands of two pianists. The researchers slowed both recordings more than five times and matched them, so that you can compare the finger movements. Their recording has no sound.",
+        "This lesson uses MP4 with H.264 video, which plays on every device the app supports. The next lesson is the same clip as WebM."
+      ],
+      "watch_for": [
+        "Each hand belongs to a different pianist. What differs in how they lift their fingers?",
+        "Which finger travels furthest before it reaches a key?",
+        "Open Play the C-major scale in this course. Watch your own fingers and compare."
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "Two hands drawn in yellow lines on a black background. White dots mark piano keys."
+        },
+        {
+          "at": 5,
+          "text": "Both hands play. The fingers of one hand rise higher between notes."
+        },
+        {
+          "at": 12,
+          "text": "The pattern repeats."
+        },
+        {
+          "at": 18,
+          "text": "The hands are still playing when the clip ends."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            0,
+            19.6
+          ]
+        ],
+        "width": 1000,
+        "height": 500,
+        "fps": 30,
+        "crf": 25
+      }
+    },
+    {
+      "id": "ov_piano_hand_webm",
+      "title": "The same clip as WebM",
+      "source": "piano",
+      "format": "webm",
+      "duration_seconds": 20,
+      "width": 1000,
+      "height": 500,
+      "changes": "A silent excerpt, kept at its original size, saved as WebM",
+      "summary": [
+        "This is the clip from the previous lesson, saved as WebM with VP9 video. If it does not play on your device, nothing is missing: the MP4 lesson shows the same thing.",
+        "When you add your own videos, MP4 with H.264 is the safest choice. WebM depends on the browser engine built into the learner's device."
+      ],
+      "watch_for": [
+        "Can you see any difference in quality between the two lessons?",
+        "Move to the same moment in both. Does seeking feel the same?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "The same two hands in yellow lines."
+        },
+        {
+          "at": 10,
+          "text": "Both hands keep playing."
+        },
+        {
+          "at": 18,
+          "text": "The clip ends at the same point as the MP4 version."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            0,
+            19.6
+          ]
+        ],
+        "width": 1000,
+        "height": 500,
+        "fps": 30,
+        "crf": 36
+      }
+    },
+    {
+      "id": "ov_river_portrait",
+      "title": "A tall clip from a phone",
+      "source": "river",
+      "format": "mp4",
+      "duration_seconds": 12,
+      "width": 406,
+      "height": 720,
+      "changes": "A silent excerpt, resized to 406 × 720, saved as MP4",
+      "summary": [
+        "Many people film with the phone upright. This lesson checks that a tall video fits the player without being cropped or stretched.",
+        "It also shows what a tall frame costs. The subject is a rowing race, but most of the picture is sky and water."
+      ],
+      "watch_for": [
+        "How long did it take you to find the boats?",
+        "Is the whole picture visible, from the sky to the near bank?",
+        "Turn your phone sideways, or make the window wider. What changes?"
+      ],
+      "transcript": [
+        {
+          "at": 0,
+          "text": "A wide river under a pale sky, with a fishing rod at the lower edge."
+        },
+        {
+          "at": 3,
+          "text": "Rowing boats pass in the distance, moving to the right."
+        },
+        {
+          "at": 9,
+          "text": "The boats move out of the frame as the camera turns."
+        }
+      ],
+      "build": {
+        "parts": [
+          [
+            8,
+            20
+          ]
+        ],
+        "width": 406,
+        "height": 720,
+        "fps": 30,
+        "crf": 30
+      }
+    }
+  ]
+}

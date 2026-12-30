@@ -38,6 +38,7 @@
     "hero": {
       "previousSlide": "上一门课",
       "nextSlide": "下一门课",
+      "focusCta": "专注学习",
       "resumeLesson": "继续课时 · {title}",
       "lastActivity": "上次学习：{when}",
       "position": "{current} / {total}",
@@ -116,6 +117,9 @@
     },
     "goals": {
       "title": "你的目标",
+      "choose": "选择目标",
+      "all": "全部目标",
+      "viewPath": "查看路径",
       "viewAll": "查看全部",
       "next": "下一步：{name}",
       "ready": "你已准备就绪 🎉",
@@ -164,6 +168,17 @@
       "label": "卡片布局",
       "row": "并排",
       "stacked": "堆叠"
+    },
+    "arrival": {
+      "title": "一切就绪，{name}",
+      "titlePlain": "一切就绪",
+      "forGoal": "助你迈向目标：{goal}",
+      "firstCourse": "可以先看看这门课程",
+      "view": "查看课程",
+      "setGoal": "选择目标",
+      "teach": "创建课程",
+      "tour": "带我逛逛",
+      "dismiss": "关闭"
     }
   },
   "reputation": {
@@ -197,7 +212,7 @@
     }
   },
   "sponsor": {
-    "title": "赞助方",
+    "title": "招聘方",
     "subtitle": "根据职位描述创建基于角色的测评，并向通过者签发可信凭证。",
     "tabs": {
       "orgs": "组织",
@@ -272,6 +287,7 @@
       "probePolicy": "追问",
       "noMinimum": "无最低要求",
       "coverageTitle": "按此政策签发的凭证涵盖什么",
+      "custodyDevice": "候选人的设备保存答案。本设备上的角色只能采用该答案保管方式，其凭证也会注明这一点。",
       "generatedProbeLabel": "模型连接",
       "generatedProbeOff": "关闭",
       "generatedProbeNone": "此设备上尚未设置模型连接。",
@@ -325,7 +341,7 @@
       "unnamed": "未命名设备",
       "remove": "移除",
       "removeConfirmTitle": "移除已配对设备？",
-      "removeConfirmBody": "移除 {name} 会从此设备删除其共享同步密钥。在您重新配对之前，该设备将不再同步。",
+      "removeConfirmBody": "移除 {name} 会从此设备删除其共享同步密钥。在你重新配对之前，该设备将不再同步。",
       "removeConfirmAction": "移除设备"
     },
     "pair": {
@@ -359,7 +375,7 @@
     },
     "offline": {
       "nodeStoppedTitle": "P2P 节点已离线",
-      "nodeStoppedBody": "本地更改已保存并在此设备上排队。请在系统设置中启动 P2P 节点，以配对或同步您的其他设备。",
+      "nodeStoppedBody": "本地更改已保存并在此设备上排队。请在系统设置中启动 P2P 节点，以配对或同步你的其他设备。",
       "peersUnreachable": "无法连接到 {count} 台已配对设备。排队中的更改会保留在此设备上，待对方上线后同步。",
       "peerStatusSynced": "已同步",
       "peerStatusOffline": "离线",
@@ -368,7 +384,7 @@
     "categories": {
       "heading": "按个人资料分类同步",
       "subtitle": "选择此个人资料下要在已配对设备之间同步的偏好和学习类别。启用布局同步后，桌面端布局会同步到已配对的桌面设备，移动端布局会同步到已配对的移动设备。授权、秘密信息和仅限单台设备的布局永不同步。",
-      "neverSynced": "永不同步：保险库密钥、助记词、API 密钥、组织或助手授权、监护人链接以及仅限本设备的布局。",
+      "neverSynced": "永不同步：钱包密钥、恢复短语、API 密钥、组织或助手授权、监护人链接以及仅限本设备的布局。",
       "appearance": {
         "label": "外观与媒体",
         "desc": "主题、强调色、语言、技能图谱视图、仪表盘组件、固定设置和视频默认值"
@@ -412,7 +428,7 @@
       },
       "manual": {
         "label": "由我审核决定",
-        "desc": "保留本地值并在此列出冲突供您选择。"
+        "desc": "保留本地值并在此列出冲突供你选择。"
       },
       "keep_local": {
         "label": "保留本地并记录",
@@ -428,13 +444,13 @@
       "remoteValue": "已配对设备",
       "keepLocalAction": "保留本地",
       "applyRemoteAction": "应用远端",
-      "staleNotice": "自您上次审核以来，此冲突已发生变化。请选择前先查看下方更新后的本地和远程值。",
+      "staleNotice": "自你上次审核以来，此冲突已发生变化。请选择前先查看下方更新后的本地和远程值。",
       "refreshAction": "刷新并重新审核",
       "relaxesRestrictionBadge": "放宽隐私/安全限制"
     },
     "holds": {
       "heading": "本地暂留的已恢复偏好 ({count})",
-      "subtitle": "这些偏好已从备份恢复，在您明确放行同步之前，即使重启或执行同步也会保持仅限本设备。",
+      "subtitle": "这些偏好已从备份恢复，在你明确放行同步之前，即使重启或执行同步也会保持仅限本设备。",
       "badge": "本地暂留",
       "selectAll": "全选暂留项",
       "clearSelection": "清除选择",
@@ -442,7 +458,7 @@
       "releaseSelected": "放行所选项同步 ({count})",
       "releasing": "正在放行…",
       "confirmTitle": "放行已恢复的偏好参与同步？",
-      "confirmBody": "放行 {count} 项已恢复的偏好后，它们将在下次同步时传播到您的已配对设备。未选中的项目将继续保留在本地。",
+      "confirmBody": "放行 {count} 项已恢复的偏好后，它们将在下次同步时传播到你的已配对设备。未选中的项目将继续保留在本地。",
       "confirmAction": "放行同步",
       "releasedNotice": "已放行 {count} 项偏好参与跨设备同步。",
       "heldAt": "暂留于 {time}",
@@ -450,13 +466,13 @@
       "restoredValue": "最初恢复的值",
       "resetToDefault": "已重置为默认值",
       "changedSinceRestore": "恢复后已修改",
-      "staleNotice": "自您上次审核以来，一项或多项本地保留的偏好已发生变化。释放前请先查看下方更新后的值。",
+      "staleNotice": "自你上次审核以来，一项或多项本地保留的偏好已发生变化。释放前请先查看下方更新后的值。",
       "refreshAction": "刷新并重新审核"
     },
     "backup": {
       "heading": "加密偏好备份",
       "subtitle": "使用 Argon2id 口令保护的 AES-256-GCM 文件导出此个人资料的可移植偏好。",
-      "scopeAlert": "仅限可移植偏好：授权、权限、机密（保险库密钥、助记词、API 密钥）、设备布局、敏感历史记录、同意/共享开关以及同步策略均不会包含在任何备份中。",
+      "scopeAlert": "仅限可移植偏好：授权、权限、机密（钱包密钥、恢复短语、API 密钥）、设备布局、敏感历史记录、同意/共享开关以及同步策略均不会包含在任何备份中。",
       "exportHeading": "创建加密备份",
       "selectCategories": "要包含的类别",
       "passphraseLabel": "备份口令",
@@ -473,7 +489,7 @@
     },
     "restore": {
       "heading": "验证与选择性恢复",
-      "subtitle": "先解密并验证备份以逐项查看差异，再恢复所选偏好。已恢复的偏好将暂留本地，直到您明确放行同步。",
+      "subtitle": "先解密并验证备份以逐项查看差异，再恢复所选偏好。已恢复的偏好将暂留本地，直到你明确放行同步。",
       "loadFile": "加载备份文件",
       "bundleLabel": "加密备份 JSON",
       "bundlePlaceholder": "加载 .alexandria-prefs.json 文件或在此粘贴其 JSON…",
@@ -494,7 +510,7 @@
       "restoreAction": "恢复所选项 ({count})",
       "restoring": "正在恢复…",
       "confirmTitle": "在本地恢复所选偏好？",
-      "confirmBody": "这将在当前个人资料上更新 {count} 项偏好，并在您明确放行同步前暂留本地。授权、机密、同意/共享开关、同步策略和设备布局绝不会被修改。",
+      "confirmBody": "这将在当前个人资料上更新 {count} 项偏好，并在你明确放行同步前暂留本地。授权、机密、同意/共享开关、同步策略和设备布局绝不会被修改。",
       "confirmAction": "仅在本地应用",
       "doneSummary": "已在本地恢复 {applied} 项偏好（{held} 项暂留待同步审核，{skipped} 项已跳过）。",
       "donePartialSummary": "已在本地恢复 {applied} 项偏好（{held} 项暂留待同步审核，{skipped} 项已跳过），但有 {rejected} 项所选条目被拒绝。",
@@ -502,11 +518,11 @@
     },
     "recovery": {
       "heading": "账号恢复是独立的",
-      "subtitle": "您的加密身份和钱包只能通过 24 词恢复助记词恢复，绝不能通过偏好备份恢复。",
+      "subtitle": "你的加密身份和钱包只能通过 24 词恢复恢复短语恢复，绝不能通过偏好备份恢复。",
       "boundaryTitle": "为何偏好备份与账号恢复相互分离",
-      "prefBackupCovers": "加密偏好备份仅保存可移植的界面、学习、聊天和诚信设置，不包含私钥、助记词、API 密钥、授权、同意开关、同步策略或设备布局。",
-      "accountRecoveryCovers": "账号恢复使用保存在加密本地保险库中的 24 词 BIP-39 恢复助记词。导出助记词需要在速率限制下重新输入保险库密码。",
-      "noCloudClaim": "Alexandria 不会在任何服务器上存储您的恢复助记词或备份口令。如果遗失恢复助记词，任何远程服务都无法恢复您的账号。",
+      "prefBackupCovers": "加密偏好备份仅保存可移植的界面、学习、聊天和诚信设置，不包含私钥、恢复短语、API 密钥、授权、同意开关、同步策略或设备布局。",
+      "accountRecoveryCovers": "账号恢复使用保存在加密本地钱包中的 24 词 BIP-39 恢复恢复短语。导出恢复短语需要在速率限制下重新输入钱包密码。",
+      "noCloudClaim": "Alexandria 不会在任何服务器上存储你的恢复恢复短语或备份口令。如果遗失恢复恢复短语，任何远程服务都无法恢复你的账号。",
       "openSecuritySettings": "打开安全与隐私设置"
     },
     "errors": {
@@ -522,8 +538,71 @@
     }
   },
   "activityLog": {
+    "title": "活动日志",
+    "subtitle": "Alexandria 在本设备上为你记录的所有学习记录。记录以你的 DID 标识你，除非你发送或分享，否则会保留在此处。",
+    "size": {
+      "label": "日志大小",
+      "records": "{count} 条记录 | {count} 条记录",
+      "used": "已用 {used}，上限 {limit}",
+      "bytes": "{size} B",
+      "kilobytes": "{size} KB",
+      "megabytes": "{size} MB",
+      "interactions": "标准包中的作答：{count}",
+      "explain": "超出上限时，会先删除最早的标准包作答，然后将每次活动尝试保留为一条摘要。"
+    },
+    "actions": {
+      "export": "导出",
+      "exportHint": "保存一个标准 xAPI 语句文件，并附上用你的密钥生成的签名，使你交给的任何人都能确认其来自你且未被改动。",
+      "deleteSelected": "删除所选（{count}）",
+      "deleteAll": "删除全部",
+      "showMore": "显示更多"
+    },
+    "exported": "已用你的签名导出 {count} 条记录。 | 已用你的签名导出 {count} 条记录。",
+    "exportFailed": "无法完成导出：{error}",
+    "loadFailed": "无法读取活动日志：{error}",
+    "deleteFailed": "未删除任何内容：{error}",
+    "list": {
+      "label": "学习记录"
+    },
+    "row": {
+      "select": "选择{what}",
+      "delete": "删除此记录",
+      "response": "作答",
+      "summary": "摘要",
+      "score": "得分 {score}",
+      "percent": "占课程的 {percent}",
+      "unknownCourse": "课程 {id}"
+    },
+    "verbs": {
+      "registered": "已登记",
+      "launched": "已打开",
+      "progressed": "有进展",
+      "completed": "已完成",
+      "passed": "已通过",
+      "failed": "未通过",
+      "scored": "已评分",
+      "responded": "已作答",
+      "voided": "已撤回",
+      "satisfied": "已满足要求",
+      "abandoned": "未完成即离开"
+    },
+    "confirm": {
+      "oneTitle": "删除此记录？",
+      "someTitle": "删除 {count} 条记录？ | 删除 {count} 条记录？",
+      "allTitle": "删除所有记录？",
+      "one": "这会将其从本设备上移除。等待发送的记录不会被发送；已发送的记录仍由接收方持有。",
+      "many": "这会将它们从本设备上移除。等待发送的记录不会被发送；已发送的记录仍由接收方持有。",
+      "delete": "删除"
+    },
     "sendFailures": {
+      "label": "发送问题",
+      "summary": "{count} 条记录在上次尝试时被接收方拒绝。发送失败的记录会保留在此处；请检查其目的地或原定的分享对象。 | {count} 条记录在上次尝试时被接收方拒绝。发送失败的记录会保留在此处；请检查其目的地或原定的分享对象。",
+      "row": "被接收方在 {attempts} 次尝试后拒绝：{error} | 被接收方在 {attempts} 次尝试后拒绝：{error}",
       "notSent": "未发送到记录共享：它涉及课程以外的活动。"
+    },
+    "empty": {
+      "title": "还没有学习记录",
+      "description": "当你报名课程并学习时，记录会出现在这里。"
     }
   }
 }

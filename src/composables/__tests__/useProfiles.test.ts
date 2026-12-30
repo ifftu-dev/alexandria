@@ -37,6 +37,23 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('profile lock lifecycle', () => {
+  it('retries a cold IPC read without skipping the compatibility gate', async () => {
+    const service = (await freshProfiles()).useProfiles()
+    mocks.invoke.mockRejectedValueOnce(new Error('not ready')).mockResolvedValueOnce('incompatible')
+    await expect(service.initialize()).resolves.toBe('incompatible')
+    expect(mocks.invoke.mock.calls.map(([command]) => command)).toEqual([
+      'get_incompatible_profile_data', 'get_incompatible_profile_data',
+    ])
+  })
+
+  it('keeps startup locked after persistent IPC failure', async () => {
+    const service = (await freshProfiles()).useProfiles()
+    mocks.invoke.mockRejectedValue(new Error('not ready'))
+    await expect(service.initialize()).rejects.toThrow('not ready')
+    expect(mocks.invoke).toHaveBeenCalledTimes(4)
+    expect(service.initialized.value).toBe(false)
+  })
+
   it('shows retryable cleanup failure after backend startup rollback fails', async () => {
     const service = (await freshProfiles()).useProfiles()
     mocks.invoke.mockImplementation(async command => {

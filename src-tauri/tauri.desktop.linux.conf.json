@@ -9,7 +9,10 @@
     "linux": {
       "deb": {
         "depends": [
-          "libx264-163"
+          "libx264-163",
+          "libva-drm2",
+          "libasound2",
+          "libopus0"
         ]
       }
     },

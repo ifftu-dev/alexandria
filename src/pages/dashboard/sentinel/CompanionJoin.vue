@@ -27,7 +27,7 @@ async function join(): Promise<void> {
 
 <template>
   <div class="mx-auto max-w-lg space-y-4 p-4">
-    <button class="text-sm text-muted-foreground hover:text-foreground" @click="router.push('/dashboard/sentinel')">
+    <button class="page-back text-sm text-muted-foreground hover:text-foreground" @click="router.push('/dashboard/sentinel')">
       ← {{ $t('sentinel.title') }}
     </button>
     <h1 class="text-xl font-bold text-foreground">{{ $t('sentinel.companion.joinTitle') }}</h1>

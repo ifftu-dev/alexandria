@@ -13,6 +13,7 @@ import { usePresence } from '@/composables/usePresence'
 import {
   DEFAULT_PLACES,
   PRESENCE_PLACES,
+  RECOMMENDED_CHILD_RULES,
   lastSeenDot,
   type Audience,
   type ChildAudience,
@@ -75,7 +76,7 @@ function togglePlace(place: PresencePlace, on: boolean) {
 // ── Child (read-only) ──────────────────────────────────────────────
 const mine = computed(() => presence.mine.value)
 const guardianName = computed(() => mine.value?.guardian_name || t('settings.presence.child.yourGuardian'))
-const childRulesNow = computed<ChildRules>(() => mine.value?.rules ?? { audience: 'shared', last_seen: 'hidden' })
+const childRulesNow = computed<ChildRules>(() => mine.value?.rules ?? RECOMMENDED_CHILD_RULES)
 const childWho = computed(() => {
   const a = childRulesNow.value.audience
   if (a === 'nobody') return t('settings.presence.child.nobodySees')
@@ -90,7 +91,7 @@ const childSelfSample = computed(() => {
 })
 
 // ── Guardian ───────────────────────────────────────────────────────
-const rules = ref<ChildRules>({ audience: 'shared', last_seen: 'hidden' })
+const rules = ref<ChildRules>({ ...RECOMMENDED_CHILD_RULES })
 const saveError = ref(false)
 watch(() => [props.variant, props.linkIds[0]] as const, async ([variant, first]) => {
   if (variant !== 'guardian' || !first) return
@@ -151,7 +152,7 @@ const childInitial = computed(() => props.childName.charAt(0).toUpperCase())
           <span class="min-w-0">
             <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-foreground">
               {{ o === 'shared' ? t('settings.presence.guardian.shared') : o === 'guardian' ? t('settings.presence.guardian.only') : t('settings.presence.who.nobody') }}
-              <span v-if="o === 'shared'" class="presence-rec">{{ t('settings.presence.recommended') }}</span>
+              <span v-if="o === RECOMMENDED_CHILD_RULES.audience" class="presence-rec">{{ t('settings.presence.recommended') }}</span>
             </span>
             <span class="block text-xs text-muted-foreground">{{ o === 'shared' ? t('settings.presence.guardian.sharedHint', { child: childName }) : o === 'guardian' ? t('settings.presence.guardian.onlyHint', { child: childName }) : t('settings.presence.who.nobodyHint') }}</span>
           </span>
@@ -225,7 +226,7 @@ const childInitial = computed(() => props.childName.charAt(0).toUpperCase())
         <label v-for="o in CHILD_SEEN" :key="o" class="presence-option [&>span]:flex-1" :class="{ 'presence-option--on': rules.last_seen === o }" :data-testid="`child-seen-${o}`">
           <input :checked="rules.last_seen === o" type="radio" name="presence-child-seen" :value="o" class="presence-radio" @change="setRules({ last_seen: o })">
           <span class="min-w-0">
-            <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-foreground">{{ formatTitle(o) }}<span v-if="o === 'hidden'" class="presence-rec">{{ t('settings.presence.recommended') }}</span></span>
+            <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-foreground">{{ formatTitle(o) }}<span v-if="o === RECOMMENDED_CHILD_RULES.last_seen" class="presence-rec">{{ t('settings.presence.recommended') }}</span></span>
             <span class="block text-xs text-muted-foreground">{{ formatExample(o) }}</span>
           </span>
         </label>

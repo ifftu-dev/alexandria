@@ -92,7 +92,10 @@
     "colAvgScore": "Avg score",
     "colTimeSpent": "Time spent",
     "colLastActivity": "Last activity",
-    "localLearner": "Local learner"
+    "localLearner": "Local learner",
+    "unnamedLearner": "Learner {code}",
+    "noName": "This device has no name for this learner.",
+    "learnerId": "Learner ID"
   },
   "inbox": {
     "title": "Inbox",

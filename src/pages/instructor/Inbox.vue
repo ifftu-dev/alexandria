@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Unified instructor inbox: pending IRL-review submissions + classroom
 // join requests, oldest first.
+import { formatDateTime } from '@/utils/formatDateTime'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -195,7 +196,7 @@ async function copySignedEndorsement() {
 <template>
   <div class="space-y-6">
     <div>
-      <h1 class="text-2xl font-bold text-foreground">{{ $t('instructor.inbox.title') }}</h1>
+      <h1 class="page-title">{{ $t('instructor.inbox.title') }}</h1>
       <p class="mt-1 text-sm text-muted-foreground">
         {{ $t('instructor.inbox.subtitle') }}
       </p>
@@ -236,7 +237,7 @@ async function copySignedEndorsement() {
             <strong class="block truncate text-sm">{{ item.title }}</strong>
             <span v-if="item.subtitle" class="block truncate text-xs text-muted-foreground">{{ item.subtitle }}</span>
           </span>
-          <time :datetime="item.created_at" class="text-xs text-muted-foreground">{{ item.created_at.slice(0, 16) }}</time>
+          <time :datetime="item.created_at" class="text-xs text-muted-foreground">{{ formatDateTime(item.created_at, $i18n.locale) }}</time>
         </button>
       </template>
     </MotionList>

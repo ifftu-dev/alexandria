@@ -47,13 +47,17 @@
         "label": "అన్ని సెట్టింగ్‌లు",
         "desc": "ఈ ఖాతా కోసం ప్రతి సెట్టింగ్"
       },
+      "integrity": {
+        "label": "సమగ్రత",
+        "desc": "పర్యవేక్షించబడిన సెషన్‌లు మరియు మీరు ఉంచిన ఏ ఆధారాలైనా"
+      },
       "organisations": {
         "label": "సంస్థలు",
         "desc": "మీ నైపుణ్యాలను ఎవరు చూడగలరు, మరియు సంస్థలు మిమ్మల్ని ఏమి అడిగాయి"
       },
       "assistants": {
-        "label": "Assistant access",
-        "desc": "External AI assistants that can read this profile"
+        "label": "సహాయకుల యాక్సెస్",
+        "desc": "ఈ ప్రొఫైల్‌ను చదవగల బాహ్య AI సహాయకులు"
       }
     }
   },
@@ -81,7 +85,7 @@
     "published": "ప్రచురించబడింది!",
     "error": "లోపం: {msg}",
     "avatarLabel": "ప్రొఫైల్ చిత్రం",
-    "avatarHint": "యాదృచ్ఛిక సీడ్ నుండి రూపొందించబడిన ప్రత్యేక రేఖాగణిత కళ.",
+    "avatarHint": "ఒక పాత్రను తయారు చేయండి లేదా ఫోలియో కళను ఎంచుకోండి.",
     "shuffleAvatar": "షఫుల్"
   },
   "account": {
@@ -148,7 +152,18 @@
     "pressKeys": "కీలను నొక్కండి…",
     "resetToDefault": "డిఫాల్ట్‌కు రీసెట్ చేయండి",
     "reset": "రీసెట్",
+    "shortcutsModalTitle": "కీబోర్డ్ షార్ట్‌కట్‌లు",
+    "shortcutsModalHint": "వీటిలో దేన్నైనా సెట్టింగ్‌లు → వ్యక్తిగతీకరణలో మార్చండి.",
     "shortcutNames": {
+      "search": "శోధన",
+      "toggle-sidebar": "సైడ్‌బార్‌ను మార్చు",
+      "settings": "సెట్టింగ్‌లను తెరువు",
+      "nav-back": "వెనుకకు వెళ్ళు",
+      "nav-forward": "ముందుకు వెళ్ళు",
+      "focus-search": "శోధనపై దృష్టి పెట్టు",
+      "switch-profile": "వినియోగదారుని మార్చు",
+      "toggle-mode": "అభ్యాసకుడు/బోధకుడు మోడ్ మార్చు",
+      "shortcuts-help": "కీబోర్డ్ షార్ట్‌కట్‌లను చూపించు",
       "toggle-chat": "చాట్ తెరువు లేదా మూసివేయి"
     },
     "input": {
@@ -223,7 +238,7 @@
     "empty": "కమ్యూనిటీ కనెక్షన్‌లు జోడించబడలేదు. అంతర్నిర్మిత వాటిని ఎల్లప్పుడూ ఉపయోగిస్తారు.",
     "deviceIdPlaceholder": "పరికర ID (12D3KooW…)",
     "hostPlaceholder": "host (dns లేదా ip)",
-    "portPlaceholder": "port",
+    "portPlaceholder": "పోర్ట్",
     "remove": "తొలగించండి",
     "save": "సేవ్ చేయండి",
     "saving": "సేవ్ చేస్తోంది…",
@@ -342,26 +357,26 @@
     "tryAgain": "మళ్లీ ప్రయత్నించండి"
   },
   "assistants": {
-    "title": "Assistant access",
-    "intro": "Connect an external MCP assistant, such as Claude Code, to this profile. You choose what it may read; drafts it proposes wait for your approval in Workflows → Runs.",
-    "unavailable": "Local assistant access is unavailable. It currently requires Alexandria running on macOS or Linux.",
-    "name": "Assistant name",
-    "permissions": "Permissions",
-    "draftsScope": "Allow reading your course titles, text lessons, instructor instructions and selected source notes.",
-    "credentialsScope": "Read your credentials: issuer, skill, dates and revocation status. The signed credential documents themselves are never shared.",
-    "proposeScope": "Also allow submitting lesson proposals for my review.",
-    "expiry": "Access expires after one hour and is revoked when you lock, switch profiles or close Alexandria. Your assistant may send what it reads to its model provider.",
-    "grant": "Grant access for one hour",
-    "ready": "Access granted",
-    "setup": "Add this server configuration to your MCP client.",
-    "setupHelp": "Use the full path to the built alexandria-mcp executable if it is not on your PATH. Keep Alexandria open. The private connection file contains the grant; do not share it.",
-    "scopeLearning": "Published courses",
-    "scopeDrafts": "Read drafts",
-    "scopeCredentials": "Credentials",
-    "scopePropose": "Propose drafts",
-    "expiresAt": "Expires {time}",
-    "revoke": "Revoke access",
-    "none": "No active assistant grants.",
+    "title": "సహాయకుల యాక్సెస్",
+    "intro": "Claude Code వంటి బాహ్య MCP సహాయకుడిని ఈ ప్రొఫైల్‌కు కనెక్ట్ చేయండి. అది ఏమి చదవగలదో మీరు ఎంచుకుంటారు; అది సూచించే డ్రాఫ్ట్‌లు Workflows → Runs లో మీ ఆమోదం కోసం వేచి ఉంటాయి.",
+    "unavailable": "స్థానిక సహాయకుల యాక్సెస్ అందుబాటులో లేదు. ప్రస్తుతం macOS లేదా Linux లో నడుస్తున్న Alexandria అవసరం.",
+    "name": "సహాయకుడి పేరు",
+    "permissions": "అనుమతులు",
+    "draftsScope": "మీ స్వంత కోర్సు డ్రాఫ్ట్‌లను చదవండి: శీర్షికలు, టెక్స్ట్ పాఠాలు, బోధకుని సూచనలు మరియు ఎంచుకున్న మూల నోట్స్.",
+    "credentialsScope": "మీ ధ్రువపత్రాలను చదవండి: జారీదారు, నైపుణ్యం, తేదీలు మరియు రద్దు స్థితి. సంతకం చేసిన ధ్రువపత్ర పత్రాలను ఎప్పుడూ షేర్ చేయరు.",
+    "proposeScope": "నా సమీక్ష కోసం పాఠ ప్రతిపాదనలు సమర్పించడాన్ని కూడా అనుమతించు.",
+    "expiry": "యాక్సెస్ ఒక గంట తర్వాత ముగుస్తుంది, మీరు లాక్ చేసినప్పుడు, ప్రొఫైల్‌లు మార్చినప్పుడు లేదా Alexandria మూసినప్పుడు రద్దు అవుతుంది. మీ సహాయకుడు చదివినదాన్ని దాని మోడల్ ప్రొవైడర్‌కు పంపవచ్చు.",
+    "grant": "ఒక గంట కోసం యాక్సెస్ మంజూరు చేయి",
+    "ready": "యాక్సెస్ మంజూరు చేయబడింది",
+    "setup": "ఈ సర్వర్ కాన్ఫిగరేషన్‌ను మీ MCP క్లయింట్‌కు జోడించండి.",
+    "setupHelp": "PATH లో లేకపోతే, బిల్డ్ చేసిన alexandria-mcp ఎక్జిక్యూటబుల్ యొక్క పూర్తి మార్గాన్ని ఉపయోగించండి. Alexandria ను తెరిచి ఉంచండి. ప్రైవేట్ కనెక్షన్ ఫైల్‌లో అనుమతి ఉంటుంది; దాన్ని షేర్ చేయవద్దు.",
+    "scopeLearning": "ప్రచురించిన కోర్సులు",
+    "scopeDrafts": "డ్రాఫ్ట్‌లను చదవు",
+    "scopeCredentials": "ధ్రువపత్రాలు",
+    "scopePropose": "డ్రాఫ్ట్‌లను ప్రతిపాదించు",
+    "expiresAt": "ముగింపు {time}",
+    "revoke": "యాక్సెస్‌ను రద్దు చేయి",
+    "none": "క్రియాశీల సహాయక అనుమతులు ఏవీ లేవు.",
     "learningContent": "ప్రచురించిన కోర్సులను చదవండి: కేటలాగ్, కోర్సు రూపురేఖలు, పాఠాల టెక్స్ట్, వీడియో అధ్యాయాలు. ఈ పరికరంలో నిల్వ లేని పాఠాలు గంటకు 20 వరకు ఇతర పీర్‌ల నుండి తెచ్చుకోవచ్చు. క్విజ్‌లు, మూల్యాంకనాలు ఎప్పుడూ షేర్ చేయబడవు.",
     "privateSkillsScope": "మీ నైపుణ్య గ్రాఫ్‌లో మీరు ప్రైవేట్‌గా ఉంచిన నైపుణ్యాలను చేర్చండి. డిఫాల్ట్‌గా ఆఫ్.",
     "verifyScope": "ఎవరైనా మీకు చూపించే క్రెడెన్షియల్స్‌ను ధృవీకరించండి. ఒక ప్రెజెంటేషన్ చూడబడిందని ఇది నమోదు చేస్తుంది, కాబట్టి దాన్ని రెండుసార్లు అంగీకరించలేరు.",
@@ -405,6 +420,7 @@
     "allLearningDesc": "మీ అన్ని కోర్సులు, లక్ష్యాలు మరియు తరగతులను చూపే డిఫాల్ట్ వీక్షణ.",
     "activeLabel": "సక్రియ వర్క్‌స్పేస్",
     "switchLabel": "వర్క్‌స్పేస్",
+    "manage": "వర్క్‌స్పేస్‌లను నిర్వహించండి",
     "createTitle": "వర్క్‌స్పేస్ సృష్టించండి",
     "nameLabel": "వర్క్‌స్పేస్ పేరు",
     "namePlaceholder": "ఉదా. పరీక్షా సిద్ధత, సంగీత సిద్ధాంతం, పని నైపుణ్యాలు",
@@ -447,15 +463,15 @@
     "roleBadge": "పాత్ర: {role}",
     "matchingSettings": "సరిపోలే సెట్టింగ్‌లు",
     "openSection": "విభాగాన్ని తెరవండి",
-    "protectedBadge": "Protected",
-    "manageInPanel": "Open panel",
-    "dedicatedPanelOnly": "Managed in its section",
-    "secretUnset": "Not set",
-    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
-    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
-    "confirmRelaxTitle": "Confirm resetting protected setting",
-    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
-    "confirmRelaxAction": "Reset setting"
+    "protectedBadge": "రక్షితం",
+    "manageInPanel": "ప్యానెల్ తెరువు",
+    "dedicatedPanelOnly": "దాని విభాగంలో నిర్వహించబడుతుంది",
+    "secretUnset": "సెట్ చేయలేదు",
+    "protectedSkippedNotice": "గోప్యత, భద్రత, ప్లగిన్, AI, షేరింగ్, సమగ్రత లేదా నైపుణ్య-గ్రాఫ్ సెట్టింగ్‌లలో {count} రక్షిత సెట్టింగ్‌లు మార్చబడలేదు.",
+    "undoStaleWarning": "రీసెట్ తర్వాత {count} సెట్టింగ్‌లు మారినందున రద్దు చేయడం ఆపివేయబడింది.",
+    "confirmRelaxTitle": "రక్షిత సెట్టింగ్‌ను రీసెట్ చేయడాన్ని నిర్ధారించండి",
+    "confirmRelaxBody": "\"{label}\" ను రీసెట్ చేస్తే గోప్యత, భద్రత లేదా రక్షణ పరిమితి సడలవచ్చు. కొనసాగించాలా?",
+    "confirmRelaxAction": "సెట్టింగ్‌ను రీసెట్ చేయి"
   },
   "navigation": {
     "title": "నావిగేషన్",
@@ -477,8 +493,8 @@
     "removeTab": "మరిన్నిలోకి తరలించండి",
     "desktopTitle": "డెస్క్‌టాప్ సైడ్‌బార్ మరియు ఎగువ బార్",
     "desktopDesc": "సైడ్‌బార్ అంశాలను క్రమం మార్చండి లేదా దాచండి, మడతపెట్టే విభాగాలను నియంత్రించండి, ఎగువ బార్‌కు షార్ట్‌కట్‌లను పిన్ చేయండి మరియు మీ ప్రారంభ పేజీని ఎంచుకోండి.",
-    "sidebarItems": "సైడ్‌బార్ విభాగాలు",
-    "sidebarSections": "సైడ్‌బార్ ఖండాలు",
+    "sidebarItems": "సైడ్‌బార్ గమ్యస్థానాలు",
+    "sidebarSections": "సైడ్‌బార్ విభాగాలు",
     "sectionTutoring": "ట్యూటరింగ్ ప్రివ్యూలు",
     "sectionClassrooms": "తరగతుల ప్రివ్యూలు",
     "sectionSkillGraph": "మినీ నైపుణ్య గ్రాఫ్",
@@ -556,7 +572,23 @@
       "search": "శోధనలో",
       "floating": "తేలియాడే బటన్",
       "hidden": "దాచబడింది"
-    }
+    },
+    "highlightLabel": "హైలైట్ రంగు",
+    "depthLabel": "ముదురు థీమ్ శైలి",
+    "depthPitch": "దాదాపు నలుపు",
+    "depthBlack": "పూర్తి నలుపు",
+    "sight": "సులభంగా చూడటానికి",
+    "progressShort": "కవర్‌లపై పురోగతి",
+    "tabs": {
+      "label": "వ్యక్తిగతీకరణ",
+      "look": "రూపం",
+      "reading": "పఠనం",
+      "home": "హోమ్",
+      "navigation": "నావిగేషన్",
+      "shortcuts": "షార్ట్‌కట్‌లు"
+    },
+    "syncedShort": "మీ అన్ని పరికరాలు",
+    "deviceShort": "ఈ పరికరం మాత్రమే"
   },
   "dashboard": {
     "title": "హోమ్ డాష్‌బోర్డ్",

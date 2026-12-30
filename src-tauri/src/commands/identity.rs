@@ -493,7 +493,7 @@ pub async fn publish_profile(state: State<'_, AppState>) -> Result<PublishProfil
                 let (stake_address, display_name, bio, avatar_cid, created_at_str) = db
                     .conn()
                     .query_row(
-                        "SELECT stake_address, display_name, bio, avatar_cid, created_at
+                        "SELECT stake_address, display_name, bio, CASE WHEN visibility = 'public' THEN avatar_cid END, created_at
                          FROM local_identity WHERE id = 1",
                         [],
                         |row| {

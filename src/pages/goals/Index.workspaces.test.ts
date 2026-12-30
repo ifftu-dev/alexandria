@@ -147,6 +147,12 @@ beforeEach(() => {
   })
 })
 
+/** Switching lives in the app's top bar, outside this page. */
+async function switchWorkspace(id: string) {
+  const { useWorkspaces } = await import('@/composables/useWorkspaces')
+  await useWorkspaces().switchWorkspace(id)
+}
+
 describe('Goals Index workspace filtering', () => {
   it('filters goals by active workspace and restores all goals on All Learning', async () => {
     const { default: GoalsIndex } = await import('./Index.vue')
@@ -164,14 +170,14 @@ describe('Goals Index workspace filtering', () => {
 
     expect(wrapper.findAll('[data-goal-card]')).toHaveLength(2)
 
-    await wrapper.get('[data-testid="goals-ws-ws-eng-1"]').trigger('click')
+    await switchWorkspace('ws-eng-1')
     await flushPromises()
 
     const filteredCards = wrapper.findAll('[data-goal-card]')
     expect(filteredCards).toHaveLength(1)
     expect(filteredCards[0]!.text()).toContain('Systems Engineer')
 
-    await wrapper.get('[data-testid="goals-ws-ws-empty-1"]').trigger('click')
+    await switchWorkspace('ws-empty-1')
     await flushPromises()
 
     expect(wrapper.findAll('[data-goal-card]')).toHaveLength(0)

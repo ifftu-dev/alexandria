@@ -17,7 +17,8 @@
 //!   records what would change.
 //!
 //! Removing the demo is one change: this module, its commands, its four
-//! tables and the screens under `src/pages/governance/demo/`.
+//! tables, the screens under `src/pages/governance/demo/` and the `council`
+//! entry in the development test-data picker.
 
 use rusqlite::{params, Connection, OptionalExtension};
 use thiserror::Error;
@@ -83,8 +84,9 @@ pub fn is_demo_network(profile: &NetworkProfile) -> bool {
     profile.cardano_network != "mainnet"
 }
 
-/// Read the demo, seeding it the first time and recording results of
-/// proposals whose voting has closed.
+/// Read the demo, recording results of proposals whose voting has closed.
+/// Reading never seeds it: until the test-data picker installs the council the
+/// demo is inactive, exactly as on a network that has none.
 pub fn view(
     conn: &Connection,
     now: i64,
@@ -92,7 +94,7 @@ pub fn view(
     active: bool,
 ) -> Result<DemoGovernanceView> {
     let mut view = DemoGovernanceView {
-        active,
+        active: active && is_seeded(conn)?,
         network_id: network_id.to_owned(),
         member: false,
         seats: SEATS,
@@ -103,15 +105,8 @@ pub fn view(
         proposals: Vec::new(),
         now,
     };
-    if !active {
+    if !view.active {
         return Ok(view);
-    }
-    let people_count: i64 =
-        conn.query_row("SELECT COUNT(*) FROM demo_governance_people", [], |r| {
-            r.get(0)
-        })?;
-    if people_count == 0 {
-        seed(conn, now)?;
     }
     settle(conn, now)?;
     view.people = people(conn)?;
@@ -156,6 +151,24 @@ pub fn view(
         });
     }
     Ok(view)
+}
+
+/// Whether this device already holds the demo council.
+pub fn is_seeded(conn: &Connection) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM demo_governance_people)",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
+/// Seed the council and its example proposals unless they are already here.
+/// Callers check [`is_demo_network`] first.
+pub fn ensure_seeded(conn: &Connection, now: i64) -> Result<()> {
+    if is_seeded(conn)? {
+        return Ok(());
+    }
+    seed(conn, now)
 }
 
 fn status(now: i64, opens: i64, closes: i64, outcome: Option<&str>) -> &'static str {
@@ -889,6 +902,7 @@ mod tests {
     }
 
     fn open(conn: &Connection) -> DemoGovernanceView {
+        ensure_seeded(conn, NOW).unwrap();
         view(conn, NOW, "test", true).unwrap()
     }
 
@@ -926,6 +940,21 @@ mod tests {
         let db = test_db();
         let v = view(db.conn(), NOW, "main", false).unwrap();
         assert!(!v.active && v.proposals.is_empty() && v.people.is_empty());
+    }
+
+    #[test]
+    fn reading_never_seeds_the_council() {
+        let db = test_db();
+        for _ in 0..2 {
+            let v = view(db.conn(), NOW, "test", true).unwrap();
+            assert!(!v.active && !v.member && v.proposals.is_empty() && v.people.is_empty());
+            assert!(!is_seeded(db.conn()).unwrap());
+        }
+        ensure_seeded(db.conn(), NOW).unwrap();
+        assert!(view(db.conn(), NOW, "test", true).unwrap().active);
+        // Clearing the proposals keeps the council, so the demo stays open.
+        clear(db.conn()).unwrap();
+        assert!(view(db.conn(), NOW, "test", true).unwrap().active);
     }
 
     #[test]

@@ -274,6 +274,17 @@ fn mutations(conn: &Connection, item: &SeedResource) -> Result<Vec<Mutation>, St
             "Local proposal draft",
             None,
         ),
+        // One council per device, so each filter covers its whole table.
+        "council" => {
+            for (table, label) in [
+                ("demo_governance_votes", "Demo council votes"),
+                ("demo_governance_comments", "Demo council comments"),
+                ("demo_governance_proposals", "Demo council proposals"),
+                ("demo_governance_people", "Demo council people"),
+            ] {
+                add(table, "?1 IS NOT NULL", key, label, None);
+            }
+        }
         "thread" => {
             let id = dev_seed_people::thread_id(key);
             let items = "item_id IN (SELECT id FROM discussion_items WHERE thread_id=?1)";
@@ -359,6 +370,7 @@ fn protected_reason(
     item: &SeedResource,
     selected: &BTreeSet<String>,
     items: &[SeedResource],
+    keep_attempts: bool,
 ) -> Result<Option<String>, String> {
     // An example class from before channel history is not complete, but its
     // rows are still there to reset.
@@ -445,9 +457,42 @@ fn protected_reason(
         if any(db.conn(), "SELECT EXISTS(SELECT 1 FROM assessment_attempts WHERE bank_id=?1 AND graded_at IS NULL AND ended_at IS NULL)", key)? {
             return Ok(Some("Finish or end the active assessment before resetting this bank".into()));
         }
+        // Past attempts set the wait before the next one.
+        if keep_attempts
+            && any(
+                db.conn(),
+                "SELECT EXISTS(SELECT 1 FROM assessment_attempts WHERE bank_id=?1)",
+                key,
+            )?
+        {
+            return Ok(Some(
+                "Your attempts are kept, so this question bank stays".into(),
+            ));
+        }
     }
     if item.id.starts_with("plugin:") {
         let id = plugin_id(&item.id)?;
+        let courses = serde_json::to_string(&selected_courses).map_err(|e| e.to_string())?;
+        let other_work = db
+            .conn()
+            .query_row(
+                "SELECT EXISTS (
+                SELECT 1 FROM plugin_element_state s WHERE s.plugin_id=?1 AND s.element_id NOT IN (
+                    SELECT e.id FROM course_elements e JOIN course_chapters c ON c.id=e.chapter_id
+                    WHERE c.course_id IN (SELECT value FROM json_each(?2)))
+            ) OR EXISTS (
+                SELECT 1 FROM plugin_irl_submissions s WHERE s.plugin_id=?1
+                  AND COALESCE(s.course_id,'') NOT IN (SELECT value FROM json_each(?2))
+                  AND COALESCE(s.enrollment_id,'') NOT IN (
+                    SELECT id FROM enrollments WHERE course_id IN (SELECT value FROM json_each(?2)))
+            )",
+                params![id, courses],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if other_work {
+            return Ok(Some("Holds your work from outside this reset".into()));
+        }
         let selected_plugins = selected
             .iter()
             .filter(|id| id.starts_with("plugin:"))
@@ -537,6 +582,7 @@ fn protected_reason(
 fn build_plan(
     db: &Database,
     selected: &[String],
+    keep_attempts: bool,
 ) -> Result<(SeedResetPlan, Vec<Mutation>), String> {
     let items = dev_seeds::catalog(db)?;
     let requested: BTreeSet<String> = selected.iter().cloned().collect();
@@ -551,7 +597,7 @@ fn build_plan(
     loop {
         let before = removable.len();
         for item in &ordered {
-            if protected_reason(db, item, &removable, &items)?.is_some() {
+            if protected_reason(db, item, &removable, &items, keep_attempts)?.is_some() {
                 removable.remove(&item.id);
             }
         }
@@ -564,7 +610,7 @@ fn build_plan(
     let mut hash = blake3::Hasher::new();
     hash.update(dev_seeds::owner(db.conn())?.as_bytes());
     for item in ordered {
-        let reason = protected_reason(db, &item, &removable, &items)?;
+        let reason = protected_reason(db, &item, &removable, &items, keep_attempts)?;
         let can_reset = reason.is_none();
         let mut effects = vec![];
         if can_reset {
@@ -621,9 +667,14 @@ fn build_plan(
         changes,
     ))
 }
-fn reset(db: &Database, selected: &[String], token: &str) -> Result<Vec<SeedResult>, String> {
+fn reset(
+    db: &Database,
+    selected: &[String],
+    token: &str,
+    keep_attempts: bool,
+) -> Result<Vec<SeedResult>, String> {
     crate::db::with_transaction(db.conn(), || {
-        let (plan, changes) = build_plan(db, selected)?;
+        let (plan, changes) = build_plan(db, selected, keep_attempts)?;
         if plan.token != token {
             return Err("Affected data changed. Review the reset again before continuing.".into());
         }
@@ -653,7 +704,9 @@ pub async fn dev_seed_reset_plan(
             DatabaseWorkload::Instructor,
             state.profile_lease(),
             "dev_seeds.reset_plan",
-            move |db| build_plan(db, &selected).map(|(plan, _)| plan),
+            move |db| {
+                build_plan(db, &selected, !dev_seeds::development_build()).map(|(plan, _)| plan)
+            },
         )
         .await
 }
@@ -670,7 +723,7 @@ pub async fn dev_seed_reset_run(
             DatabaseWorkload::Instructor,
             state.profile_lease(),
             "dev_seeds.reset_run",
-            move |db| reset(db, &selected, &token),
+            move |db| reset(db, &selected, &token, !dev_seeds::development_build()),
         )
         .await
 }
@@ -724,7 +777,7 @@ mod tests {
             )
             .unwrap();
         db.conn().execute("INSERT INTO integrity_sessions(id,enrollment_id,status) VALUES('history','enrollment','completed')", []).unwrap();
-        let (review, _) = build_plan(&db, &selected).unwrap();
+        let (review, _) = build_plan(&db, &selected, false).unwrap();
         assert!(review.resources[0]
             .effects
             .iter()
@@ -735,12 +788,12 @@ mod tests {
                 [&id],
             )
             .unwrap();
-        assert!(reset(&db, &selected, &review.token)
+        assert!(reset(&db, &selected, &review.token, false)
             .unwrap_err()
             .contains("changed"));
         assert_eq!(count(&db, "courses"), 1);
-        let (review, _) = build_plan(&db, &selected).unwrap();
-        let results = reset(&db, &selected, &review.token).unwrap();
+        let (review, _) = build_plan(&db, &selected, false).unwrap();
+        let results = reset(&db, &selected, &review.token, false).unwrap();
         assert_eq!(results[0].status, "removed");
         assert_eq!(count(&db, "courses"), 0);
         assert_eq!(count(&db, "course_elements"), 0);
@@ -770,9 +823,9 @@ mod tests {
             .filter(|r| r.installed)
             .map(|r| r.id)
             .collect();
-        let (review, _) = build_plan(&db, &selected).unwrap();
+        let (review, _) = build_plan(&db, &selected, false).unwrap();
         assert!(review.resources.iter().all(|r| r.can_reset));
-        reset(&db, &selected, &review.token).unwrap();
+        reset(&db, &selected, &review.token, false).unwrap();
         for table in [
             "courses",
             "question_banks",
@@ -784,7 +837,7 @@ mod tests {
         ] {
             assert_eq!(count(&db, table), 0, "{table}");
         }
-        assert!(build_plan(&db, &["course:unknown".into()]).is_err());
+        assert!(build_plan(&db, &["course:unknown".into()], false).is_err());
         let dir = tempfile::tempdir().unwrap();
         for item in dev_seeds::plan(&dev_seeds::catalog(&db).unwrap(), &selected).unwrap() {
             dev_seeds::install(&db, dir.path(), &item).unwrap();
@@ -809,9 +862,9 @@ mod tests {
             "only the profile's own example classroom holds a group key"
         );
         let selected: Vec<String> = seeds.iter().map(|s| (*s).into()).collect();
-        let (review, _) = build_plan(&db, &selected).unwrap();
+        let (review, _) = build_plan(&db, &selected, false).unwrap();
         assert!(review.resources.iter().all(|r| r.can_reset));
-        reset(&db, &selected, &review.token).unwrap();
+        reset(&db, &selected, &review.token, false).unwrap();
         for table in [
             "courses",
             "classrooms",
@@ -828,6 +881,54 @@ mod tests {
             .iter()
             .filter(|r| selected.contains(&r.id))
             .all(|r| !r.installed));
+    }
+    #[test]
+    fn discussions_classes_and_governance_reset_one_at_a_time_and_seed_again() {
+        let seeds = [
+            ("thread:arrays-first", "discussion_items"),
+            ("joined-classroom:paper-circle", "classrooms"),
+            (dev_seeds::COUNCIL, "demo_governance_people"),
+        ];
+        let db = setup(&seeds.map(|(id, _)| id));
+        let dir = tempfile::tempdir().unwrap();
+        for (id, table) in seeds {
+            let before = seeds.map(|(_, t)| count(&db, t));
+            let selected = vec![id.to_owned()];
+            let (review, _) = build_plan(&db, &selected, false).unwrap();
+            assert!(review.resources[0].can_reset, "{id}");
+            reset(&db, &selected, &review.token, false).unwrap();
+            assert_eq!(count(&db, table), 0, "{id}");
+            for ((_, other), rows) in seeds.iter().zip(before) {
+                if *other != table {
+                    assert_eq!(count(&db, other), rows, "{id} left {other} alone");
+                }
+            }
+            // A second reset finds nothing to remove.
+            let (again, _) = build_plan(&db, &selected, false).unwrap();
+            assert!(!again.resources[0].can_reset);
+            assert_eq!(
+                reset(&db, &selected, &again.token, false).unwrap()[0].status,
+                "kept"
+            );
+            for item in dev_seeds::plan(&dev_seeds::catalog(&db).unwrap(), &selected).unwrap() {
+                dev_seeds::install(&db, dir.path(), &item).unwrap();
+            }
+            assert_eq!(
+                seeds.map(|(_, t)| count(&db, t)),
+                before,
+                "{id} seeds again"
+            );
+        }
+        let council = vec![dev_seeds::COUNCIL.to_owned()];
+        let (review, _) = build_plan(&db, &council, false).unwrap();
+        reset(&db, &council, &review.token, false).unwrap();
+        for table in [
+            "demo_governance_votes",
+            "demo_governance_comments",
+            "demo_governance_proposals",
+        ] {
+            assert_eq!(count(&db, table), 0, "{table}");
+        }
     }
     #[test]
     fn reset_keeps_real_activity_and_removes_selected_fictional_history() {
@@ -856,7 +957,7 @@ mod tests {
         .unwrap();
 
         let selected = selected.map(str::to_owned);
-        let (review, _) = build_plan(&db, &selected).unwrap();
+        let (review, _) = build_plan(&db, &selected, false).unwrap();
         for resource in &review.resources {
             assert_eq!(
                 resource.can_reset,
@@ -872,7 +973,7 @@ mod tests {
                 .iter()
                 .any(|effect| effect.label == "Classroom messages" && effect.count == 8)
         }));
-        reset(&db, &selected, &review.token).unwrap();
+        reset(&db, &selected, &review.token, false).unwrap();
         assert_eq!(count(&db, "classroom_messages"), 1);
         assert_eq!(count(&db, "classrooms"), 1);
         assert_eq!(count(&db, "discussion_items"), 6);
@@ -888,24 +989,56 @@ mod tests {
     fn reset_keeps_shared_media_and_active_assessments() {
         let db = setup(&["video:algorithm-video-lab", "bank:qb_js"]);
         let media = vec!["media:binary-search".into()];
-        let (review, _) = build_plan(&db, &media).unwrap();
+        let (review, _) = build_plan(&db, &media, false).unwrap();
         assert!(!review.resources[0].can_reset);
         db.conn().execute("INSERT INTO assessment_attempts(id,subject_did,bank_id,skill_id,seed,question_ids,option_orders) VALUES('attempt','learner','qb_js','skill_javascript',1,'[]','[]')", []).unwrap();
         let banks = vec!["bank:qb_js".into()];
-        assert!(!build_plan(&db, &banks).unwrap().0.resources[0].can_reset);
+        assert!(!build_plan(&db, &banks, false).unwrap().0.resources[0].can_reset);
         db.conn()
             .execute(
                 "UPDATE assessment_attempts SET ended_at='2026-10-03',end_reason='interrupted'",
                 [],
             )
             .unwrap();
-        let (review, _) = build_plan(&db, &banks).unwrap();
+        let (review, _) = build_plan(&db, &banks, false).unwrap();
         assert!(review.resources[0]
             .effects
             .iter()
             .any(|e| e.label == "Assessment attempts and results" && e.count == 1));
-        reset(&db, &banks, &review.token).unwrap();
+        // A published build keeps attempts, which set the wait before the next.
+        let (kept, changes) = build_plan(&db, &banks, true).unwrap();
+        assert!(!kept.resources[0].can_reset && changes.is_empty());
+        reset(&db, &banks, &kept.token, true).unwrap();
+        assert_eq!(count(&db, "assessment_attempts"), 1);
+        reset(&db, &banks, &review.token, false).unwrap();
         assert_eq!(count(&db, "assessment_attempts"), 0);
+        let db = setup(&["bank:qb_js"]);
+        assert!(build_plan(&db, &banks, true).unwrap().0.resources[0].can_reset);
+    }
+    #[test]
+    fn reset_keeps_a_plugin_holding_work_from_another_course() {
+        let selected = ["plugin:chart-maker".to_owned()];
+        let db = setup(&["plugin:chart-maker"]);
+        let resettable = || build_plan(&db, &selected, false).unwrap().0.resources[0].can_reset;
+        assert!(resettable());
+        let id = plugin_id(&selected[0]).unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO plugin_element_state(element_id,plugin_id,state_json) VALUES('real-lesson',?1,'{}')",
+                [&id],
+            )
+            .unwrap();
+        assert!(!resettable());
+        db.conn()
+            .execute("DELETE FROM plugin_element_state", [])
+            .unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO plugin_irl_submissions(id,plugin_id,learner_did,submission_json,course_id) VALUES('real-work',?1,'learner','{}','real-course')",
+                [&id],
+            )
+            .unwrap();
+        assert!(!resettable());
     }
     #[test]
     fn reset_removes_an_example_class_seeded_before_channel_history() {
@@ -918,9 +1051,9 @@ mod tests {
             .unwrap()
             .iter()
             .any(|r| r.id == selected[0] && r.installed));
-        let (review, _) = build_plan(&db, &selected).unwrap();
+        let (review, _) = build_plan(&db, &selected, false).unwrap();
         assert!(review.resources.iter().all(|r| r.can_reset));
-        reset(&db, &selected, &review.token).unwrap();
+        reset(&db, &selected, &review.token, false).unwrap();
         assert_eq!(count(&db, "classrooms"), 0);
         assert_eq!(count(&db, "classroom_channels"), 0);
     }

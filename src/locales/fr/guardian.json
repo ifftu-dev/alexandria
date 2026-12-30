@@ -33,7 +33,9 @@
     "noClassroomsDescription": "Les classes que votre enfant rejoint apparaissent ici.",
     "unnamedClassroom": "Classe",
     "roleJoined": "{role} · a rejoint le {date}",
-    "tabPrivacy": "Confidentialité"
+    "tabPrivacy": "Confidentialité",
+    "manageLink": "Gérer le lien",
+    "manageLinkBody": "La dissociation met fin au partage des mises à jour. Un autre tuteur devra ensuite accepter une nouvelle invitation pour votre enfant."
   },
   "requests": {
     "title": "Demandes",

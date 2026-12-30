@@ -105,17 +105,15 @@
       "wifiTitle": "等待 Wi-Fi",
       "wifiBody": "{name} 需要下载（{size}）。",
       "downloadNow": "立即下载",
-      "unavailableTitle": "插件文件不可用",
-      "unavailableBody": "无法下载此活动所需的文件。请稍后重试。",
+      "unavailableTitle": "无法下载 {name}",
+      "unavailableBody": "暂时无法连接插件来源。请稍后重试。",
       "offlineTitle": "请连接互联网",
       "offlineBody": "此活动需要先下载（{size}）。联网后会自动开始。",
       "spaceTitle": "空间不足",
       "spaceBody": "{name} 需要 {size}。请在此设备上再释放 {needed}，然后重试。",
       "tryAgain": "重试",
       "updating": "此活动的新版本正在下载，你可以继续。",
-      "practiceOnly": "仅限练习：此活动正在更新，因此本次结果暂不计入凭证。",
-      "unavailableTitle": "Couldn't download {name}",
-      "unavailableBody": "The plugin source is temporarily unreachable. Try again in a moment."
+      "practiceOnly": "仅限练习：此活动正在更新，因此本次结果暂不计入凭证。"
     }
   },
   "settingsPage": {
@@ -382,5 +380,12 @@
       "sun": "周日"
     },
     "scheduleSummary": "{days} {time}（本地，仅前台）"
+  },
+  "source": {
+    "builtin": "内置",
+    "local_file": "从此设备添加",
+    "p2p": "来自其他学习者",
+    "gossip": "来自其他学习者",
+    "local": "从此设备添加"
   }
 }

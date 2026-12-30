@@ -31,7 +31,7 @@ onProfileLocked(() => {
 export function shortDid(did: string | null | undefined): string {
   if (!did) return 'Unknown'
   // did:peer:4zQm… — show a compact, stable fragment.
-  const body = did.startsWith('did:peer:4') ? did.slice('did:peer:4'.length) : did
+  const body = did.replace(/^did:(peer:4|[a-z0-9]+:)/, '')
   const short = body.includes(':') ? body.slice(0, body.indexOf(':')) : body
   if (short.length <= 14) return short
   return `${short.slice(0, 8)}…${short.slice(-4)}`

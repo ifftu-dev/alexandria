@@ -102,7 +102,10 @@ for (const viewport of VIEWPORTS) for (const theme of THEMES) {
       await answer(page, { safety_settings: { endpoint: { profile: 'fixture-profile', device: 'fixture-device' }, domains: ['school.example'] } })
       await navigateShell(page, '/safety/contacts')
       const root = page.getByTestId('safety-contacts')
-      await expect(root.getByRole('heading', { level: 1, name: 'Safety contacts' })).toBeVisible()
+      // One page heading: the top bar's on a phone, the page's own on a desktop.
+      const heading = page.getByRole('heading', { level: 1, name: 'Safety contacts' })
+      await expect(heading).toHaveCount(1)
+      await expect((viewport.width < 768 ? page.getByRole('banner') : root).locator(heading)).toBeVisible()
       await expectCard(root.getByTestId('safety-inbox'))
       const independent = root.getByRole('heading', { name: 'Independent contact' })
       await expect(independent).toBeVisible()

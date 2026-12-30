@@ -65,11 +65,11 @@
     "attachLesson": "এই পাঠ সংযুক্ত করুন",
     "goal": "লক্ষ্য · {title}",
     "attachGoal": "এই লক্ষ্য ব্যবহার করুন",
-    "note": "Note · {title}",
-    "notebook": "Notebook · {title}",
-    "notebookSection": "From your notebook",
-    "attachEntireNotebook": "Attach entire notebook",
-    "searchNotes": "Filter notes…"
+    "note": "নোট · {title}",
+    "notebook": "খাতা · {title}",
+    "notebookSection": "আপনার খাতা থেকে",
+    "attachEntireNotebook": "পুরো খাতা সংযুক্ত করুন",
+    "searchNotes": "নোট ফিল্টার করুন…"
   },
   "review": {
     "title": "পাঠানোর আগে দেখে নিন",
@@ -185,7 +185,7 @@
     "endpoint": "API বেস URL",
     "model": "মডেল",
     "modelPlaceholder": "llama3.1:8b",
-    "apiKey": "API key",
+    "apiKey": "API কী",
     "apiKeyOptional": "API key (ঐচ্ছিক)",
     "contextTokens": "কনটেক্সট উইন্ডো (টোকেন, ঐচ্ছিক)",
     "contextHint": "8,000 টোকেন ধরে নিতে খালি রাখুন।",

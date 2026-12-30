@@ -7,6 +7,9 @@ import urInterviews from '../../src/locales/ur/interviews.json' with { type: 'js
 // algorithm to use the same label a keyboard or touch user can find.
 async function auditButtons(page: Page, minSize = 44, scopeSelector = 'body') {
   const buttons = page.locator(scopeSelector).locator('button:visible, [role="button"]:visible')
+  // A button still springing back from its press is drawn a little small: measure it at rest.
+  await expect.poll(() => buttons.evaluateAll(elements =>
+    elements.filter(el => el.getAnimations().some(animation => animation instanceof CSSTransition)).length)).toBe(0)
   const sizes = await buttons.evaluateAll(elements => elements.map(el => {
     const box = el.getBoundingClientRect()
     return { width: box.width, height: box.height, text: el.textContent?.trim() }

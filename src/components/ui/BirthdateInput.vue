@@ -2,11 +2,24 @@
 import { computed, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = defineProps<{ modelValue: string; maxAge?: number }>()
+const props = defineProps<{
+  modelValue: string
+  maxAge?: number
+  /** Report an empty or unfinished date too, once the form was submitted. */
+  checked?: boolean
+}>()
 const emit = defineEmits<{ 'update:modelValue': [value: string]; submit: [] }>()
 const { locale } = useI18n()
 const fields = ['day', 'month', 'year'] as const
 type Field = typeof fields[number]
+const placeholders = computed(() => {
+  switch (locale.value) {
+    case 'fr': return { day: 'JJ', month: 'MM', year: 'AAAA' }
+    case 'es': return { day: 'DD', month: 'MM', year: 'AAAA' }
+    case 'zh': return { day: '日', month: '月', year: '年' }
+    default: return { day: 'DD', month: 'MM', year: 'YYYY' }
+  }
+})
 const parts = reactive({ day: '', month: '', year: '' })
 const inputs = ref<HTMLInputElement[]>([])
 const errorId = useId()
@@ -31,7 +44,7 @@ const iso = computed(() => {
   const age = Number(today.slice(0, 4)) - Number(parts.year) - Number(today.slice(5) < value.slice(5))
   return age <= (props.maxAge ?? 120) ? value : ''
 })
-const invalid = computed(() => pasteError.value || (complete.value && !iso.value))
+const invalid = computed(() => pasteError.value || ((complete.value || props.checked) && !iso.value))
 const preview = computed(() => iso.value && new Intl.DateTimeFormat(locale.value, {
   day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
 }).format(new Date(iso.value + 'T00:00:00Z')))
@@ -120,7 +133,7 @@ function padPart(field: Field) {
           :name="'bday-' + field"
           :autocomplete="'bday-' + field"
           :enterkeyhint="field === 'year' ? 'done' : 'next'"
-          :placeholder="field === 'year' ? 'YYYY' : field === 'month' ? 'MM' : 'DD'"
+          :placeholder="placeholders[field]"
           :value="parts[field]"
           :aria-invalid="invalid"
           :aria-describedby="invalid ? errorId : undefined"

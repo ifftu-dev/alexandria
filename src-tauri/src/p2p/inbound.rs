@@ -245,6 +245,7 @@ pub(crate) fn fallback_unless_busy<R>(error: &str, fallback: R) -> Option<R> {
 /// UI notification for inbound state, emitted only after its job committed.
 #[derive(Debug, Clone)]
 pub(crate) enum InboundUiEvent {
+    Catalog(String),
     ClassroomMessage(ClassroomMessageEvent),
     /// A meta change, and the notification recorded for it in the same job
     /// when the change was one the learner should hear about.
@@ -263,6 +264,7 @@ impl InboundUiEvent {
     ) {
         use tauri::Emitter;
         let result = match self {
+            Self::Catalog(id) => app.emit("catalog-arrived", (session, id)),
             Self::ClassroomMessage(event) => app.emit(classroom_manager::MESSAGE_EVENT, event),
             Self::ClassroomMeta(event, recorded) => {
                 if let Some(recorded) = recorded {
@@ -469,7 +471,10 @@ impl GossipWork {
     fn apply(self, db: &Database, message: &SignedGossipMessage) -> Option<InboundUiEvent> {
         let label = self.label();
         let outcome = match self {
-            Self::Catalog => super::catalog::handle_catalog_message(db, message).map(drop),
+            Self::Catalog => match super::catalog::handle_catalog_message(db, message) {
+                Ok(item) => return Some(InboundUiEvent::Catalog(item.course_id)),
+                Err(error) => Err(error),
+            },
             Self::Taxonomy => super::taxonomy::handle_taxonomy_message(db, message).map(drop),
             Self::Governance => super::governance::handle_governance_message(db, message).map(drop),
             Self::Opinion => super::opinions::handle_opinion_message(db, message).map(drop),

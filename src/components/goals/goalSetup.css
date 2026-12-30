@@ -3,11 +3,11 @@
 .ogs-h {
   margin: 0 0 0.4375rem;
   color: var(--app-foreground);
-  font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
+  font-family: var(--font-display);
   font-size: 1.375rem;
   font-weight: 400;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
+  letter-spacing: var(--display-tracking, -0.03em);
+  line-height: var(--display-leading, 1.2);
   text-wrap: balance;
 }
 .ogs-sub { margin: 0 0 1.25rem; color: var(--app-muted-foreground); font-size: 0.875rem; line-height: 1.5; }
@@ -81,7 +81,7 @@
 .ogs-filters .ogs-chip { flex: none; min-height: 2.25rem; padding-inline: 0.625rem; font-size: 0.75rem; }
 .ogs-label { margin: 0.25rem 0 -0.25rem; color: var(--app-muted-foreground); font-size: 0.75rem; font-weight: 600; }
 .ogs-hint { margin: 0; color: var(--app-muted-foreground); font-size: 0.75rem; }
-.ogs-hint--error { color: var(--app-error); }
+.ogs-hint--error { color: var(--app-error-text); }
 .ogs-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .ogs-list { display: flex; flex-direction: column; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 .ogs-row, .ogs-file {

@@ -156,11 +156,11 @@ const verdictSummary = computed<string | null>(() => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl px-4 py-6 space-y-6">
+  <div class="mx-auto max-w-3xl space-y-6">
     <!-- Header -->
     <div>
       <button
-        class="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        class="page-back mb-2 flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
         @click="router.push('/dashboard/sentinel')"
       >
         <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -168,7 +168,7 @@ const verdictSummary = computed<string | null>(() => {
         </svg>
         {{ $t('sentinel.holdoutEval.back') }}
       </button>
-      <h1 class="text-xl font-bold text-foreground">{{ $t('sentinel.holdoutEval.title') }}</h1>
+      <h1 class="page-title">{{ $t('sentinel.holdoutEval.title') }}</h1>
       <p class="mt-1 text-sm text-muted-foreground">
         <i18n-t keypath="sentinel.holdoutEval.subtitle" tag="span">
           <template #command><code class="font-mono">sentinel_holdout_unseal_share</code></template>
@@ -195,7 +195,7 @@ const verdictSummary = computed<string | null>(() => {
           {{ $t('sentinel.holdoutEval.holdoutOption', { kind: h.model_kind, threshold: h.threshold, date: h.created_at }) }}
         </option>
       </select>
-      <div v-if="policyError" class="rounded-md bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">
+      <div v-if="policyError" class="rounded-md bg-red-500/10 px-3 py-2 text-xs text-error">
         {{ policyError }}
       </div>
     </div>
@@ -245,7 +245,7 @@ const verdictSummary = computed<string | null>(() => {
     </div>
 
     <!-- Result -->
-    <div v-if="evalError" class="rounded-md bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">
+    <div v-if="evalError" class="rounded-md bg-red-500/10 px-3 py-2 text-xs text-error">
       {{ evalError }}
     </div>
     <div v-if="evalBlob" class="card p-5 space-y-3">
@@ -281,7 +281,7 @@ const verdictSummary = computed<string | null>(() => {
         :class="{
           'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400': verdictTone === 'success',
           'bg-amber-500/10 text-amber-700 dark:text-amber-400': verdictTone === 'warning',
-          'bg-red-500/10 text-red-600 dark:text-red-400': verdictTone === 'error',
+          'bg-red-500/10 text-error': verdictTone === 'error',
           'bg-muted/40 text-muted-foreground': verdictTone === 'info',
         }"
       >

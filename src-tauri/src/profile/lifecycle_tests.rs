@@ -5,6 +5,46 @@ use crate::ActiveProfile;
 pub(crate) use super::fixture::state_in;
 
 #[tokio::test]
+async fn lock_cancels_stalled_peer_read_before_reopening() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let state = state_in(directory.path());
+    let paths = state
+        .profile_manager
+        .create("Learner", Avatar::default())
+        .unwrap();
+    super::fixture::activate(&state, paths.clone()).await;
+    let operations = &state.profile_operations;
+    let original = operations.session().unwrap();
+    let lease = operations.admit(&original).unwrap();
+    let reader = state.clone();
+    let (started, waiting) = tokio::sync::oneshot::channel();
+    let read = tokio::spawn(async move {
+        let _guard = reader.p2p_node.lock().await;
+        lease
+            .network_read(async {
+                started.send(()).unwrap();
+                std::future::pending::<()>().await
+            })
+            .await
+    });
+    waiting.await.unwrap();
+    let cleanup = state.clone();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        operations.lock(async move { cleanup.stop_active_profile().await }),
+    )
+    .await
+    .expect("locking must not wait for a peer timeout")
+    .unwrap();
+    assert_eq!(read.await.unwrap().unwrap_err(), "profile session closed");
+    assert!(state.p2p_node.try_lock().is_ok());
+    assert!(state.active_id().is_none());
+    super::fixture::activate(&state, paths).await;
+    assert!(operations.admit(&original).is_err());
+    assert!(operations.admit(&operations.session().unwrap()).is_ok());
+}
+
+#[tokio::test]
 async fn profile_cleanup_clears_classroom_subscriptions() {
     let directory = tempfile::TempDir::new().expect("temporary profile directory");
     let state = state_in(directory.path());

@@ -68,7 +68,7 @@ async function saveConnection() {
 
 <template>
   <div class="mx-auto max-w-5xl space-y-6">
-    <header><h1 class="text-2xl font-bold">{{ t('instructor.studio.aiSettings') }}</h1><p class="mt-2 text-sm text-muted-foreground">{{ t('instructor.studio.aiIntro') }}</p><p class="mt-2 text-sm text-muted-foreground">{{ t('instructor.studio.assistantMoved') }} <RouterLink to="/settings/assistants" class="text-primary hover:underline">{{ t('instructor.studio.openAssistantAccess') }}</RouterLink></p></header>
+    <header><h1 class="page-title">{{ t('instructor.studio.aiSettings') }}</h1><p class="mt-2 text-sm text-muted-foreground">{{ t('instructor.studio.aiIntro') }}</p><p class="mt-2 text-sm text-muted-foreground">{{ t('instructor.studio.assistantMoved') }} <RouterLink to="/settings/assistants" class="text-primary hover:underline">{{ t('instructor.studio.openAssistantAccess') }}</RouterLink></p></header>
     <AppTabs v-model="tab" :tabs="[{ key: 'roles', label: t('instructor.studio.roles') }, { key: 'connections', label: t('instructor.studio.connections') }]" />
     <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
     <p v-if="saved" role="status" class="text-sm text-success-text">{{ saved }}</p>

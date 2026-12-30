@@ -120,6 +120,7 @@ pub struct WireProtocols {
     pub guardian: StreamProtocol,
     pub graph_fetch: StreamProtocol,
     pub username_reg: StreamProtocol,
+    pub content_peer: StreamProtocol,
     pub profile_fetch: StreamProtocol,
     // Static GossipSub topics (16)
     pub topic_catalog: String,
@@ -191,6 +192,7 @@ impl WireProtocols {
             guardian: stream("guardian/1.0")?,
             graph_fetch: stream("graph-fetch/1.0")?,
             username_reg: stream("username-reg/1.0")?,
+            content_peer: stream("content-peer/1.0")?,
             profile_fetch: stream("profile-fetch/1.0")?,
             topic_catalog: TopicKind::Catalog.scoped(namespace),
             topic_taxonomy: TopicKind::Taxonomy.scoped(namespace),
@@ -361,6 +363,7 @@ mod tests {
             set.insert(p.guardian.as_ref().to_string());
             set.insert(p.graph_fetch.as_ref().to_string());
             set.insert(p.username_reg.as_ref().to_string());
+            set.insert(p.content_peer.as_ref().to_string());
             set.insert(p.profile_fetch.as_ref().to_string());
             set.insert(p.content_discovery_seed.clone());
             set.insert(String::from_utf8(p.sentinel_companion_alpn.clone()).unwrap());
@@ -369,8 +372,8 @@ mod tests {
 
         let a = collect(preprod);
         let b = collect(&mainnet);
-        assert_eq!(a.len(), 29);
-        assert_eq!(b.len(), 29);
+        assert_eq!(a.len(), 30);
+        assert_eq!(b.len(), 30);
         assert!(
             a.is_disjoint(&b),
             "wire protocols overlapped across networks: {:?}",

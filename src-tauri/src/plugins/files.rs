@@ -12,17 +12,22 @@
 //! `plugin_file_origins`. Every candidate is checked against the indexed hash
 //! and size, and a mismatch is refused. A file already in the store is
 //! skipped, and a partial download from an interrupted run is discarded and
-//! started again. When the device lacks room the fetch reports how many more
+//! started again. A few files download at once, and a peer that is slow to
+//! answer is raced against the origins rather than waited for. When the device lacks room the fetch reports how many more
 //! bytes it needs; nothing is ever evicted to make room.
 
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Weak};
+use std::time::Duration;
 
+use futures::stream::{FuturesUnordered, StreamExt};
 use thiserror::Error;
 
+use crate::content_store::http::OnBytes;
 use crate::content_store::resolver::ContentResolver;
 use crate::plugins::screen_index::{self, ScreenFile};
 
@@ -30,6 +35,14 @@ use crate::plugins::screen_index::{self, ScreenFile};
 pub const DEVICE_STORE_DIRNAME: &str = "plugin-files";
 
 const PARTIAL_SUFFIX: &str = ".part";
+
+/// Files downloaded at the same time.
+const PARALLEL_FILES: usize = 4;
+
+/// How long peers have to deliver a file before the origins are asked too.
+/// Peer hints outlive the devices that sent them, and dialling one that has
+/// gone away takes half a minute to fail.
+const PEER_HEAD_START: Duration = Duration::from_millis(1500);
 
 /// Free bytes on the volume holding a path, or `None` when unknown.
 pub type SpaceProbe = Arc<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
@@ -70,10 +83,12 @@ pub trait PluginFileSources {
     fn candidates(&self, file: &ScreenFile) -> Vec<Source>;
 
     /// The bytes `source` holds for `file`, at most `file.size` of them.
+    /// `on_bytes` hears how many have arrived, where the source can tell.
     fn get(
         &self,
         source: &Source,
         file: &ScreenFile,
+        on_bytes: OnBytes<'_>,
     ) -> impl Future<Output = Result<Vec<u8>, String>> + Send;
 }
 
@@ -271,7 +286,7 @@ fn set_read_only(_path: &Path) -> io::Result<()> {
 }
 
 /// Make sure the store holds every one of `files`, fetching what is missing.
-pub async fn fetch_files<S: PluginFileSources>(
+pub async fn fetch_files<S: PluginFileSources + Sync>(
     store: &DeviceStore,
     files: &[&ScreenFile],
     sources: &S,
@@ -279,9 +294,49 @@ pub async fn fetch_files<S: PluginFileSources>(
     fetch_files_with_progress(store, files, sources, |_, _| {}).await
 }
 
+/// One lock per file being downloaded, by hash, so a second fetch of the same
+/// file (an activity reopened while its plugin downloads) waits for the first
+/// and finds the file stored.
+static DOWNLOADS: LazyLock<std::sync::Mutex<BTreeMap<String, Weak<tokio::sync::Mutex<()>>>>> =
+    LazyLock::new(Default::default);
+
+fn download_lock(blake3: &str) -> Arc<tokio::sync::Mutex<()>> {
+    let mut locks = DOWNLOADS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(lock) = locks.get(blake3).and_then(Weak::upgrade) {
+        return lock;
+    }
+    locks.retain(|_, lock| lock.strong_count() > 0);
+    let lock = Arc::default();
+    locks.insert(blake3.to_string(), Arc::downgrade(&lock));
+    lock
+}
+
+/// The bytes received across every file of one fetch. Counts only grow and
+/// are reported at each whole percent, so a chatty connection does not flood
+/// the UI with events.
+struct Received<'a> {
+    files: Vec<AtomicU64>,
+    total: u64,
+    reported: std::sync::Mutex<u64>,
+    on_progress: &'a (dyn Fn(u64, u64) + Send + Sync),
+}
+
+impl Received<'_> {
+    /// `file` holds `bytes` so far; `done` reports it whatever its size.
+    fn set(&self, file: usize, bytes: u64, done: bool) {
+        self.files[file].fetch_max(bytes, Ordering::Relaxed);
+        let mut reported = self.reported.lock().unwrap_or_else(|e| e.into_inner());
+        let sum = self.files.iter().map(|f| f.load(Ordering::Relaxed)).sum();
+        if done || sum >= *reported + (self.total / 100).max(1) {
+            *reported = sum;
+            (self.on_progress)(sum, self.total);
+        }
+    }
+}
+
 /// [`fetch_files`], calling `on_progress(downloaded, total)` with the bytes
-/// to download before the first file and after each one.
-pub async fn fetch_files_with_progress<S: PluginFileSources>(
+/// to download before the first file, as they arrive, and after each file.
+pub async fn fetch_files_with_progress<S: PluginFileSources + Sync>(
     store: &DeviceStore,
     files: &[&ScreenFile],
     sources: &S,
@@ -303,15 +358,6 @@ pub async fn fetch_files_with_progress<S: PluginFileSources>(
         }
     }
 
-    // A partial file from an interrupted run is never resumed mid-file.
-    for file in &missing {
-        match std::fs::remove_file(store.partial_path(&file.blake3)) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
-        }
-    }
-
     let needed: u64 = missing.iter().map(|f| f.size).sum();
     if let Some(free) = (store.space)(&store.root) {
         if free < needed {
@@ -320,38 +366,142 @@ pub async fn fetch_files_with_progress<S: PluginFileSources>(
             });
         }
     }
-
-    if !missing.is_empty() {
-        on_progress(0, needed);
+    if missing.is_empty() {
+        return Ok(report);
     }
+
+    // The largest file decides how long the whole fetch takes: start it first.
+    missing.sort_by_key(|file| std::cmp::Reverse(file.size));
+    on_progress(0, needed);
+    let received = Received {
+        files: missing.iter().map(|_| AtomicU64::new(0)).collect(),
+        total: needed,
+        reported: std::sync::Mutex::new(0),
+        on_progress: &on_progress,
+    };
+    let peers_slow = AtomicBool::new(false);
+    let mut fetches = Vec::new();
+    for (index, &file) in missing.iter().enumerate() {
+        fetches.push(fetch_into_store(
+            store,
+            file,
+            index,
+            sources,
+            &peers_slow,
+            &received,
+        ));
+    }
+    let mut stored = futures::stream::iter(fetches).buffer_unordered(PARALLEL_FILES);
     let mut remaining = needed;
-    for file in missing {
-        let bytes = fetch_one(file, sources).await?;
-        if let Err(e) = store.put(&file.blake3, &bytes) {
-            let _ = std::fs::remove_file(store.partial_path(&file.blake3));
-            if e.kind() == io::ErrorKind::StorageFull {
+    while let Some(outcome) = stored.next().await {
+        match outcome {
+            Ok((file, true)) => {
+                report.fetched += 1;
+                report.bytes += file.size;
+                remaining -= file.size;
+            }
+            Ok((file, false)) => {
+                report.skipped += 1;
+                remaining -= file.size;
+            }
+            Err(FilesError::NeedSpace { .. }) => {
                 let free = (store.space)(&store.root).unwrap_or(0);
                 return Err(FilesError::NeedSpace {
                     needed: remaining.saturating_sub(free).max(1),
                 });
             }
-            return Err(e.into());
+            Err(e) => return Err(e),
         }
-        remaining -= file.size;
-        report.fetched += 1;
-        report.bytes += file.size;
-        on_progress(report.bytes, needed);
     }
     Ok(report)
 }
 
+/// Download one file into the store. Returns whether this call downloaded it,
+/// rather than another fetch that was already doing so.
+async fn fetch_into_store<'a, S: PluginFileSources + Sync>(
+    store: &DeviceStore,
+    file: &'a ScreenFile,
+    index: usize,
+    sources: &S,
+    peers_slow: &AtomicBool,
+    received: &Received<'_>,
+) -> Result<(&'a ScreenFile, bool), FilesError> {
+    let lock = download_lock(&file.blake3);
+    let _downloading = lock.lock().await;
+    if store.has_intact(file)? {
+        received.set(index, file.size, true);
+        return Ok((file, false));
+    }
+    // A partial file from an interrupted run is never resumed mid-file.
+    let partial = store.partial_path(&file.blake3);
+    match std::fs::remove_file(&partial) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
+    }
+    let on_bytes = |bytes: u64| received.set(index, bytes.min(file.size), false);
+    let bytes = fetch_one(file, sources, peers_slow, &on_bytes).await?;
+    if let Err(e) = store.put(&file.blake3, &bytes) {
+        let _ = std::fs::remove_file(&partial);
+        if e.kind() == io::ErrorKind::StorageFull {
+            return Err(FilesError::NeedSpace { needed: file.size });
+        }
+        return Err(e.into());
+    }
+    received.set(index, file.size, true);
+    Ok((file, true))
+}
+
 /// The first candidate whose bytes match the indexed hash and size.
-async fn fetch_one<S: PluginFileSources>(
+///
+/// Candidates start in order, each when the one before it fails. Peers are
+/// the exception: once they have had [`PEER_HEAD_START`] (or at once, when
+/// `peers_slow` says an earlier file already waited that long) the next
+/// candidate runs beside them and the first verified copy is used.
+async fn fetch_one<S: PluginFileSources + Sync>(
     file: &ScreenFile,
     sources: &S,
+    peers_slow: &AtomicBool,
+    on_bytes: OnBytes<'_>,
 ) -> Result<Vec<u8>, FilesError> {
-    for source in sources.candidates(file) {
-        match sources.get(&source, file).await {
+    let mut candidates = sources.candidates(file).into_iter();
+    let mut running = FuturesUnordered::new();
+    let mut latest = None;
+    let mut start_next = true;
+    loop {
+        if start_next {
+            if let Some(source) = candidates.next() {
+                latest = Some(source.clone());
+                running.push(async move {
+                    let got = sources.get(&source, file, on_bytes).await;
+                    (source, got)
+                });
+            }
+        }
+        let settled = if latest == Some(Source::Peers) && candidates.len() > 0 {
+            let head_start = if peers_slow.load(Ordering::Relaxed) {
+                Duration::ZERO
+            } else {
+                PEER_HEAD_START
+            };
+            match tokio::time::timeout(head_start, running.next()).await {
+                Ok(settled) => settled,
+                Err(_) => {
+                    peers_slow.store(true, Ordering::Relaxed);
+                    start_next = true;
+                    continue;
+                }
+            }
+        } else {
+            running.next().await
+        };
+        let Some((source, got)) = settled else {
+            return Err(FilesError::Unavailable {
+                path: file.path.clone(),
+                blake3: file.blake3.clone(),
+            });
+        };
+        match got {
             Ok(bytes) if matches(file, &bytes) => return Ok(bytes),
             Ok(bytes) => log::warn!(
                 "plugin files: {source:?} served {} bytes for {} that do not match {}",
@@ -361,11 +511,9 @@ async fn fetch_one<S: PluginFileSources>(
             ),
             Err(e) => log::debug!("plugin files: {source:?} has no {}: {e}", file.path),
         }
+        // Peers failing while an origin is already downloading start nothing.
+        start_next = latest.as_ref() == Some(&source);
     }
-    Err(FilesError::Unavailable {
-        path: file.path.clone(),
-        blake3: file.blake3.clone(),
-    })
 }
 
 fn matches(file: &ScreenFile, bytes: &[u8]) -> bool {
@@ -415,7 +563,12 @@ impl PluginFileSources for ResolverSources {
         out
     }
 
-    async fn get(&self, source: &Source, file: &ScreenFile) -> Result<Vec<u8>, String> {
+    async fn get(
+        &self,
+        source: &Source,
+        file: &ScreenFile,
+        on_bytes: OnBytes<'_>,
+    ) -> Result<Vec<u8>, String> {
         let max = usize::try_from(file.size).map_err(|e| e.to_string())?;
         match source {
             Source::Disk(path) => crate::plugins::registry::read_file_with_limit(path, file.size),
@@ -431,12 +584,12 @@ impl PluginFileSources for ResolverSources {
                 let resolver = self.resolver.as_ref();
                 match resolver {
                     Some(r) => r
-                        .fetch_origin_bounded(url, max)
+                        .fetch_origin_bounded(url, max, on_bytes)
                         .await
                         .map_err(|e| e.to_string()),
                     None => crate::content_store::http::HttpClient::with_defaults()
                         .map_err(|e| e.to_string())?
-                        .fetch_by_url_with_limit(url, max)
+                        .download_with_limit(url, max, on_bytes)
                         .await
                         .map_err(|e| e.to_string()),
                 }
@@ -502,6 +655,13 @@ impl DeviceStore {
             }
             std::fs::copy(builtin.join(&file.slug).join(&file.path), &dest)
                 .expect("copy screen file into store");
+            // A copy can keep the source file's date (macOS does). A downloaded
+            // file is new, and garbage collection goes by age.
+            std::fs::File::options()
+                .write(true)
+                .open(&dest)
+                .and_then(|copy| copy.set_modified(std::time::SystemTime::now()))
+                .expect("date the store file now");
             set_read_only(&dest).expect("store files are read-only");
         }
     }
@@ -567,7 +727,12 @@ mod tests {
             out
         }
 
-        async fn get(&self, source: &Source, file: &ScreenFile) -> Result<Vec<u8>, String> {
+        async fn get(
+            &self,
+            source: &Source,
+            file: &ScreenFile,
+            _on_bytes: OnBytes<'_>,
+        ) -> Result<Vec<u8>, String> {
             self.tried
                 .lock()
                 .unwrap()
@@ -808,6 +973,127 @@ mod tests {
             .unwrap_err();
 
         assert_eq!(error, FilesError::NeedSpace { needed: 8 });
+        assert!(fake.tried().is_empty());
+    }
+
+    /// Peers that never answer (hints from devices that have gone away) and an
+    /// origin that takes `origin_delay` a file, counting concurrent downloads.
+    struct SlowPeers {
+        origin: HashMap<String, Vec<u8>>,
+        origin_delay: Duration,
+        active: std::sync::atomic::AtomicUsize,
+        most_active: std::sync::atomic::AtomicUsize,
+    }
+
+    impl PluginFileSources for SlowPeers {
+        fn candidates(&self, file: &ScreenFile) -> Vec<Source> {
+            vec![Source::Peers, Source::Origin(file.blake3.clone())]
+        }
+
+        async fn get(
+            &self,
+            source: &Source,
+            file: &ScreenFile,
+            on_bytes: OnBytes<'_>,
+        ) -> Result<Vec<u8>, String> {
+            if *source == Source::Peers {
+                std::future::pending::<()>().await;
+            }
+            let active = self.active.fetch_add(1, Ordering::SeqCst) + 1;
+            self.most_active.fetch_max(active, Ordering::SeqCst);
+            on_bytes(file.size / 2);
+            tokio::time::sleep(self.origin_delay).await;
+            self.active.fetch_sub(1, Ordering::SeqCst);
+            self.origin
+                .get(&file.blake3)
+                .cloned()
+                .ok_or_else(|| "not held".into())
+        }
+    }
+
+    fn slow_peers(files: &[(ScreenFile, Vec<u8>)]) -> SlowPeers {
+        SlowPeers {
+            origin: files
+                .iter()
+                .map(|(file, bytes)| (file.blake3.clone(), bytes.clone()))
+                .collect(),
+            origin_delay: Duration::from_millis(100),
+            active: Default::default(),
+            most_active: Default::default(),
+        }
+    }
+
+    fn many_files(ids: std::ops::Range<u8>) -> Vec<(ScreenFile, Vec<u8>)> {
+        ids.map(|i| {
+            let bytes = vec![i; 100];
+            (screen(&format!("ui/{i}.js"), &bytes), bytes)
+        })
+        .collect()
+    }
+
+    #[tokio::test]
+    async fn silent_peers_cost_one_head_start_not_one_wait_per_file() {
+        let dir = TempDir::new().unwrap();
+        let store = store(&dir);
+        let files = many_files(0..12);
+        let refs: Vec<&ScreenFile> = files.iter().map(|(file, _)| file).collect();
+        let sources = slow_peers(&files);
+        let started = std::time::Instant::now();
+
+        let report = fetch_files(&store, &refs, &sources).await.unwrap();
+
+        assert_eq!(report.fetched, 12);
+        assert!(
+            started.elapsed() < PEER_HEAD_START * 2,
+            "took {:?}",
+            started.elapsed()
+        );
+        let most = sources.most_active.load(Ordering::SeqCst);
+        assert!((2..=PARALLEL_FILES).contains(&most), "{most} at once");
+    }
+
+    #[tokio::test]
+    async fn progress_moves_while_a_file_is_still_arriving_and_never_back() {
+        let dir = TempDir::new().unwrap();
+        let store = store(&dir);
+        // The download locks are process-wide and keyed by file hash.
+        let files = many_files(12..15);
+        let refs: Vec<&ScreenFile> = files.iter().map(|(file, _)| file).collect();
+        let seen = Mutex::new(Vec::new());
+
+        fetch_files_with_progress(&store, &refs, &slow_peers(&files), |done, total| {
+            seen.lock().unwrap().push((done, total))
+        })
+        .await
+        .unwrap();
+
+        let seen = seen.into_inner().unwrap();
+        assert!(seen.contains(&(50, 300)), "{seen:?}");
+        assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "{seen:?}");
+        assert_eq!(seen.last(), Some(&(300, 300)));
+    }
+
+    #[tokio::test]
+    async fn an_activity_reopened_mid_download_does_not_download_twice() {
+        let dir = TempDir::new().unwrap();
+        let store = store(&dir);
+        let file = screen("ui/reopened.js", b"reopened");
+        let fake = Fake {
+            peers: HashMap::from([(file.blake3.clone(), b"reopened".to_vec())]),
+            ..Fake::default()
+        };
+        // Another fetch holds the file; this one must wait for it.
+        let lock = download_lock(&file.blake3);
+        let held = lock.lock().await;
+        let refs = [&file];
+        let mut second = Box::pin(fetch_files(&store, &refs, &fake));
+        assert!(futures::poll!(&mut second).is_pending());
+        store.put(&file.blake3, b"reopened").unwrap();
+        drop(held);
+
+        let report = second.await.unwrap();
+
+        assert_eq!((report.fetched, report.skipped), (0, 1));
         assert!(fake.tried().is_empty());
     }
 

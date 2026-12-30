@@ -47,13 +47,17 @@
         "label": "تمام ترتیبات",
         "desc": "اس اکاؤنٹ کی ہر ترتیب"
       },
+      "integrity": {
+        "label": "دیانت",
+        "desc": "نگرانی شدہ سیشنز اور آپ کے محفوظ کردہ کوئی بھی ثبوت"
+      },
       "organisations": {
         "label": "ادارے",
         "desc": "آپ کی مہارتیں کون دیکھ سکتا ہے، اور اداروں نے آپ سے کیا مانگا ہے"
       },
       "assistants": {
-        "label": "Assistant access",
-        "desc": "External AI assistants that can read this profile"
+        "label": "معاون تک رسائی",
+        "desc": "بیرونی AI معاونین جو اس پروفائل کو پڑھ سکتے ہیں"
       }
     }
   },
@@ -62,7 +66,7 @@
     "usernameLabel": "صارف نام",
     "change": "تبدیل کریں",
     "findYou": "دوسرے آپ کو کیسے تلاش کرتے ہیں",
-    "newHandlePlaceholder": "new_handle",
+    "newHandlePlaceholder": "نیا_ہینڈل",
     "usernameUpdated": "صارف نام تازہ ہو گیا۔",
     "usernameWarning": "اپنا ہینڈل بدلنے سے پرانا ہینڈل اس کے ریکارڈ کی میعاد ختم ہونے پر جاری ہو جاتا ہے — اسے استعمال کرنے والے لنکس کام کرنا بند کر دیں گے۔",
     "displayNameLabel": "ظاہری نام",
@@ -81,7 +85,7 @@
     "published": "شائع ہو گیا!",
     "error": "خرابی: {msg}",
     "avatarLabel": "پروفائل تصویر",
-    "avatarHint": "بے ترتیب سیڈ سے تیار کردہ منفرد جیومیٹرک آرٹ۔",
+    "avatarHint": "کوئی کردار بنائیں یا فولیو آرٹ منتخب کریں۔",
     "shuffleAvatar": "شفل کریں"
   },
   "account": {
@@ -148,7 +152,18 @@
     "pressKeys": "کیز دبائیں…",
     "resetToDefault": "ڈیفالٹ پر ری سیٹ کریں",
     "reset": "ری سیٹ",
+    "shortcutsModalTitle": "کی بورڈ شارٹ کٹس",
+    "shortcutsModalHint": "ان میں سے کوئی بھی ترتیبات → ذاتی نوعیت میں تبدیل کریں۔",
     "shortcutNames": {
+      "search": "تلاش",
+      "toggle-sidebar": "سائیڈ بار ٹوگل کریں",
+      "settings": "ترتیبات کھولیں",
+      "nav-back": "پیچھے جائیں",
+      "nav-forward": "آگے جائیں",
+      "focus-search": "تلاش پر فوکس کریں",
+      "switch-profile": "صارف تبدیل کریں",
+      "toggle-mode": "سیکھنے والے/استاد موڈ تبدیل کریں",
+      "shortcuts-help": "کی بورڈ شارٹ کٹس دکھائیں",
       "toggle-chat": "چیٹ کھولیں یا بند کریں"
     },
     "input": {
@@ -320,15 +335,15 @@
     "reset": "ری سیٹ کریں",
     "syncNote": "sync سے نشان زد ترتیبات خودکار طور پر آپ کے دوسرے آلات تک پہنچتی ہیں۔ device سے نشان زد ترتیبات صرف اس آلے پر رہتی ہیں۔",
     "deleteVault": {
-      "title": "اس والٹ کو حذف کریں",
+      "title": "اس والیٹ کو حذف کریں",
       "description": "اس ڈیوائس سے اس پروفائل، اس کی انکرپٹڈ کلیدوں اور تمام مقامی ڈیٹا کو مستقل طور پر مٹا دیں۔ تصدیق کے لیے آپ کا پاس ورڈ ضروری ہے۔",
-      "button": "والٹ حذف کریں…",
-      "modalTitle": "اس والٹ کو حذف کریں",
-      "warning": "یہ اس ڈیوائس سے آپ کے والٹ اور تمام مقامی ڈیٹا کو مستقل طور پر مٹا دیتا ہے۔ اگر آپ اکاؤنٹ بحال کرنا چاہتے ہیں تو ریکوری فریز محفوظ رکھیں۔",
-      "enterPassword": "حذف کرنے کی تصدیق کے لیے اپنا موجودہ والٹ پاس ورڈ درج کریں۔",
+      "button": "والیٹ حذف کریں…",
+      "modalTitle": "اس والیٹ کو حذف کریں",
+      "warning": "یہ اس ڈیوائس سے آپ کے والیٹ اور تمام مقامی ڈیٹا کو مستقل طور پر مٹا دیتا ہے۔ اگر آپ اکاؤنٹ بحال کرنا چاہتے ہیں تو ریکوری فریز محفوظ رکھیں۔",
+      "enterPassword": "حذف کرنے کی تصدیق کے لیے اپنا موجودہ والیٹ پاس ورڈ درج کریں۔",
       "enterPin": "حذف کرنے کی تصدیق کے لیے اپنا موجودہ پن درج کریں۔",
-      "confirm": "والٹ مستقل طور پر حذف کریں",
-      "wrongPassword": "غلط پاس ورڈ یا پن۔ آپ کا والٹ حذف نہیں ہوا۔"
+      "confirm": "والیٹ مستقل طور پر حذف کریں",
+      "wrongPassword": "غلط پاس ورڈ یا پن۔ آپ کا والیٹ حذف نہیں ہوا۔"
     }
   },
   "export": {
@@ -342,26 +357,26 @@
     "tryAgain": "دوبارہ کوشش کریں"
   },
   "assistants": {
-    "title": "Assistant access",
-    "intro": "Connect an external MCP assistant, such as Claude Code, to this profile. You choose what it may read; drafts it proposes wait for your approval in Workflows → Runs.",
-    "unavailable": "Local assistant access is unavailable. It currently requires Alexandria running on macOS or Linux.",
-    "name": "Assistant name",
-    "permissions": "Permissions",
-    "draftsScope": "Allow reading your course titles, text lessons, instructor instructions and selected source notes.",
-    "credentialsScope": "Read your credentials: issuer, skill, dates and revocation status. The signed credential documents themselves are never shared.",
-    "proposeScope": "Also allow submitting lesson proposals for my review.",
-    "expiry": "Access expires after one hour and is revoked when you lock, switch profiles or close Alexandria. Your assistant may send what it reads to its model provider.",
-    "grant": "Grant access for one hour",
-    "ready": "Access granted",
-    "setup": "Add this server configuration to your MCP client.",
-    "setupHelp": "Use the full path to the built alexandria-mcp executable if it is not on your PATH. Keep Alexandria open. The private connection file contains the grant; do not share it.",
-    "scopeLearning": "Published courses",
-    "scopeDrafts": "Read drafts",
-    "scopeCredentials": "Credentials",
-    "scopePropose": "Propose drafts",
-    "expiresAt": "Expires {time}",
-    "revoke": "Revoke access",
-    "none": "No active assistant grants.",
+    "title": "معاون تک رسائی",
+    "intro": "اس پروفائل سے کوئی بیرونی MCP معاون، جیسے Claude Code، جوڑیں۔ آپ طے کرتے ہیں کہ وہ کیا پڑھ سکتا ہے؛ وہ جو مسودے تجویز کرے وہ ورک فلوز → رنز میں آپ کی منظوری کے منتظر رہتے ہیں۔",
+    "unavailable": "مقامی معاون تک رسائی دستیاب نہیں۔ فی الحال اس کے لیے macOS یا Linux پر Alexandria چلنا ضروری ہے۔",
+    "name": "معاون کا نام",
+    "permissions": "اجازتیں",
+    "draftsScope": "اپنے کورس کے مسودے پڑھیں: عنوان، ٹیکسٹ اسباق، انسٹرکٹر کی ہدایات اور منتخب ماخذ نوٹس۔",
+    "credentialsScope": "آپ کی اسناد پڑھیں: جاری کنندہ، مہارت، تاریخیں اور منسوخی کی حیثیت۔ دستخط شدہ سند کی دستاویزات کبھی شیئر نہیں ہوتیں۔",
+    "proposeScope": "میرے جائزے کے لیے سبق کی تجاویز جمع کرانے کی بھی اجازت دیں۔",
+    "expiry": "رسائی ایک گھنٹے بعد ختم ہو جاتی ہے، اور آپ کے لاک کرنے، پروفائل بدلنے یا Alexandria بند کرنے پر منسوخ ہو جاتی ہے۔ آپ کا معاون جو کچھ پڑھتا ہے وہ اپنے ماڈل فراہم کنندہ کو بھیج سکتا ہے۔",
+    "grant": "ایک گھنٹے کے لیے رسائی دیں",
+    "ready": "رسائی دے دی گئی",
+    "setup": "یہ سرور ترتیب اپنے MCP کلائنٹ میں شامل کریں۔",
+    "setupHelp": "اگر alexandria-mcp آپ کے PATH پر نہ ہو تو بنے ہوئے ایگزیکیوٹیبل کا مکمل راستہ استعمال کریں۔ Alexandria کھلا رکھیں۔ نجی کنکشن فائل میں رسائی کی اجازت ہے؛ اسے شیئر نہ کریں۔",
+    "scopeLearning": "شائع شدہ کورسز",
+    "scopeDrafts": "مسودے پڑھیں",
+    "scopeCredentials": "اسناد",
+    "scopePropose": "مسودوں کی تجویز دیں",
+    "expiresAt": "{time} پر ختم ہوگا",
+    "revoke": "رسائی منسوخ کریں",
+    "none": "کوئی فعال معاون اجازت نہیں۔",
     "learningContent": "شائع شدہ کورسز پڑھیں: کیٹلاگ، کورس کے خاکے، سبق کا متن اور ویڈیو کے ابواب۔ جو اسباق اس ڈیوائس پر محفوظ نہیں، ان میں سے ایک گھنٹے میں زیادہ سے زیادہ 20 دوسرے صارفین سے لائے جا سکتے ہیں۔ کوئز اور جانچیں کبھی شیئر نہیں کی جاتیں۔",
     "privateSkillsScope": "اپنے مہارتوں کے گراف میں وہ مہارتیں شامل کریں جو آپ نے نجی رکھی ہیں۔ پہلے سے بند۔",
     "verifyScope": "کوئی آپ کو جو اسناد دکھائے ان کی تصدیق کریں۔ یہ ریکارڈ کرتا ہے کہ پیشکش دیکھی گئی، تاکہ اسے دو بار قبول نہ کیا جا سکے۔",
@@ -405,6 +420,7 @@
     "allLearningDesc": "ڈیفالٹ منظر جو آپ کے تمام کورسز، اہداف اور کلاسیں دکھاتا ہے۔",
     "activeLabel": "فعال ورک اسپیس",
     "switchLabel": "ورک اسپیس",
+    "manage": "ورک اسپیس کا نظم کریں",
     "createTitle": "ورک اسپیس بنائیں",
     "nameLabel": "ورک اسپیس کا نام",
     "namePlaceholder": "مثلاً امتحان کی تیاری، موسیقی کا نظریہ، پیشہ ورانہ مہارتیں",
@@ -447,15 +463,15 @@
     "roleBadge": "کردار: {role}",
     "matchingSettings": "مطابق ترتیبات",
     "openSection": "حصہ کھولیں",
-    "protectedBadge": "Protected",
-    "manageInPanel": "Open panel",
-    "dedicatedPanelOnly": "Managed in its section",
-    "secretUnset": "Not set",
-    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
-    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
-    "confirmRelaxTitle": "Confirm resetting protected setting",
-    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
-    "confirmRelaxAction": "Reset setting"
+    "protectedBadge": "محفوظ",
+    "manageInPanel": "پینل کھولیں",
+    "dedicatedPanelOnly": "اس کے حصے میں منظم",
+    "secretUnset": "سیٹ نہیں",
+    "protectedSkippedNotice": "{count} محفوظ رازداری، سیکیورٹی، پلگ اِن، AI، شیئرنگ، دیانت یا مہارت گراف کی ترتیبات بدلی نہیں گئیں۔",
+    "undoStaleWarning": "واپس لینا منسوخ ہو گیا کیونکہ ری سیٹ کے بعد {count} ترتیبات بدل گئیں۔",
+    "confirmRelaxTitle": "محفوظ ترتیب کو ری سیٹ کرنے کی تصدیق کریں",
+    "confirmRelaxBody": "“{label}” کو ری سیٹ کرنے سے رازداری، سیکیورٹی یا حفاظتی پابندی نرم ہو سکتی ہے۔ جاری رکھیں؟",
+    "confirmRelaxAction": "ترتیب ری سیٹ کریں"
   },
   "navigation": {
     "title": "نیویگیشن",
@@ -556,7 +572,23 @@
       "search": "تلاش کے اندر",
       "floating": "تیرتا ہوا بٹن",
       "hidden": "چھپا ہوا"
-    }
+    },
+    "highlightLabel": "نمایاں رنگ",
+    "depthLabel": "گہرے تھیم کا انداز",
+    "depthPitch": "تقریباً سیاہ",
+    "depthBlack": "مکمل سیاہ",
+    "sight": "دیکھنے میں آسان",
+    "progressShort": "سرورق پر پیش رفت",
+    "tabs": {
+      "label": "ذاتی بندش",
+      "look": "ظاہری شکل",
+      "reading": "مطالعہ",
+      "home": "ہوم",
+      "navigation": "نیویگیشن",
+      "shortcuts": "شارٹ کٹس"
+    },
+    "syncedShort": "آپ کے تمام آلات",
+    "deviceShort": "صرف یہ آلہ"
   },
   "dashboard": {
     "title": "ہوم ڈیش بورڈ",

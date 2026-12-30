@@ -53,11 +53,11 @@ export function withPresence(base: Invoke, params: URLSearchParams): Invoke {
   const setting = (key: string) => settings.find(item => item.key === key)
   const childRules: Record<string, Rules> = {}
   for (const [i, spec] of (params.get('pKids') ?? '').split(',').filter(Boolean).entries()) {
-    const [audience = 'shared', last_seen = 'hidden'] = spec.split(':')
+    const [audience = 'guardian', last_seen = 'hidden'] = spec.split(':')
     childRules[Object.keys(CHILDREN)[i]!] = { audience, last_seen }
   }
-  const rulesFor = (linkId: string): Rules => childRules[linkId] ?? { audience: 'shared', last_seen: 'hidden' }
-  const myRules: Rules = { audience: params.get('pChildAudience') ?? 'shared', last_seen: params.get('pChildSeen') ?? 'hidden' }
+  const rulesFor = (linkId: string): Rules => childRules[linkId] ?? { audience: 'guardian', last_seen: 'hidden' }
+  const myRules: Rules = { audience: params.get('pChildAudience') ?? 'guardian', last_seen: params.get('pChildSeen') ?? 'hidden' }
 
   /** What this device holds about everyone, as `presence_list` returns it. */
   function list(): PresenceView[] {

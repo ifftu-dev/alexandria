@@ -33,7 +33,9 @@
     "noClassroomsDescription": "Las clases a las que se una tu hijo aparecen aquí.",
     "unnamedClassroom": "Clase",
     "roleJoined": "{role} · se unió {date}",
-    "tabPrivacy": "Privacidad"
+    "tabPrivacy": "Privacidad",
+    "manageLink": "Gestionar vínculo",
+    "manageLinkBody": "Al desvincular, dejan de compartirse las novedades. Después, otro tutor tendrá que aceptar una nueva invitación para tu hijo."
   },
   "requests": {
     "title": "Solicitudes",

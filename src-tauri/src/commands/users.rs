@@ -209,7 +209,10 @@ pub async fn fetch_user_profile(
             // time. (Authority still holds: profile-fetch only returns
             // a profile from the node that actually owns the DID.)
             if did.is_none() {
-                did = super::username_registry::resolve_username_did_via_relay(u).await;
+                did = state
+                    .profile_lease()
+                    .network_read(super::username_registry::resolve_username_did_via_relay(u))
+                    .await?;
             }
         }
     }
@@ -248,14 +251,19 @@ pub async fn fetch_user_profile(
         .map(|d| d.as_nanos().to_string())
         .unwrap_or_default();
 
-    let node_guard = state.p2p_node.lock().await;
+    let lease = state.profile_lease();
+    let node_guard = lease.clone().network_read(state.p2p_node.lock()).await?;
     let node = node_guard.as_ref().ok_or("P2P node not running")?;
     // Discover + dial Alexandria peers we haven't met yet (the owner
     // of this DID may not be in our routing table), then broadcast.
-    let _ = node.discover_peers(std::time::Duration::from_secs(4)).await;
-    let peers = node
-        .known_peers()
-        .await
+    let _ = lease
+        .clone()
+        .network_read(node.discover_peers(std::time::Duration::from_secs(4)))
+        .await?;
+    let peers = lease
+        .clone()
+        .network_read(node.known_peers())
+        .await?
         .map_err(|e| format!("failed to list peers: {e}"))?;
     if peers.is_empty() {
         return Err("no known peers to fetch profile from".to_string());
@@ -287,7 +295,7 @@ pub async fn fetch_user_profile(
 
     let (mut private, mut not_owner, mut unreachable) = (0u32, 0u32, 0u32);
     let mut fetched = None;
-    while let Some(res) = inflight.next().await {
+    while let Some(res) = lease.clone().network_read(inflight.next()).await? {
         match res {
             Ok(Ok(ProfileFetchResponse::Ok(profile))) => {
                 fetched = Some(*profile);

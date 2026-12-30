@@ -41,12 +41,8 @@
     "subtitle": "Nouveau ou restauré"
   },
   "tile": {
-    "neverOpened": "Jamais ouvert",
-    "justNow": "À l'instant",
-    "minAgo": "il y a {count} min | il y a {count} min",
-    "hrAgo": "il y a {count} h | il y a {count} h",
-    "daysAgo": "il y a {count} jour | il y a {count} jours",
-    "childMeta": "Enfant · {when}"
+    "child": "Enfant",
+    "assisted": "Avec l’aide d’un adulte"
   },
   "goal": {
     "set": "Définir comme objectif",
@@ -70,10 +66,29 @@
   },
   "exchange": {
     "liveView": "Sentinel Dev · ⌘⇧S",
-    "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
+    "liveNote": "Activez la caméra ci-dessous pour un aperçu local en direct. Pendant une évaluation de compétence, elle fournit aussi des signaux de visage et de regard. Fermer cette fenêtre arrête sa caméra."
   },
   "talentIndex": {
+    "title": "Laisser les employeurs vous trouver",
+    "description": "Choisissez les compétences vérifiées qui permettront aux employeurs de vous trouver. Toute personne ayant accès au répertoire des talents pourra y retrouver votre fiche publiée.",
+    "nothingSelected": "Vous n’avez choisi aucune compétence. Vous n’apparaîtrez dans aucun index de talents, et aucun employeur ne peut vous trouver par ce biais.",
     "noSkills": "Vous n’avez encore aucune compétence à inscrire. Dès que vous en ajoutez ou en obtenez une, elle apparaîtra ici comme un critère par lequel vous pouvez choisir d’être trouvé.",
+    "skillsHeading": "Compétences par lesquelles les employeurs pourraient vous trouver",
+    "identityHeading": "Votre nom et votre biographie",
+    "includeDisplayName": "Inclure mon nom d’affichage",
+    "includeBio": "Inclure ma biographie",
+    "identityNote": "Votre identifiant public est toujours inclus : c’est ainsi qu’un employeur vérifie que vos attestations sont authentiques. Votre nom et votre biographie ne le sont pas, sauf si vous les cochez ici.",
+    "level": "{bloom} · score {level}/5",
+    "issuers": "aucun émetteur indépendant pour l’instant | 1 émetteur indépendant | {count} émetteurs indépendants",
+    "syncOn": "Les mises à jour automatiques sont activées. Vos choix enregistrés pourront être publiés dès qu’un répertoire sera disponible.",
+    "unsaved": "Enregistrez vos modifications pour voir l’annonce mise à jour.",
+    "checkFailed": "Impossible de vérifier si la publication est disponible.",
+    "previewHeading": "Exactement ce qui quitterait cet appareil",
+    "save": "Enregistrer les choix",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré.",
+    "saveFailed": "Impossible d’enregistrer : {error}",
+    "withdrawNote": "Une annonce expire après 30 jours. Décochez une compétence et elle disparaît de la prochaine annonce ; arrêtez complètement et vous quittez l’index sans avoir à demander à quiconque de vous retirer.",
     "loadFailed": "Vos compétences n’ont pas pu être lues pour le moment."
   },
   "family": {

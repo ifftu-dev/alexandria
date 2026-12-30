@@ -5,7 +5,7 @@
     "perGoal": "فی ہدف",
     "combinedPath": "مشترکہ راستہ",
     "findSomeone": "کسی کو تلاش کریں",
-    "usernamePlaceholder": "{'@'}username",
+    "usernamePlaceholder": "{'@'}صارف_نام",
     "viewProfile": "پروفائل دیکھیں",
     "yourHandle": "آپ {'@'}{name} ہیں — اپنا ہینڈل شیئر کریں تاکہ دوسرے آپ کو تلاش کر سکیں۔",
     "chartingPaths": "آپ کے راستے ترتیب دیے جا رہے ہیں…",
@@ -18,11 +18,11 @@
     "allCleared": "آپ ہر مرحلے کے لیے تیار ہیں 🎉",
     "viewPath": "راستہ دیکھیں",
     "hidePath": "راستہ چھپائیں",
-    "addGoal": "Add a goal",
+    "addGoal": "ایک ہدف شامل کریں",
     "editGoals": "اہداف میں ترمیم کریں",
     "updateKnown": "جو آپ جانتے ہیں اسے اپ ڈیٹ کریں",
-    "skillsClaimed": "Added {count} skill | Added {count} skills",
-    "done": "Done",
+    "skillsClaimed": "{count} مہارت شامل کی گئی | {count} مہارتیں شامل کی گئیں",
+    "done": "ہو گیا",
     "goalRemoved": "“{label}” آپ کے اہداف سے ہٹا دیا گیا۔",
     "goalSkill": "ہدف مہارت: {name}",
     "goalSkillMore": "ہدف مہارتیں: {name} +{count}"
@@ -44,6 +44,8 @@
     "matched": "“{term}” سے مماثل",
     "noMatchingSkills": "کوئی مماثل مہارت نہیں ملی — مختلف تفصیل آزمائیں۔",
     "addAsGoal": "{count} مہارت بطور ہدف شامل کریں | {count} مہارتیں بطور ہدف شامل کریں",
+    "learningGoal": "سیکھنے کا ہدف",
+    "goalPlaceholder": "بتائیں آپ کیا سیکھنا چاہتے ہیں…",
     "noTemplates": "اس زمرے میں اہداف کے اختیارات دستیاب نہیں ہیں۔ دوسرا زمرہ منتخب کریں یا سیکھنے کا ہدف بیان کریں۔"
   },
   "badge": {

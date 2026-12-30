@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The website's header lockup: the hex mark beside a bold "Alexandria". The
 // mark path is the one the site and the app rail use. The mark is where the
-// opening splash lands (`data-launch-target`).
+// opening lands (`data-launch-target`, see `launchOpening.ts`).
 withDefaults(defineProps<{ size?: 'md' | 'lg'; as?: 'h1' | 'div' }>(), { size: 'md', as: 'div' })
 </script>
 
@@ -11,7 +11,7 @@ withDefaults(defineProps<{ size?: 'md' | 'lg'; as?: 'h1' | 'div' }>(), { size: '
       <path d="M16 2L4 8v16l12 6 12-6V8L16 2z" stroke="currentColor" stroke-width="2" fill="none" />
       <path d="M16 8v16M8 12l8 4 8-4" stroke="currentColor" stroke-width="2" />
     </svg>
-    <span>Alexandria</span>
+    <span data-launch="word">Alexandria</span>
   </component>
 </template>
 

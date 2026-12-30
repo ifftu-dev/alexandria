@@ -61,7 +61,7 @@ const wordCountStatus = computed(() => {
 const wordCountColor = computed(() => {
   switch (wordCountStatus.value) {
     case 'short': return 'text-amber-600 dark:text-amber-400'
-    case 'long': return 'text-red-600 dark:text-red-400'
+    case 'long': return 'text-error'
     case 'valid': return 'text-emerald-600 dark:text-emerald-400'
     default: return 'text-muted-foreground'
   }
@@ -210,7 +210,7 @@ watch(() => props.elementId, async () => {
     </div>
 
     <!-- Error -->
-    <div v-else-if="error" class="rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-600 dark:text-red-400">
+    <div v-else-if="error" class="rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-error">
       {{ error }}
     </div>
 

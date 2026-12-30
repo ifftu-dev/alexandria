@@ -29,7 +29,7 @@ onMounted(() => { if (!ready.value) void refreshAccountStatus() })
 <template>
   <div class="mx-auto max-w-2xl space-y-6 py-6">
     <div>
-      <h1 class="text-2xl font-bold text-foreground">{{ $t('skills.bootstrap.title') }}</h1>
+      <h1 class="page-title">{{ $t('skills.bootstrap.title') }}</h1>
       <p class="mt-1 text-sm text-muted-foreground">
         {{ $t('skills.bootstrap.intro') }}
       </p>

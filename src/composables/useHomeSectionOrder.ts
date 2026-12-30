@@ -20,13 +20,19 @@ export const HOME_SECTIONS = {
 export type HomeSectionId = keyof typeof HOME_SECTIONS
 const sectionIds = Object.keys(HOME_SECTIONS) as HomeSectionId[]
 
-export function defaultHomeSectionOrder(widgetOrder: readonly WidgetId[]): HomeSectionId[] {
+export function defaultHomeSectionOrder(widgetOrder: readonly WidgetId[], mobile = false): HomeSectionId[] {
   const rank = (id: HomeSectionId) => {
     const section = HOME_SECTIONS[id]
     const index = widgetOrder.indexOf(section.widget)
     return (index < 0 ? Infinity : index) + section.offset
   }
   const order = [...sectionIds].sort((a, b) => rank(a) - rank(b))
+  // On phones the learner can resume before scrolling through metrics.
+  // Respect explicit section order (resolved below) and desktop pairing.
+  if (mobile) {
+    const first: HomeSectionId[] = ['interviews', 'hero', 'courses', 'tutorials']
+    return [...first, ...order.filter(id => !first.includes(id))]
+  }
   order.splice(order.indexOf('metrics'), 1)
   order.splice(order.indexOf('hero'), 0, 'metrics')
   return order
@@ -43,7 +49,7 @@ export function resolveHomeSectionOrder(saved: unknown, defaults: readonly HomeS
 export function useHomeSectionOrder(widgetOrder: Readonly<Ref<readonly WidgetId[]>>) {
   const { isMobilePlatform } = usePlatform()
   const setting = useSetting<string[]>(isMobilePlatform ? 'home.section_order_mobile' : 'home.section_order_desktop')
-  const order = computed(() => resolveHomeSectionOrder(setting.ref.value, defaultHomeSectionOrder(widgetOrder.value)))
+  const order = computed(() => resolveHomeSectionOrder(setting.ref.value, defaultHomeSectionOrder(widgetOrder.value, isMobilePlatform)))
   const ready = computed(() => setting.ref.value !== null)
   const customized = computed(() => Array.isArray(setting.ref.value) && setting.ref.value.length > 0)
   return { order, ready, customized, save: setting.set, reset: setting.reset }

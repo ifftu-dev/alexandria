@@ -4922,6 +4922,11 @@ export interface SeedResource {
   dependencies: string[]
   installed: boolean
 }
+/** What Settings shows under Developer: published test-network alphas have only the test-data picker. */
+export interface DeveloperAccess {
+  test_data: boolean
+  tools: boolean
+}
 export interface SeedCatalog {
   enabled: boolean
   resources: SeedResource[]

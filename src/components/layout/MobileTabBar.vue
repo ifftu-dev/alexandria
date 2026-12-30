@@ -16,8 +16,8 @@ const { mobileTabs, askTab } = useNavigationLayout()
 const chat = useChat()
 const { restricted: chatRestricted } = useChatAvailability()
 
-// The raised Ask tab sits in the middle of the bar (Home, Classes, Ask,
-// Tutoring, More), so it is in reach of either thumb.
+// The raised Ask tab sits in the middle of the bar (Home, Learn, Ask, Live,
+// More), so it is in reach of either thumb.
 type BarItem = { kind: 'tab', tab: NavDestination } | { kind: 'ask' }
 const items = computed<BarItem[]>(() => {
   const tabs: BarItem[] = mobileTabs.value.map((tab) => ({ kind: 'tab', tab }))
@@ -39,6 +39,8 @@ function effectiveGuardianTab(): string {
   return guardianStartScreen.ref.value === 'planner' ? 'planner' : 'notebooks'
 }
 
+const under = (path: string) => route.path === path || route.path.startsWith(`${path}/`)
+
 function isActive(tab: NavDestination): boolean {
   const [basePath, queryPart] = tab.path.split('?')
   if (basePath === '/guardian') {
@@ -56,13 +58,12 @@ function isActive(tab: NavDestination): boolean {
     const expectedTab = new URLSearchParams(queryPart).get('tab')
     return route.path === basePath && route.query.tab === expectedTab
   }
-  if (tab.id === 'goals' && (route.path === '/skills' || route.path.startsWith('/skills/'))) {
-    // Goals includes Skills when Skills isn't its own pinned tab.
-    return !mobileTabs.value.some((item) => item.id === 'skills')
-  }
+  // A tab also stands for the sections it includes, unless one has its own tab.
+  const included = tab.alsoActiveOn?.find((path) => under(path))
+  if (included) return !mobileTabs.value.some((item) => item.path === included)
   if (tab.path === '/instructor/inbox' && route.path.startsWith('/instructor/review/')) return true
   if (tab.path === '/instructor') return route.path === '/instructor'
-  return route.path === basePath || route.path.startsWith(basePath + '/')
+  return under(basePath!)
 }
 
 function navigate(path: string, tab: NavDestination) {
@@ -73,14 +74,14 @@ function navigate(path: string, tab: NavDestination) {
 </script>
 
 <template>
-  <!-- In flow at the foot of the shell, so content above ends exactly at its top edge. -->
-  <div class="hide-with-keyboard md:hidden relative z-40 shrink-0">
-    <nav class="flex items-stretch border-t border-border bg-card safe-area-bottom" :aria-label="t('settings.navigation.mobileTitle')">
+  <!-- Reserve the dock and gesture inset in flow, including the raised Ask target. -->
+  <div class="mobile-dock hide-with-keyboard md:hidden relative z-40 shrink-0">
+    <nav class="flex min-h-[55px] items-stretch rounded-2xl border border-border bg-card" :aria-label="t('settings.navigation.mobileTitle')">
       <template v-for="item in items" :key="item.kind === 'ask' ? 'ask' : item.tab.id">
       <button
         v-if="item.kind === 'ask'"
         type="button"
-        class="ask-tab pressable flex flex-1 min-w-0 min-h-[44px] flex-col items-center justify-end gap-0.5 pb-1"
+        class="ask-tab pressable flex flex-1 min-w-0 min-h-[44px] flex-col items-center justify-end gap-0.5 pb-1.5"
         :class="chatRestricted ? 'text-muted-foreground' : 'text-primary'"
         :disabled="chatRestricted"
         :aria-label="chatRestricted ? t('chat.paused') : undefined"
@@ -118,6 +119,29 @@ function navigate(path: string, tab: NavDestination) {
 </template>
 
 <style scoped>
+.mobile-dock {
+  padding: 0.875rem clamp(8px, 3vw, 12px) max(10px, var(--sab, env(safe-area-inset-bottom)));
+}
+.mobile-dock::before {
+  content: '';
+  position: absolute;
+  inset: -1rem 0 100%;
+  background: linear-gradient(transparent, var(--app-background));
+  pointer-events: none;
+}
+.mobile-dock nav {
+  box-shadow: 0 2px 4px rgb(0 0 0 / 5%), 0 8px 22px -7px rgb(0 0 0 / 23%);
+}
+
+/* Let longer translations borrow room from short neighbouring labels.
+   Keep equal columns whenever the labels already fit. */
+.tab-item:not(:lang(en)), .ask-tab:not(:lang(en)) { min-inline-size: min-content; }
+:is(.tab-item, .ask-tab):not(:lang(en)) > .truncate {
+  max-inline-size: 21vw;
+  padding-inline: 1px;
+  line-height: 1.45;
+}
+
 /* Anchor the selection to the bar edge, clear of the icon and label. */
 .tab-item::before {
   inset: -1px auto auto 50%;
@@ -139,7 +163,7 @@ function navigate(path: string, tab: NavDestination) {
   place-items: center;
   width: 2.875rem;
   height: 2.875rem;
-  margin-top: -1.375rem;
+  margin-top: -0.9375rem; /* 14px of lift plus the bar border at default scale. */
   border-radius: 9999px;
   background: var(--app-primary);
   color: var(--app-primary-foreground, #fff);

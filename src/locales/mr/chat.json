@@ -65,11 +65,11 @@
     "attachLesson": "हा धडा जोडा",
     "goal": "ध्येय · {title}",
     "attachGoal": "हे ध्येय वापरा",
-    "note": "Note · {title}",
-    "notebook": "Notebook · {title}",
-    "notebookSection": "From your notebook",
-    "attachEntireNotebook": "Attach entire notebook",
-    "searchNotes": "Filter notes…"
+    "note": "नोंद · {title}",
+    "notebook": "वही · {title}",
+    "notebookSection": "तुमच्या वहीतून",
+    "attachEntireNotebook": "संपूर्ण वही जोडा",
+    "searchNotes": "नोंदी फिल्टर करा…"
   },
   "review": {
     "title": "पाठवण्यापूर्वी तपासा",
@@ -185,7 +185,7 @@
     "endpoint": "API बेस URL",
     "model": "मॉडेल",
     "modelPlaceholder": "llama3.1:8b",
-    "apiKey": "API key",
+    "apiKey": "API की",
     "apiKeyOptional": "API key (ऐच्छिक)",
     "contextTokens": "कॉन्टेक्स्ट विंडो (टोकन, ऐच्छिक)",
     "contextHint": "8,000 टोकन मानण्यासाठी रिकामे ठेवा.",

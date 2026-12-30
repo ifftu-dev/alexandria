@@ -67,8 +67,8 @@
       "complementary": "Complementaria",
       "alternative": "Alternativa"
     },
-    "relatedContent": "Related content",
-    "relatedOpinions": "Discussions in this field",
+    "relatedContent": "Contenido relacionado",
+    "relatedOpinions": "Debates en este campo",
     "assessNext": "Evaluarte para el siguiente nivel",
     "orCourse": "o apréndela en un curso de abajo"
   },
@@ -81,6 +81,7 @@
     "addMore": "Añadir más",
     "chooseFile": "Elegir archivo",
     "filePlaceholder": "PDF, imagen o texto: se guarda como evidencia",
+    "noTextFromFile": "No pudimos leer texto de este archivo. Pega el texto en el cuadro de abajo.",
     "textPlaceholder": "Pega aquí el texto del documento (obligatorio para PDF / imágenes)…",
     "findSkills": "Buscar habilidades",
     "noSkillsFound": "No se encontraron habilidades coincidentes: prueba a añadir más detalles.",
@@ -110,8 +111,8 @@
     "goalBadge": "★ meta",
     "empty": "Nada que aprender: ya has demostrado todo en esta meta.",
     "noCourse": "Aún no hay ningún curso que cubra esto.",
-    "assess": "Assess",
-    "cooldownUntil": "in {when}"
+    "assess": "Evaluar",
+    "cooldownUntil": "en {when}"
   },
   "atlas": {
     "bloomSummary": "Resaltando {level} · Coincidencias en la lista: {count}. Las demás habilidades siguen disponibles.",

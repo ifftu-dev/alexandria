@@ -71,6 +71,8 @@ watch(() => [props.contentCid, props.contentInline], loadContent)
 
 <style scoped>
 .reader-prose {
+  /* A long address must wrap, not widen a phone screen. */
+  overflow-wrap: break-word;
   max-width: var(--reader-measure, 68ch);
   font-size: var(--reader-font-size, 1rem);
   line-height: var(--reader-line-height, 1.7);

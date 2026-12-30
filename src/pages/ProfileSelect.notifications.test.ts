@@ -43,7 +43,7 @@ it.each(['password', 'biometric'])('preserves a held tap through the real picker
     stubs: { Starfield: true, Transition: true, AddProfileTile: true },
   } })
   await flushPromises()
-  await wrapper.get('button[aria-pressed]').trigger('click')
+  await wrapper.get('button[data-profile-id]').trigger('click')
   await flushPromises()
   if (method === 'password') {
     await wrapper.get('input[type=password]').setValue('password')
@@ -65,7 +65,7 @@ it('does not unlock from a biometric result after the picker has been left', asy
     stubs: { Starfield: true, Transition: true, AddProfileTile: true },
   } })
   await flushPromises()
-  await wrapper.get('button[aria-pressed]').trigger('click')
+  await wrapper.get('button[data-profile-id]').trigger('click')
   await flushPromises()
   wrapper.unmount()
   finish('late-password')
@@ -88,7 +88,7 @@ it('requires the local child’s own unlock on a shared tablet after handover', 
     stubs: { Starfield: true, Transition: true, AddProfileTile: true },
   } })
   await flushPromises()
-  await wrapper.get('button[aria-pressed]').trigger('click')
+  await wrapper.get('button[data-profile-id]').trigger('click')
   await flushPromises()
   expect(mocks.vaultPassword).not.toHaveBeenCalled()
   expect(wrapper.get('input[type=password]').attributes('inputmode')).toBe('numeric')
@@ -107,7 +107,7 @@ it('requires a personal credential on a shared device for an existing self-manag
     stubs: { Starfield: true, Transition: true, AddProfileTile: true },
   } })
   await flushPromises()
-  await wrapper.findAll('button[aria-pressed]')[1]!.trigger('click')
+  await wrapper.findAll('button[data-profile-id]')[1]!.trigger('click')
   await flushPromises()
   expect(mocks.vaultPassword).not.toHaveBeenCalled()
   expect(wrapper.get('input[type=password]').isVisible()).toBe(true)
@@ -128,7 +128,7 @@ it.each(['password', 'biometric'])('opens the opted-in parent’s planner after 
     stubs: { Starfield: true, Transition: true, AddProfileTile: true },
   } })
   await flushPromises()
-  await wrapper.get('button[aria-pressed]').trigger('click')
+  await wrapper.get('button[data-profile-id]').trigger('click')
   await flushPromises()
   if (method === 'password') {
     await wrapper.get('input[type=password]').setValue('password')

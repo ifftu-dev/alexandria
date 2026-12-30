@@ -65,7 +65,7 @@ function removeStep() { draft.value?.value.steps.splice(selected.value, 1); sele
 
 <template>
   <div class="mx-auto max-w-5xl space-y-6">
-    <header class="flex flex-wrap items-center justify-between gap-4"><div><h1 class="text-2xl font-bold">{{ t('instructor.studio.workflows') }}</h1><p class="mt-2 text-sm text-muted-foreground">{{ t('instructor.studio.workflowIntro') }}</p></div><AppButton type="button" v-if="!draft" @click="edit()">{{ t('instructor.studio.newWorkflow') }}</AppButton></header>
+    <header class="flex flex-wrap items-center justify-between gap-4"><div><h1 class="page-title">{{ t('instructor.studio.workflows') }}</h1><p class="mt-2 text-sm text-muted-foreground">{{ t('instructor.studio.workflowIntro') }}</p></div><AppButton type="button" v-if="!draft" @click="edit()">{{ t('instructor.studio.newWorkflow') }}</AppButton></header>
     <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
     <template v-if="draft">
       <form class="space-y-5" @submit.prevent="save">

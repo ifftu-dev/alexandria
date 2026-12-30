@@ -395,6 +395,7 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
             .with_validation(ValidationPolicy::JsonObject),
         "ui.accent" => sync_standard(Appearance),
         "ui.density" => device_standard(),
+        "ui.dark_depth" => device_standard(),
         "ui.font_scale" => device_standard(),
         "ui.high_contrast" => device_standard(),
         "ui.reduce_transparency" => device_standard(),

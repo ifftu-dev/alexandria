@@ -9,7 +9,8 @@ import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useGuardian, childAge } from '@/composables/useGuardian'
 import { useSettleIn } from '@/composables/useMotion'
-import { AppBadge, AppButton, AppModal, AppTabs, EmptyState } from '@/components/ui'
+import { AppBadge, AppButton, AppModal, AppTabs, ConfirmDialog, EmptyState } from '@/components/ui'
+import { formatDateTime } from '@/utils/formatDateTime'
 import SafetyInbox from '@/components/guardian/SafetyInbox.vue'
 import NotebookCover from '@/components/guardian/NotebookCover.vue'
 import NotebookTime from '@/components/guardian/NotebookTime.vue'
@@ -28,7 +29,7 @@ import {
 
 const { invoke } = useLocalApi()
 const route = useRoute()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const linkId = route.params.linkId as string
 
 const { links, refreshLinks, getNotebook, listActivityItems, childActivity, revokeLink } = useGuardian()
@@ -108,6 +109,10 @@ const savingTabPref = ref(false)
 const tabPrefError = ref('')
 // 'privacy' holds the child's online status choices; it is never a default tab.
 const selectedTab = ref<GuardianChildTab | 'privacy' | null>(null)
+// `?request=<id>` opens the tab that holds the child's requests, for this
+// visit only: the saved default tab stays as the guardian left it.
+const requestId = computed(() => typeof route.query.request === 'string' ? route.query.request : null)
+watch(requestId, (id) => { if (id) selectedTab.value = 'overview' }, { immediate: true })
 
 const activeTab = computed<GuardianChildTab | 'privacy'>({
   get: () => selectedTab.value ?? effectiveDefaultTab.value,
@@ -221,16 +226,19 @@ const scores = computed(() => history.value.flatMap(item => {
     ? [{ id: item.id, title: item.title, score }]
     : []
 }).slice(0, 6))
+const confirmingUnlink = ref(false)
 async function unlink() {
-  if (!window.confirm(t('guardian.detail.unlinkConfirm'))) {
-    return
-  }
+  confirmingUnlink.value = false
   revoking.value = true
   try {
     await revokeLink(linkId)
   } finally {
     revoking.value = false
   }
+}
+
+function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString(locale.value, { dateStyle: 'medium' })
 }
 
 function pct(v: number | null): string {
@@ -258,9 +266,6 @@ function pct(v: number | null): string {
           <NotebookTime :date="book?.last_received_at" />
         </div>
       </div>
-      <div v-if="link" class="flex shrink-0 gap-2">
-        <AppButton variant="danger" size="sm" :loading="revoking" @click="unlink">{{ $t('guardian.actions.unlink') }}</AppButton>
-      </div>
     </div>
 
     <p v-if="readError" role="status">{{ $t('guardian.notebook.unavailable') }}</p>
@@ -274,9 +279,10 @@ function pct(v: number | null): string {
           {{ $t('guardian.preferences.childDefaultTabLabel') }}
         </label>
         <PreferenceSourceBadge
-          :provenance="hasDefaultTabOverride ? 'custom_override' : 'inherited_default'"
-          :label="$t(`guardian.preferences.provenance.${hasDefaultTabOverride ? 'custom_override' : 'inherited_default'}`)"
-          :show-reset="hasDefaultTabOverride"
+          v-if="hasDefaultTabOverride"
+          provenance="custom_override"
+          :label="$t('guardian.preferences.provenance.custom_override')"
+          show-reset
           :reset-label="$t('guardian.preferences.removeOverride')"
           :resetting="savingTabPref"
           :reset-disabled="!childOverridesPref.available.value"
@@ -300,8 +306,8 @@ function pct(v: number | null): string {
       </p>
     </div>
     <!-- Five tabs outgrow a phone: they scroll on their own, never the page. -->
-    <div v-if="link && link.status !== 'pending'" class="overflow-x-auto">
-      <AppTabs v-model="activeTab" class="min-w-max" :tabs="tabs" />
+    <div v-if="link && link.status !== 'pending'" >
+      <AppTabs v-model="activeTab" :tabs="tabs" />
     </div>
 
     <div v-if="link && link.status !== 'pending'" ref="panel" data-guardian-panel class="space-y-6">
@@ -332,7 +338,7 @@ function pct(v: number | null): string {
           <div aria-hidden="true" class="mt-1 h-3 rounded-sm border border-border"><div class="notebook-pattern h-full" :style="{ width: pct(point.score) }" /></div>
         </div>
       </section>
-      <GuardianRequests :link-id="linkId" :ward-name="book?.display_name || link?.peer_display_name || $t('guardian.detail.unnamedChild')" />
+      <GuardianRequests :link-id="linkId" :focus-request="requestId" :ward-name="book?.display_name || link?.peer_display_name || $t('guardian.detail.unnamedChild')" />
       <section class="space-y-2 rounded-xl border border-border bg-card p-5">
         <h2 class="font-semibold">{{ $t('guardian.detail.recentActivity') }}</h2>
         <p v-if="!history.length">{{ $t('guardian.notebook.nothing') }}</p>
@@ -360,7 +366,7 @@ function pct(v: number | null): string {
             <AppBadge :variant="en.status === 'completed' ? 'success' : 'primary'" class="capitalize">
               {{ en.status }}
             </AppBadge>
-            <span class="ml-auto text-xs text-muted-foreground">{{ $t('guardian.detail.enrolledOn', { date: en.enrolled_at.slice(0, 10) }) }}</span>
+            <span class="ml-auto text-xs text-muted-foreground">{{ $t('guardian.detail.enrolledOn', { date: formatDay(en.enrolled_at) }) }}</span>
           </div>
           <p class="mt-2 text-sm text-muted-foreground">
             {{ $t('guardian.detail.elementsCompletedMinutes', {
@@ -389,7 +395,7 @@ function pct(v: number | null): string {
             <span class="font-medium text-foreground">{{ $t('guardian.detail.submission') }}</span>
             <AppBadge v-if="s.status" class="capitalize">{{ s.status }}</AppBadge>
             <span class="text-muted-foreground">{{ $t('guardian.detail.score', { score: pct(s.score) }) }}</span>
-            <span class="ml-auto text-xs text-muted-foreground">{{ s.created_at.slice(0, 16) }}</span>
+            <span class="ml-auto text-xs text-muted-foreground">{{ formatDateTime(s.created_at, $i18n.locale) }}</span>
           </div>
           <p v-if="s.feedback" class="mt-1 text-sm text-muted-foreground">“{{ s.feedback }}”</p>
         </div>
@@ -419,12 +425,28 @@ function pct(v: number | null): string {
           </span>
           <div class="min-w-0">
             <p class="truncate text-sm font-medium text-foreground">{{ c.classroom_name || $t('guardian.detail.unnamedClassroom') }}</p>
-            <p class="text-xs text-muted-foreground capitalize">{{ $t('guardian.detail.roleJoined', { role: c.role, date: c.joined_at.slice(0, 10) }) }}</p>
+            <p class="text-xs text-muted-foreground capitalize">{{ $t('guardian.detail.roleJoined', { role: c.role, date: formatDay(c.joined_at) }) }}</p>
           </div>
         </div>
       </div>
     </template>
     </div>
+    <section v-if="link" class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-border pt-5" data-testid="manage-link">
+      <div class="min-w-0 max-w-prose">
+        <h2 class="font-semibold text-foreground">{{ $t('guardian.detail.manageLink') }}</h2>
+        <p class="mt-1 text-sm text-muted-foreground">{{ $t('guardian.detail.manageLinkBody') }}</p>
+      </div>
+      <AppButton variant="danger-quiet" class="unlink min-h-11 phone:w-full" :loading="revoking" @click="confirmingUnlink = true">{{ $t('guardian.actions.unlink') }}</AppButton>
+    </section>
+    <ConfirmDialog
+      :open="confirmingUnlink"
+      :title="$t('guardian.actions.unlink')"
+      :message="$t('guardian.detail.unlinkConfirm')"
+      :confirm-label="$t('guardian.actions.unlink')"
+      confirm-variant="danger"
+      @confirm="unlink"
+      @cancel="confirmingUnlink = false"
+    />
     <AppModal :open="!!evidence && !!link" :title="$t('guardian.notebook.evidence')" @close="openId = null">
       <div v-if="evidence && link" class="space-y-4">
         <div class="flex items-center gap-3">
@@ -436,3 +458,7 @@ function pct(v: number | null): string {
     </AppModal>
   </div>
 </template>
+
+<style scoped>
+.unlink { border: 1px solid var(--app-border); }
+</style>

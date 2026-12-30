@@ -113,7 +113,7 @@ onUnmounted(() => {
   <div class="w-full space-y-8">
     <header class="flex items-start justify-between gap-4">
       <div class="min-w-0">
-        <h1 class="text-2xl font-bold text-foreground sm:text-3xl">{{ t('interviews.candidate.title') }}</h1>
+        <h1 class="page-title">{{ t('interviews.candidate.title') }}</h1>
         <p class="mt-2 hidden text-muted-foreground sm:block">{{ t('interviews.candidate.subtitle') }}</p>
       </div>
       <AppButton variant="outline" class="min-h-11 shrink-0" :disabled="loading" @click="hiring.refresh()">

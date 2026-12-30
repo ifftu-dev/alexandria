@@ -6,8 +6,8 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
 import { AppButton, AppSpinner, EmptyState } from '@/components/ui'
 import ProfileHeader from '@/components/profile/ProfileHeader.vue'
+import ProfilePictureEditor from '@/components/profile/ProfilePictureEditor.vue'
 import TalentIndexConsent from '@/components/profile/TalentIndexConsent.vue'
-import { generateAvatarSeed } from '@/utils/profileAvatar'
 import type {
   FullReputationAssertion,
   Identity,
@@ -23,22 +23,8 @@ import { bloomRank } from '@/utils/bloom'
 
 const router = useRouter()
 const { invoke } = useLocalApi()
-const { activeProfile, activeProfileId, setProfileAvatar } = useProfiles()
+const { activeProfile } = useProfiles()
 const { isInstructor } = useAccountStatus()
-const shufflingAvatar = ref(false)
-
-async function shuffleAvatar() {
-  if (!activeProfileId.value || shufflingAvatar.value) return
-  shufflingAvatar.value = true
-  try {
-    await setProfileAvatar(activeProfileId.value, {
-      kind: 'folio',
-      value: { seed: generateAvatarSeed() },
-    })
-  } finally {
-    shufflingAvatar.value = false
-  }
-}
 
 const loading = ref(true)
 const identity = ref<Identity | null>(null)
@@ -123,62 +109,62 @@ onMounted(async () => {
       :description="$t('profile.unavailable.description')"
     />
 
-    <div v-else class="space-y-6">
+    <div v-else class="mx-auto max-w-4xl space-y-4 sm:space-y-5">
       <ProfileHeader
         :profile="profile"
         :avatar="activeProfile?.avatar"
+        :avatar-seed="activeProfile?.id"
         :color="activeProfile?.color"
         :is-own="true"
-        :visibility="identity?.visibility ?? 'public'"
+        :visibility="identity?.visibility"
         :registry="registry"
       >
         <template #actions>
-          <AppButton size="sm" variant="outline" :loading="shufflingAvatar" @click="shuffleAvatar">
-            {{ $t('profile.actions.shuffleAvatar') }}
-          </AppButton>
           <AppButton size="sm" variant="outline" @click="router.push('/settings/account')">
-            ✏️ {{ $t('profile.actions.editProfile') }}
+            <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1L21 7a2 2 0 0 0-4-4L5 15z"/></svg>
+            {{ $t('profile.actions.editProfile') }}
           </AppButton>
+          <ProfilePictureEditor :shuffle-label="$t('profile.actions.shuffleAvatar')" />
+        </template>
+        <template #footer>
+          <p class="text-sm leading-relaxed text-muted-foreground">
+            <template v-if="identity?.visibility === 'private' || identity?.visibility === 'public'">
+              {{ identity.visibility === 'private'
+                ? $t('profile.visibility.private')
+                : $t('profile.visibility.public') }}
+            </template>
+            {{ $t('profile.visibility.manageIn') }}
+            <button class="font-medium text-primary underline underline-offset-2" @click="router.push('/settings/account')">
+              {{ $t('profile.visibility.settingsAccount') }}
+            </button>.
+          </p>
         </template>
       </ProfileHeader>
 
-      <!-- This is what others see hint -->
-      <p class="text-xs text-muted-foreground">
-        {{
-          identity?.visibility === 'private'
-            ? $t('profile.visibility.private')
-            : $t('profile.visibility.public')
-        }}
-        {{ $t('profile.visibility.manageIn') }}
-        <button class="text-primary hover:underline" @click="router.push('/settings/account')">
-          {{ $t('profile.visibility.settingsAccount') }}
-        </button>.
-      </p>
-
       <!-- Impact band -->
-      <div class="grid grid-cols-2 gap-3" :class="isInstructor ? 'sm:grid-cols-4' : 'sm:grid-cols-3'">
-        <button v-if="isInstructor" class="stat-card" @click="router.push('/reputation')">
+      <div class="grid gap-px overflow-hidden rounded-2xl border border-border bg-border" :class="isInstructor ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'">
+        <button v-if="isInstructor" class="stat-card pressable" @click="router.push('/reputation')">
           <span class="stat-label">{{ $t('profile.stats.teachingImpact') }}</span>
           <span class="stat-value">{{ teachingImpact }}</span>
         </button>
-        <button class="stat-card" @click="router.push('/reputation')">
+        <button class="stat-card pressable" @click="router.push('/reputation')">
           <span class="stat-label">{{ $t('profile.stats.learningImpact') }}</span>
           <span class="stat-value">{{ learningImpact }}</span>
         </button>
-        <button class="stat-card" @click="router.push('/skills')">
+        <button class="stat-card pressable" @click="router.push('/skills')">
           <span class="stat-label">{{ $t('profile.stats.skillsProven') }}</span>
           <span class="stat-value">{{ graph?.nodes.length ?? 0 }}</span>
         </button>
-        <button class="stat-card" @click="router.push('/skills')">
+        <button class="stat-card pressable" @click="router.push('/skills')">
           <span class="stat-label">{{ $t('profile.stats.publicSkills') }}</span>
           <span class="stat-value">{{ graph?.nodes.filter((n) => n.public).length ?? 0 }}</span>
         </button>
       </div>
 
       <!-- Skill chips -->
-      <div v-if="graph && graph.nodes.length > 0" class="card p-4">
-        <div class="mb-2 flex items-center justify-between">
-          <span class="text-sm font-semibold text-foreground">{{ $t('profile.skillGraph.title') }}</span>
+      <div v-if="graph && graph.nodes.length > 0" class="rounded-2xl border border-border bg-card p-4 sm:p-6">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-semibold text-foreground">{{ $t('profile.skillGraph.title') }}</h2>
           <AppButton variant="ghost" size="xs" @click="router.push('/skills')">
             {{ $t('profile.skillGraph.manageVisibility') }}
           </AppButton>
@@ -207,23 +193,24 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  padding: 0.75rem 0.9rem;
-  border-radius: 0.75rem;
+  padding: 1rem clamp(0.5rem, 3vw, 1.5rem);
   background: var(--app-card);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
-  text-align: left;
-  transition: box-shadow var(--duration-fast);
+  text-align: start;
+  transition: background-color var(--duration-fast);
 }
 .stat-card:hover {
-  box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
+  background: color-mix(in srgb, var(--app-primary) 6%, var(--app-card));
 }
 .stat-label {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
   color: var(--app-muted-foreground);
 }
 .stat-value {
-  font-size: 1.35rem;
+  order: -1;
+  font-size: 1.5rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--app-foreground);
 }
 .skill-chip {
@@ -231,7 +218,8 @@ onMounted(async () => {
   align-items: center;
   max-width: 100%;
   font-size: 0.75rem;
-  padding: 0.2rem 0.6rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.75rem;
   border-radius: 999px;
   border: 1px solid var(--app-border);
   background: var(--app-muted);
@@ -241,8 +229,8 @@ onMounted(async () => {
 .skill-chip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .skill-chip .bloom-steps { flex-shrink: 0; }
 .skill-chip--teaching {
-  background: color-mix(in srgb, var(--app-primary) 85%, black);
-  color: white;
+  background: var(--app-primary);
+  color: var(--app-primary-foreground);
 }
 .skill-chip--teaching .bloom-steps {
   --bloom-on: currentColor;
@@ -250,7 +238,8 @@ onMounted(async () => {
   --bloom-muted: color-mix(in srgb, currentColor 80%, transparent);
 }
 .skill-chip--private {
-  opacity: 0.55;
+  background: var(--app-card);
+  color: var(--app-muted-foreground);
   border: 1px dashed var(--app-border);
 }
 </style>

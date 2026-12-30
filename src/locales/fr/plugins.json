@@ -105,17 +105,15 @@
       "wifiTitle": "En attente du Wi-Fi",
       "wifiBody": "{name} doit être téléchargé ({size}).",
       "downloadNow": "Télécharger maintenant",
-      "unavailableTitle": "Fichiers du module indisponibles",
-      "unavailableBody": "Impossible de télécharger les fichiers de cette activité. Réessayez plus tard.",
+      "unavailableTitle": "Impossible de télécharger {name}",
+      "unavailableBody": "La source de l’extension est momentanément injoignable. Réessayez dans un instant.",
       "offlineTitle": "Connectez-vous à Internet",
       "offlineBody": "Cette activité doit d'abord être téléchargée ({size}). Elle démarrera d'elle-même dès que vous serez en ligne.",
       "spaceTitle": "Espace insuffisant",
       "spaceBody": "{name} a besoin de {size}. Libérez encore {needed} sur cet appareil, puis réessayez.",
       "tryAgain": "Réessayer",
       "updating": "Une nouvelle version de cette activité est en cours de téléchargement. Vous pouvez continuer.",
-      "practiceOnly": "Entraînement uniquement : cette activité est en cours de mise à jour, ce résultat ne comptera donc pas encore pour une attestation.",
-      "unavailableTitle": "Couldn't download {name}",
-      "unavailableBody": "The plugin source is temporarily unreachable. Try again in a moment."
+      "practiceOnly": "Entraînement uniquement : cette activité est en cours de mise à jour, ce résultat ne comptera donc pas encore pour une attestation."
     }
   },
   "settingsPage": {
@@ -382,5 +380,12 @@
       "sun": "Dim"
     },
     "scheduleSummary": "{days} à {time} (local, premier plan uniquement)"
+  },
+  "source": {
+    "builtin": "Intégré",
+    "local_file": "Ajouté depuis cet appareil",
+    "p2p": "D’un autre apprenant",
+    "gossip": "D’un autre apprenant",
+    "local": "Ajouté depuis cet appareil"
   }
 }

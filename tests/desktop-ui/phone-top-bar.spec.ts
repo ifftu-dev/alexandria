@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { PHONES, THEMES, appTopBar, box, chromeAround, navigateShell, openShell } from './appShellHelpers'
+import { PHONES, PHONE_DOCK_HEIGHT, THEMES, appTopBar, box, chromeAround, navigateShell, openShell } from './appShellHelpers'
 
 for (const viewport of PHONES) {
   for (const theme of THEMES) {
@@ -23,15 +23,17 @@ for (const viewport of PHONES) {
       // Tab roots carry no Back; Skill Graph, and Goals while the raised Ask
       // tab holds its place, sit behind More, so they read as deep pages.
       for (const [path, title, deep] of [
-        ['/home', 'Home', false], ['/goals', 'Your Goals', true], ['/tutoring', 'Tutoring', false],
-        ['/classrooms', 'Classes', false], ['/more', 'More', false],
+        ['/home', 'Home', false], ['/goals', 'Your Goals', true], ['/tutoring', 'Tutoring', true],
+        ['/classrooms', 'Classes', true], ['/more', 'More', false],
         ['/skills', 'Skills', true], ['/courses/course-sorting', 'Sorting algorithms', true],
       ] as const) {
         await navigateShell(page, path)
         await expect(bar.getByRole('button', { name: 'Go back' })).toHaveCount(deep ? 1 : 0)
         await expect(bar.getByRole('heading', { name: title, exact: true })).toBeVisible()
+        // Workspace, search, notifications and account, after Back.
+        await expect(bar.getByRole('button', { name: 'Workspace: All Learning' })).toBeVisible()
         const controls = bar.getByRole('button')
-        await expect(controls).toHaveCount(deep ? 4 : 3)
+        await expect(controls).toHaveCount(deep ? 5 : 4)
         expect((await box(bar))!.height).toBe(48)
         for (const control of await controls.all()) {
           const bounds = (await box(control))!
@@ -72,14 +74,18 @@ for (const viewport of PHONES) {
       const bar = appTopBar(page)
       await expect(bar.getByRole('heading', { name: 'Security & Privacy' })).toBeVisible()
       await expect(page.getByRole('main').getByRole('heading', { name: 'Security & Privacy' })).toBeHidden()
-      expect((await chromeAround(page, page.locator('[data-settings-body]'))).total).toBeLessThanOrEqual(95)
+      const bodyChrome = await chromeAround(page, page.locator('[data-settings-body]'))
+      expect(bodyChrome.top).toBeLessThanOrEqual(48)
+      expect(bodyChrome.bottom).toBe(PHONE_DOCK_HEIGHT)
       await bar.getByRole('button', { name: 'Go back' }).click()
       await expect(bar.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
       await expect(page.getByRole('searchbox')).toBeVisible()
       const list = page.getByRole('navigation', { name: 'Settings' })
       // Only the bar, the pinned search and the tab bar stay put: the hub
       // filters scroll away with the list.
-      expect((await chromeAround(page, page.locator('[data-settings-list]'))).total).toBeLessThanOrEqual(163)
+      const listChrome = await chromeAround(page, page.locator('[data-settings-list]'))
+      expect(listChrome.top).toBeLessThanOrEqual(116)
+      expect(listChrome.bottom).toBe(PHONE_DOCK_HEIGHT)
       await list.getByRole('button', { name: /^Personalization/ }).click()
       await expect(bar.getByRole('heading', { name: 'Personalization' })).toBeFocused()
       await bar.getByRole('button', { name: 'Go back' }).click()
@@ -112,12 +118,12 @@ test('instructor mode uses avatar ring while truncated course title shares a row
   const bar = appTopBar(page)
   const title = bar.getByRole('heading', { name: 'Sorting algorithms' })
   const badge = bar.locator('.topbar-mode-badge')
-  const [back, search, bell, avatar] = await bar.getByRole('button').all()
+  const [back, workspace, search, bell, avatar] = await bar.getByRole('button').all()
   await expect(badge).toBeHidden()
   await expect(avatar!).toHaveClass(/user-avatar-btn--instructor/)
   for (const size of [100, 200]) {
     await page.evaluate(size => { document.documentElement.style.fontSize = size + '%' }, size)
-    await expectSingleRow([back!, title, search!, bell!, avatar!], viewport.width)
+    await expectSingleRow([back!, title, workspace!, search!, bell!, avatar!], viewport.width)
     await expect(title).toHaveCSS('text-overflow', 'ellipsis')
     await expect(title).toHaveCSS('white-space', 'nowrap')
     if (size === 200) {
@@ -138,7 +144,7 @@ test('Urdu places Back at the right and the translation notice below the phone b
   await expect(back).toBeVisible()
   await expectSingleRow([...controls].reverse(), viewport.width)
   expect((await box(back))!.right).toBeGreaterThanOrEqual(viewport.width - 8)
-  const notice = page.getByRole('status').filter({ has: page.getByRole('button', { name: 'سمجھ گیا' }) })
+  const notice = page.getByRole('status').filter({ has: page.getByRole('button', { name: 'ٹھیک ہے' }) })
   await expect(notice).toBeVisible()
   expect((await box(notice))!.top).toBe((await box(bar))!.bottom)
 })

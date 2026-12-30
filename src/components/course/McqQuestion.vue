@@ -209,7 +209,7 @@ watch(() => props.elementId, () => {
     </div>
 
     <!-- Error -->
-    <div v-else-if="error" class="rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-600 dark:text-red-400">
+    <div v-else-if="error" class="rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-error">
       {{ error }}
     </div>
 
@@ -291,14 +291,14 @@ watch(() => props.elementId, () => {
         <svg v-if="score >= 0.7" class="h-5 w-5 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
-        <svg v-else class="h-5 w-5 text-red-600 dark:text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <svg v-else class="h-5 w-5 text-error" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
         <div>
           <p class="text-sm font-medium" :class="score >= 0.7 ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300'">
             {{ score >= 0.7 ? $t('courses.mcq.correct') : $t('courses.mcq.incorrect') }}
           </p>
-          <p v-if="isMulti" class="text-xs" :class="score >= 0.7 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'">
+          <p v-if="isMulti" class="text-xs" :class="score >= 0.7 ? 'text-emerald-600 dark:text-emerald-400' : 'text-error'">
             {{ $t('courses.mcq.scorePct', { pct: Math.round(score * 100) }) }}
           </p>
         </div>

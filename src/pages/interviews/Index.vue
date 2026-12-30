@@ -175,11 +175,11 @@ function formatDate(value: string) {
 <template>
   <div class="space-y-6 pb-10">
     <header class="flex items-start justify-between gap-4">
-      <div class="min-w-0">
-        <h1 class="text-2xl font-bold text-foreground sm:text-3xl">{{ $t('interviews.index.title') }}</h1>
+      <div class="min-w-0 phone:hidden">
+        <h1 class="page-title">{{ $t('interviews.index.title') }}</h1>
         <p class="mt-2 hidden text-muted-foreground sm:block">{{ $t('interviews.index.subtitle') }}</p>
       </div>
-      <AppButton class="min-h-11 shrink-0 sm:min-h-0" @click="showCreate = true">{{ $t('interviews.index.new') }}</AppButton>
+      <AppButton class="min-h-11 shrink-0 max-sm:w-full sm:min-h-0" @click="showCreate = true">{{ $t('interviews.index.new') }}</AppButton>
     </header>
 
     <AppAlert v-if="error" variant="error">{{ error }}</AppAlert>
@@ -207,10 +207,10 @@ function formatDate(value: string) {
     </EmptyState>
 
     <section v-else class="space-y-4">
-      <AppTabs v-model="segment" :tabs="segmentTabs" class="sm:max-w-md" />
-      <ul v-if="visibleInterviews.length" class="card divide-y divide-border overflow-hidden p-0">
+      <AppTabs v-model="segment" :tabs="segmentTabs" />
+      <ul v-if="visibleInterviews.length" class="interview-list card divide-y divide-border overflow-hidden p-0">
         <li v-for="interview in visibleInterviews" :key="interview.id" data-testid="interview-row" class="interview-row">
-          <h3 class="row-title truncate text-sm font-semibold text-foreground">{{ interview.title }}</h3>
+          <h3 class="row-title text-sm font-semibold text-foreground">{{ interview.title }}</h3>
           <p class="row-meta text-xs text-muted-foreground md:text-sm">
             <span data-testid="interview-status" class="inline-flex shrink-0 items-center gap-1.5 font-medium text-foreground">
               <span class="h-2 w-2 shrink-0 rounded-full" :class="statusDot(interview.status)" aria-hidden="true" />{{ $t(`interviews.index.status.${interview.status}`) }}
@@ -281,8 +281,10 @@ function formatDate(value: string) {
 </template>
 
 <style scoped>
-/* Phone: title over a one-line summary, the action and delete beside both.
-   From md the summary's parts become columns of the same row. */
+/* Title over its summary, the action and delete beside both. When the list has
+   the room, the summary's parts become columns; the sidebar takes a share of
+   the window, so the list measures itself. */
+.interview-list { container: interview-list / inline-size; }
 .interview-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -297,32 +299,31 @@ function formatDate(value: string) {
   grid-column: 1;
   grid-row: 2;
   display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.row-meta > * + *::before {
-  content: '\00b7';
-  margin-inline: 0.375rem;
-  color: var(--app-muted-foreground);
 }
 .row-action { grid-column: 2; grid-row: 1 / span 2; }
 .row-delete { grid-column: 3; grid-row: 1 / span 2; }
-
-@media (max-width: 767.98px) {
-  .row-meta > :empty { display: none; }
+@container interview-list (width < 30rem) {
+  /* The summary may take two lines; the 44px buttons already give the title room. */
+  .interview-row { padding-block: 0.5rem; }
+  .row-action, .row-delete { grid-row: 1; }
+  .row-meta { grid-column: 1 / -1; }
 }
 
-@media (min-width: 768px) {
+.row-meta > :empty { display: none; }
+
+@container interview-list (width >= 60rem) {
   .interview-row {
-    grid-template-columns: minmax(0, 2fr) 9rem minmax(0, 1fr) 11.5rem 11.5rem auto auto;
+    grid-template-columns: minmax(0, 2fr) 7rem minmax(0, 1fr) auto auto 7.5rem auto;
     column-gap: 1rem;
     padding: 0.875rem 1.25rem;
   }
   .row-title { font-size: 1rem; }
   .row-meta { display: contents; }
+  .row-meta > :empty { display: block; }
   .row-meta > * { grid-row: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .row-meta > * + *::before { content: none; }
   .row-action, .row-delete { grid-row: 1; grid-column: auto; }
 }
 </style>

@@ -80,6 +80,9 @@ export function createViewer(stage, { pad = 0 } = {}) {
   controls.minDistance = 0.4
   controls.maxDistance = 12
   controls.autoRotateSpeed = 1.6
+  // A zoom is applied in full as its touch or wheel event arrives, so by the
+  // next frame `controls.update()` has nothing left to report.
+  controls.addEventListener('change', () => (dirty = true))
 
   const pivot = new THREE.Group()
   scene.add(pivot)
@@ -376,10 +379,19 @@ export function createViewer(stage, { pad = 0 } = {}) {
   let press = null,
     drag = null,
     hovered = null
+  const touches = new Set()
   const canvas = renderer.domElement
   canvas.style.touchAction = 'none'
   canvas.addEventListener('pointerdown', (event) => {
-    press = { x: event.clientX, y: event.clientY, time: performance.now() }
+    if (event.pointerType === 'touch') touches.add(event.pointerId)
+    // A second finger makes it a pinch: neither finger picks a part.
+    press =
+      touches.size > 1
+        ? null
+        : { x: event.clientX, y: event.clientY, time: performance.now() }
+    // Finding the part under a finger tests every surface of the model, so
+    // only do it when there is something to drag.
+    if (!press || ![...entries.values()].some((entry) => entry.loose)) return
     const hit = partAt(event)
     const entry = hit && entries.get(hit.id)
     if (!entry?.loose) return
@@ -420,6 +432,7 @@ export function createViewer(stage, { pad = 0 } = {}) {
     canvas.style.cursor = id ? 'pointer' : ''
   })
   const release = (event) => {
+    touches.delete(event.pointerId)
     controls.enabled = true
     if (drag) {
       const { entry } = drag
@@ -449,6 +462,18 @@ export function createViewer(stage, { pad = 0 } = {}) {
     }
     hovered = null
   })
+
+  // WebKit on a Mac reports a trackpad pinch only as gesture events. On an
+  // iPhone the same events accompany touches, which the controls handle.
+  let pinch = 1
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend'])
+    canvas.addEventListener(type, (event) => {
+      event.preventDefault()
+      if (touches.size || !controls.enabled) return
+      if (type === 'gesturechange' && event.scale > 0)
+        controls.dollyIn(pinch / event.scale)
+      pinch = type === 'gesturechange' ? event.scale : 1
+    })
 
   function resize() {
     const { clientWidth: w, clientHeight: h } = stage

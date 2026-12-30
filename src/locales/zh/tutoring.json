@@ -125,8 +125,8 @@
     "selfPreviewAlt": "你的预览",
     "peerVideoAlt": "来自 {name} 的视频",
     "endedDescription": "此会话已结束。空房间会在五分钟后自动关闭。请向主持人索取新的会话邀请。",
-    "notJoinedTitle": "您不在此会话中",
-    "notJoinedDescription": "请使用有效邀请加入以参与会话。加入时您的摄像头和麦克风会开启。"
+    "notJoinedTitle": "你不在此会话中",
+    "notJoinedDescription": "请使用有效邀请加入以参与会话。加入时你的摄像头和麦克风会开启。"
   },
   "controls": {
     "mute": "静音",
@@ -193,20 +193,20 @@
     "startTitle": "与房间共享设备端字幕",
     "stopTitle": "停止共享设备端字幕",
     "title": "共享实时字幕？",
-    "description": "仅当 WebView 保证设备端本地处理时，Alexandria 才会转录此设备的麦克风，并将最终文本片段和您的房间显示名称发送给当前成员。辅导通话不会保存这些字幕。",
+    "description": "仅当 WebView 保证设备端本地处理时，Alexandria 才会转录此设备的麦克风，并将最终文本片段和你的房间显示名称发送给当前成员。辅导通话不会保存这些字幕。",
     "unavailable": "此 WebView 不支持设备端语音识别，因此无法在不冒音频离开设备风险的情况下开启字幕。",
     "cancel": "取消",
     "enable": "开启并共享文本",
-    "descriptionInterview": "仅当 WebView 保证设备端本地处理时，Alexandria 才会转录此设备的麦克风，并将最终文本片段和您的房间显示名称发送给本次面试的成员。在面试中，面试小组的设备会将这些字幕保存为面试转录。"
+    "descriptionInterview": "仅当 WebView 保证设备端本地处理时，Alexandria 才会转录此设备的麦克风，并将最终文本片段和你的房间显示名称发送给本次面试的成员。在面试中，面试小组的设备会将这些字幕保存为面试转录。"
   },
   "interviewRoom": {
     "eyebrow": "在 Alexandria 中面试",
     "waiting": "正在等待面试小组开启房间",
     "ready": "面试小组已准备好",
-    "explain": "本次面试在 Alexandria 中进行，您与面试小组直接连接。",
+    "explain": "本次面试在 Alexandria 中进行，你与面试小组直接连接。",
     "noRecording": "不会录制任何内容。",
-    "captions": "只有在您开启字幕后，才会为您说的话生成字幕。",
-    "leave": "您可以随时离开。",
+    "captions": "只有在你开启字幕后，才会为你说的话生成字幕。",
+    "leave": "你可以随时离开。",
     "join": "加入面试",
     "checking": "每隔几秒检查一次…",
     "check": {

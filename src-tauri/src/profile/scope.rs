@@ -220,6 +220,15 @@ impl ProfileLease {
         }
     }
 
+    /// Stop waiting for a read-only network reply when the wallet closes.
+    /// Cancellation is distinct from a lookup miss: never start a fallback
+    /// request for a closed session. Writes and blocking work must still drain.
+    pub(crate) async fn network_read<T>(self, read: impl Future<Output = T>) -> Result<T, String> {
+        self.run_until_closed(read)
+            .await
+            .ok_or_else(|| "profile session closed".to_string())
+    }
+
     /// Cancel only work whose future owns its resources and is safe to drop.
     /// In particular, never use this to detach spawn_blocking or unjoined jobs.
     /// The work future is dropped before this lease is released, so cleanup

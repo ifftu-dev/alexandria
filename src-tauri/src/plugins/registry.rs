@@ -139,6 +139,33 @@ fn write_precompiled_grader(dest_dir: &Path, grader_bytes: &[u8]) {
 pub(crate) struct PreparedGrader {
     source_cid: String,
     compiled: Result<Vec<u8>, String>,
+    /// `compiled` is the cache the plugin's directory already holds.
+    from_cache: bool,
+}
+
+/// [`prepare_grader`], taking the compiled grader `plugins_dir` already holds
+/// for `plugin_cid` when grading would load it. Leaving a course keeps that
+/// cache, so joining again need not compile. The directory is the profile's
+/// own: another profile's cache is not looked for.
+pub(crate) fn prepare_grader_cached(
+    plugins_dir: &Path,
+    plugin_cid: &str,
+    grader_bytes: &[u8],
+) -> PreparedGrader {
+    #[cfg(grader)]
+    {
+        let cache = plugins_dir.join(plugin_cid).join(grader_cwasm_filename());
+        if let Some(cwasm) = crate::plugins::wasm_runtime::usable_cwasm(&cache, grader_bytes) {
+            return PreparedGrader {
+                source_cid: blake3::hash(grader_bytes).to_hex().to_string(),
+                compiled: Ok(cwasm),
+                from_cache: true,
+            };
+        }
+    }
+    #[cfg(not(grader))]
+    let _ = (plugins_dir, plugin_cid);
+    prepare_grader(grader_bytes)
 }
 
 pub(crate) fn prepare_grader(grader_bytes: &[u8]) -> PreparedGrader {
@@ -149,6 +176,7 @@ pub(crate) fn prepare_grader(grader_bytes: &[u8]) -> PreparedGrader {
     PreparedGrader {
         source_cid: blake3::hash(grader_bytes).to_hex().to_string(),
         compiled,
+        from_cache: false,
     }
 }
 
@@ -832,11 +860,13 @@ fn refresh_builtin_files(
             Err(e) => return Err(format!("failed to remove stale builtin grader: {e}")),
         }
         // The grader bytes are keyed by the (stable) manifest CID, so the
-        // `.cwasm` from the initial install is still valid — only (re)compile
-        // when it's missing, so we don't pay a multi-MB cranelift compile on
-        // every startup. A wasmtime-version-stale artifact is caught + rebuilt
-        // lazily at grade time instead.
-        if !dest_dir.join(grader_cwasm_filename()).exists() {
+        // `.cwasm` from the initial install is normally still valid. Write it
+        // when it's missing, or when preparation compiled a new one because
+        // the one here would be refused. Startup prepares nothing and checks
+        // only that it exists, so it never pays a multi-MB cranelift compile
+        // for a present one; a stale artifact is rebuilt lazily at grade time.
+        let recompiled = prepared.is_some_and(|p| !p.from_cache);
+        if recompiled || !dest_dir.join(grader_cwasm_filename()).exists() {
             write_builtin_grader(&dest_dir, grader_bytes, prepared)?;
         }
     }
@@ -2255,6 +2285,7 @@ mod tests {
                 .to_hex()
                 .to_string(),
             compiled: Err("test compilation failure".into()),
+            from_cache: false,
         };
         let installed = install_builtin_prepared(
             &db,
@@ -2278,6 +2309,7 @@ mod tests {
         let prepared = PreparedGrader {
             source_cid: blake3::hash(b"original").to_hex().to_string(),
             compiled: Ok(b"compiled original".to_vec()),
+            from_cache: false,
         };
         assert!(write_builtin_grader(dir.path(), b"different", Some(&prepared)).is_err());
         assert!(!dir.path().join(grader_cwasm_filename()).exists());

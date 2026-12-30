@@ -67,8 +67,8 @@
       "complementary": "互补",
       "alternative": "替代"
     },
-    "relatedContent": "Related content",
-    "relatedOpinions": "Discussions in this field",
+    "relatedContent": "相关内容",
+    "relatedOpinions": "本领域的讨论",
     "assessNext": "评估下一层级",
     "orCourse": "或在下方的课程中学习"
   },
@@ -81,6 +81,7 @@
     "addMore": "添加更多",
     "chooseFile": "选择文件",
     "filePlaceholder": "PDF、图片或文本——作为证据存储",
+    "noTextFromFile": "无法读取此文件中的文字。请将文字粘贴到下方的框中。",
     "textPlaceholder": "在此粘贴文档文本（PDF / 图片必填）…",
     "findSkills": "查找技能",
     "noSkillsFound": "未找到匹配的技能——试着添加更多细节。",
@@ -110,8 +111,8 @@
     "goalBadge": "★ 目标",
     "empty": "没有可学的了——此目标中的一切你都已经证明。",
     "noCourse": "还没有课程涵盖这项。",
-    "assess": "Assess",
-    "cooldownUntil": "in {when}"
+    "assess": "测评",
+    "cooldownUntil": "{when}后"
   },
   "atlas": {
     "bloomSummary": "突出显示{level} · 列表中匹配的技能：{count}。其他技能仍然可用。",

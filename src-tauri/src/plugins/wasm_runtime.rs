@@ -193,6 +193,13 @@ pub fn precompile_grader(wasm: &[u8]) -> Result<Vec<u8>, String> {
     precompile_grader_uncached(wasm)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often this test thread asked for a grader to be compiled, counting
+    /// requests the memo below answers.
+    pub(crate) static PRECOMPILES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// In tests, memoize deterministic Cranelift precompilation by BLAKE3 hash of
 /// the input Wasm bytes. Built-in graders (JS/TS/Python/C++/MCQ) are identical
 /// embedded byte slices installed into fresh temp dirs across many tests;
@@ -202,6 +209,8 @@ pub fn precompile_grader(wasm: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 pub fn precompile_grader(wasm: &[u8]) -> Result<Vec<u8>, String> {
     use std::sync::OnceLock;
+
+    PRECOMPILES.with(|n| n.set(n.get() + 1));
 
     type Entry = Arc<OnceLock<Result<Vec<u8>, String>>>;
     static CACHE: OnceLock<Mutex<HashMap<[u8; 32], Entry>>> = OnceLock::new();
@@ -482,13 +491,7 @@ impl GraderRuntime {
         let module = match cwasm_path {
             Some(path) if path.exists() => {
                 if let Some(bytes) = read_verified_cwasm(path, grader_cid) {
-                    // SAFETY: installation purges bundle-supplied native
-                    // artifacts. The sidecar written by `compile_and_persist`
-                    // binds these exact in-memory bytes to `grader_cid`, which
-                    // was just verified against `wasm_bytes` above.
-                    // Deserializing this same buffer (rather than reopening the
-                    // path) prevents a verification/use file-replacement race.
-                    match unsafe { Module::deserialize(&self.engine, &bytes) } {
+                    match deserialize_verified(&self.engine, &bytes) {
                         Ok(m) => m,
                         Err(e) => {
                             log::warn!(
@@ -594,6 +597,27 @@ fn read_verified_cwasm(path: &Path, grader_cid: &str) -> Option<Vec<u8>> {
     {
         return None;
     }
+    Some(bytes)
+}
+
+/// Deserialize bytes [`read_verified_cwasm`] returned for a grader CID that
+/// matches the grader's Wasm. An artifact for another engine is an error.
+fn deserialize_verified(engine: &Engine, bytes: &[u8]) -> Result<Module, String> {
+    // SAFETY: installation purges bundle-supplied native artifacts, and the
+    // sidecar written by local precompilation binds these exact in-memory
+    // bytes to the grader CID. Deserializing this same buffer (rather than
+    // reopening the path) prevents a verification/use file-replacement race.
+    unsafe { Module::deserialize(engine, bytes) }.map_err(|e| e.to_string())
+}
+
+/// The precompiled artifact at `path`, if grading `wasm` would load it: its
+/// record binds it to `wasm` and this build's engine accepts it. Holds the
+/// cache to the same checks as [`GraderRuntime`]'s own load, so `None` means
+/// the grader has to be compiled again.
+pub fn usable_cwasm(path: &Path, wasm: &[u8]) -> Option<Vec<u8>> {
+    let bytes = read_verified_cwasm(path, blake3::hash(wasm).to_hex().as_str())?;
+    let engine = Engine::new(&grader_config()).ok()?;
+    deserialize_verified(&engine, &bytes).ok()?;
     Some(bytes)
 }
 

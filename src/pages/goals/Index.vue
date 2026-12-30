@@ -10,7 +10,7 @@ import { onProfileLocked } from '@/composables/useProfiles'
 import { useAssessment } from '@/composables/useAssessment'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { AppButton, AppModal, EmptyState, AppSpinner, MotionList } from '@/components/ui'
-import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
+import WorkspaceContext from '@/components/workspaces/WorkspaceContext.vue'
 import LearningPathView from '@/components/skills/LearningPathView.vue'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
 import GoalBadge from '@/components/goals/GoalBadge.vue'
@@ -227,17 +227,17 @@ onBeforeUnmount(removeLockListener)
 <template>
   <div>
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 class="text-xl font-bold text-foreground">{{ $t('goals.index.title') }}</h1>
+      <div class="phone:hidden">
+        <h1 class="page-title">{{ $t('goals.index.title') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">
           {{ $t('goals.index.subtitle') }}
         </p>
       </div>
-      <div class="flex min-w-0 flex-wrap items-center gap-2">
+      <div class="flex min-w-0 flex-wrap items-center gap-2 max-md:grid max-md:w-full max-md:grid-cols-2">
         <AppButton
           variant="outline"
           size="sm"
-          class="touch-hit"
+          class="touch-hit md:hidden!"
           data-testid="goals-open-skills"
           @click="router.push('/skills')"
         >
@@ -255,14 +255,13 @@ onBeforeUnmount(removeLockListener)
         <AppButton variant="outline" size="sm" class="touch-hit" data-testid="update-known" @click="openKnown">
           {{ $t('goals.index.updateKnown') }}
         </AppButton>
-        <AppButton size="sm" class="touch-hit" data-testid="add-goal" @click="openGoals">
+        <AppButton size="sm" class="touch-hit max-md:order-first" data-testid="add-goal" @click="openGoals">
           {{ goals.length ? $t('goals.index.editGoals') : $t('goals.index.addGoal') }}
         </AppButton>
       </div>
     </div>
 
-    <WorkspaceSwitcherBar
-      test-id-prefix="goals"
+    <WorkspaceContext
       :shown="visibleGoals.length"
       :total="goals.length"
     />
@@ -367,7 +366,7 @@ onBeforeUnmount(removeLockListener)
           </svg>
         </button>
 
-        <div class="flex flex-wrap items-center gap-x-3 px-3 pb-2">
+        <div v-if="isExpanded(t.id) || openingOf(t)" class="flex flex-wrap items-center gap-x-3 px-3 pb-2">
           <GoalBadgePicker v-if="isExpanded(t.id)" :goal-id="t.id" />
           <AppButton
             v-if="openingOf(t)"
@@ -380,6 +379,7 @@ onBeforeUnmount(removeLockListener)
             {{ $t('opportunities.goal.gap') }}
           </AppButton>
           <button
+            v-if="isExpanded(t.id)"
             type="button"
             class="touch-hit min-h-11 px-1 text-xs text-muted-foreground hover:text-destructive"
             @click="onRemove(t)"

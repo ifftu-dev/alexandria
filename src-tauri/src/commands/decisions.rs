@@ -176,7 +176,7 @@ fn clear_shadow(db: &rusqlite::Connection) -> alexandria_studio::Result<()> {
 }
 
 fn require_provider_decisions(db: &rusqlite::Connection) -> Result<(), Error> {
-    if super::dev_seeds::enabled()
+    if super::dev_seeds::development_build()
         && crate::settings::SettingsStore::try_get(
             db,
             &crate::settings::registry::keys::DEV_LOCAL_DECISIONS_ONLY,

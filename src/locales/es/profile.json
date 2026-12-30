@@ -41,12 +41,8 @@
     "subtitle": "Nuevo o restaurado"
   },
   "tile": {
-    "neverOpened": "Nunca abierto",
-    "justNow": "Justo ahora",
-    "minAgo": "hace {count} min | hace {count} min",
-    "hrAgo": "hace {count} h | hace {count} h",
-    "daysAgo": "hace {count} día | hace {count} días",
-    "childMeta": "Menor · {when}"
+    "child": "Menor",
+    "assisted": "Con ayuda de un adulto"
   },
   "goal": {
     "set": "Fijar como meta",
@@ -55,7 +51,7 @@
   },
   "teaches": {
     "title": "Enseña",
-    "avatarLink": "{instructor} (avatar)",
+    "avatarLink": "Avatar de {instructor}",
     "hint": "— eligió enseñar estas"
   },
   "publicSkillGraph": "Mapa de habilidades público",
@@ -70,10 +66,29 @@
   },
   "exchange": {
     "liveView": "Sentinel Dev · ⌘⇧S",
-    "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
+    "liveNote": "Activa la cámara de abajo para una vista previa local en directo. Durante una evaluación de habilidades, también aporta señales de rostro y mirada. Al cerrar esta ventana se detiene su cámara."
   },
   "talentIndex": {
+    "title": "Deja que los empleadores te encuentren",
+    "description": "Elige por qué habilidades verificadas podrán encontrarte las empresas. Quien tenga acceso al índice de talento podrá buscar tu ficha publicada.",
+    "nothingSelected": "No has elegido ninguna habilidad. No aparecerás en ningún índice de talento y ningún empleador podrá encontrarte a través de uno.",
     "noSkills": "Aún no tienes habilidades para incluir. Cuando añadas o consigas una, aparecerá aquí como algo por lo que puedes elegir que te encuentren.",
+    "skillsHeading": "Habilidades por las que los empleadores podrían encontrarte",
+    "identityHeading": "Tu nombre y biografía",
+    "includeDisplayName": "Incluir mi nombre visible",
+    "includeBio": "Incluir mi biografía",
+    "identityNote": "Tu ID público siempre se incluye, porque es lo que permite a un empleador comprobar que tus credenciales son reales. Tu nombre y biografía no se incluyen, salvo que los marques aquí.",
+    "level": "{bloom} · puntuación {level}/5",
+    "issuers": "todavía no hay emisores independientes | 1 emisor independiente | {count} emisores independientes",
+    "syncOn": "Las actualizaciones automáticas están activadas. Tus selecciones guardadas pueden publicarse cuando haya un directorio disponible.",
+    "unsaved": "Guarda los cambios para ver la ficha actualizada.",
+    "checkFailed": "No se pudo comprobar si es posible publicar.",
+    "previewHeading": "Exactamente lo que saldría de este dispositivo",
+    "save": "Guardar opciones",
+    "saving": "Guardando…",
+    "saved": "Guardado.",
+    "saveFailed": "No se pudo guardar: {error}",
+    "withdrawNote": "Un anuncio caduca a los 30 días. Desmarca una habilidad y dejará de aparecer desde el siguiente anuncio; si lo desactivas por completo, saldrás del índice sin tener que pedir a nadie que te elimine.",
     "loadFailed": "No se pudieron leer tus habilidades en este momento."
   },
   "family": {

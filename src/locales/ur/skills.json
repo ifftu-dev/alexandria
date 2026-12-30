@@ -67,8 +67,8 @@
       "complementary": "تکمیلی",
       "alternative": "متبادل"
     },
-    "relatedContent": "Related content",
-    "relatedOpinions": "Discussions in this field",
+    "relatedContent": "متعلقہ مواد",
+    "relatedOpinions": "اس شعبے کی گفتگوئیں",
     "assessNext": "اگلی سطح کے لیے جانچ دیں",
     "orCourse": "یا نیچے کسی کورس میں سیکھیں"
   },
@@ -81,6 +81,7 @@
     "addMore": "مزید شامل کریں",
     "chooseFile": "فائل منتخب کریں",
     "filePlaceholder": "PDF، تصویر یا متن — بطور شواہد محفوظ",
+    "noTextFromFile": "ہم اس فائل سے متن نہیں پڑھ سکے۔ اس کے بجائے نیچے والے خانے میں متن پیسٹ کریں۔",
     "textPlaceholder": "دستاویز کا متن یہاں چسپاں کریں (PDFs / تصاویر کے لیے ضروری)…",
     "findSkills": "مہارتیں تلاش کریں",
     "noSkillsFound": "کوئی مماثل مہارت نہیں ملی — مزید تفصیل شامل کرنے کی کوشش کریں۔",
@@ -110,8 +111,8 @@
     "goalBadge": "★ ہدف",
     "empty": "سیکھنے کے لیے کچھ نہیں — آپ اس ہدف کی ہر چیز پہلے ہی ثابت کر چکے ہیں۔",
     "noCourse": "ابھی کوئی کورس اسے احاطہ نہیں کرتا۔",
-    "assess": "Assess",
-    "cooldownUntil": "in {when}"
+    "assess": "جانچیں",
+    "cooldownUntil": "{when} میں"
   },
   "atlas": {
     "bloomSummary": "{level} نمایاں ہے · فہرست میں مماثلتیں: {count}۔ دوسری مہارتیں بھی دستیاب ہیں۔",

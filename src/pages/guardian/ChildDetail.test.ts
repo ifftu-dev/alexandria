@@ -9,9 +9,10 @@ import learn from '@/locales/en/learn.json'
 import guardian from '@/locales/en/guardian.json'
 import common from '@/locales/en/common.json'
 
-const { safetyInvoke, query } = vi.hoisted(() => ({
+const { safetyInvoke, query, overrides } = vi.hoisted(() => ({
+  overrides: { value: {} as Record<string, { default_tab: string }> },
   safetyInvoke: vi.fn(async (cmd: string, _args?: unknown) => cmd === 'safety_inbox' ? [] : false),
-  query: { evidence: undefined as string | undefined },
+  query: { evidence: undefined as string | undefined, request: undefined as string | undefined },
 }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: safetyInvoke }) }))
 const originalReceipt = {
@@ -22,7 +23,11 @@ const originalReceipt = {
   data: { item_kind: 'drawing', learner_words: 'I grew this.', help_style: null as string | null },
 }
 let receipt = structuredClone(originalReceipt)
-beforeEach(() => { receipt = structuredClone(originalReceipt); query.evidence = undefined; safetyInvoke.mockClear() })
+beforeEach(() => { receipt = structuredClone(originalReceipt); query.evidence = undefined; query.request = undefined; overrides.value = {}; safetyInvoke.mockClear() })
+vi.mock('@/utils/rolePreferences', async importOriginal => ({
+  ...await importOriginal<typeof import('@/utils/rolePreferences')>(),
+  useRolePreference: () => ({ value: ref(overrides.value), available: ref(true), saving: ref(false), update: vi.fn() }),
+}))
 vi.mock('@/composables/useLearnerNotebook', () => ({ useLearnerNotebook: () => ({ work: async () => [] }) }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { linkId: 'link-one' }, query }) }))
 vi.mock('@/composables/useGuardian', () => ({
@@ -144,4 +149,21 @@ it('opens the actual stored score and graded counts from this recipient’s evid
   expect(dialog.text()).toContain('Full credit on 1 of 2 graded items.')
   expect(dialog.text()).not.toContain('Audience preview')
   page.unmount()
+})
+
+it('opens the tab with the request it was sent to, and keeps the saved default tab', async () => {
+  overrides.value = { 'link-one': { default_tab: 'courses' } }
+  const usual = mount(ChildDetail, mountOptions())
+  await flushPromises()
+  expect(usual.get('[role="tab"][aria-selected="true"]').attributes('data-tab')).toBe('courses')
+  expect(usual.find('guardian-requests-stub').exists()).toBe(false)
+  usual.unmount()
+
+  query.request = 'request-one'
+  const sent = mount(ChildDetail, mountOptions())
+  await flushPromises()
+  expect(sent.get('[role="tab"][aria-selected="true"]').attributes('data-tab')).toBe('overview')
+  expect(sent.get('guardian-requests-stub').attributes('focusrequest')).toBe('request-one')
+  expect((sent.get('[data-testid="child-default-tab-select"]').element as HTMLSelectElement).value).toBe('courses')
+  sent.unmount()
 })

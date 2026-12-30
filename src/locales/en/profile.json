@@ -41,12 +41,8 @@
     "subtitle": "New or restored"
   },
   "tile": {
-    "neverOpened": "Never opened",
-    "justNow": "Just now",
-    "minAgo": "{count} min ago | {count} min ago",
-    "hrAgo": "{count} hr ago | {count} hr ago",
-    "daysAgo": "{count} day ago | {count} days ago",
-    "childMeta": "Child · {when}"
+    "child": "Child",
+    "assisted": "Adult assisted"
   },
   "goal": {
     "set": "Set as goal",
@@ -70,7 +66,7 @@
   },
   "talentIndex": {
     "title": "Let employers find you",
-    "description": "A talent index is where employers search for people with particular verified skills. Ticking a skill means an employer looking for that skill can find you — not just that the skill appears somewhere. Anyone with access to the index can search it.",
+    "description": "Choose which verified skills employers can find you by. Anyone with access to the talent index can search your published listing.",
     "nothingSelected": "You haven't chosen any skills. You won't appear in a talent index, and no employer can find you through one.",
     "noSkills": "You don't have any skills to list yet. Once you add or earn one, it will appear here as something you can choose to be findable by.",
     "skillsHeading": "Skills employers could find you by",
@@ -80,6 +76,9 @@
     "identityNote": "Your public ID is always included — it is how an employer checks your credentials are real. Your name and bio are not, unless you tick them here.",
     "level": "{bloom} · score {level}/5",
     "issuers": "no independent issuers yet | 1 independent issuer | {count} independent issuers",
+    "syncOn": "Automatic updates are on. Saved choices can be published when a directory is available.",
+    "unsaved": "Save your changes to preview the updated listing.",
+    "checkFailed": "Couldn’t check whether publishing is available.",
     "previewHeading": "Exactly what would leave this device",
     "save": "Save choices",
     "saving": "Saving…",

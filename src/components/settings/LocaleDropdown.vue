@@ -10,7 +10,7 @@ import { useI18n } from 'vue-i18n'
 import { useLocale } from '@/composables/useLocale'
 import type { AppLocale } from '@/locales/meta'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { preference, available, setLocale } = useLocale()
 
 type Choice = 'system' | AppLocale
@@ -18,6 +18,7 @@ type Choice = 'system' | AppLocale
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 
+const endonym = computed(() => available.find(l => l.code === locale.value)?.endonym)
 const currentLabel = computed(() => {
   if (preference.value === 'system') return t('common.language.system')
   return available.find((l) => l.code === preference.value)?.endonym ?? t('common.language.system')
@@ -62,6 +63,7 @@ onBeforeUnmount(unbind)
       class="locale-dd__trigger"
       :aria-expanded="open"
       :aria-label="t('common.language.label')"
+      :title="currentLabel"
       @click="onToggle"
     >
       <svg class="locale-dd__globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
@@ -69,6 +71,7 @@ onBeforeUnmount(unbind)
         <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18" />
       </svg>
       <span class="locale-dd__current">{{ currentLabel }}</span>
+      <span class="locale-dd__compact">{{ endonym || currentLabel }}</span>
       <svg class="locale-dd__chev" :class="{ 'locale-dd__chev--open': open }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
       </svg>
@@ -146,6 +149,8 @@ onBeforeUnmount(unbind)
   color: var(--app-muted-foreground);
   flex-shrink: 0;
 }
+.locale-dd__compact { display: none; }
+.locale-dd__compact,
 .locale-dd__current {
   font-weight: 500;
 }

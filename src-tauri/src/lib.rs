@@ -322,8 +322,11 @@ impl AppState {
         // 4. Start iroh content discovery (gossip ingest) so cache-misses can be
         //    served from peers, then build the resolver wired to it (peer fetch
         //    first, public URL as last resort).
-        if let Some(gossip) = self.content_node.gossip().await {
-            if let Err(e) = self.discovery.start(&gossip, vec![]).await {
+        if let (Some(gossip), Some(endpoint)) = (
+            self.content_node.gossip().await,
+            self.content_node.endpoint().await,
+        ) {
+            if let Err(e) = self.discovery.start_for_endpoint(&gossip, &endpoint).await {
                 log::warn!("content discovery gossip start failed: {e}");
             }
         }
@@ -541,7 +544,21 @@ impl AppState {
         // before either resource can be closed or repointed at another user.
         self.profile_operations.stop_jobs().await;
 
-        if let Err(error) = self.tutoring.shutdown().await {
+        // Admission has drained and profile jobs have joined. Independent
+        // services can stop together. Join every branch even on failure before
+        // purging media, closing the content store or dropping the database.
+        let (tutoring, (), (), ()) = tokio::join!(
+            self.tutoring.shutdown(),
+            async {
+                let mut guard = self.p2p_node.lock().await;
+                if let Some(mut node) = guard.take() {
+                    node.shutdown().await;
+                }
+            },
+            self.discovery.stop(),
+            self.classroom.clear_subscriptions(),
+        );
+        if let Err(error) = tutoring {
             errors.push(format!("tutoring shutdown failed: {error}"));
         }
 
@@ -550,17 +567,6 @@ impl AppState {
                 errors.push(format!("media cache cleanup failed: {error}"));
             }
         }
-
-        // 1. Stop p2p first so its sync workers do not race the DB close.
-        {
-            let mut guard = self.p2p_node.lock().await;
-            if let Some(mut node) = guard.take() {
-                node.shutdown().await;
-            }
-        }
-
-        self.discovery.stop().await;
-        self.classroom.clear_subscriptions().await;
 
         // 2. Stop iroh + clear its content key. The singleton instance
         // is preserved; `set_data_dir` repoints it on the next unlock.
@@ -1006,8 +1012,9 @@ pub fn run() {
             )?;
 
             // The main window starts hidden; give it the theme background
-            // and arm the fallback that shows it if the frontend cannot.
-            #[cfg(desktop)]
+            // and arm the fallback that shows it if the frontend cannot. The
+            // iOS webview takes the launch screen's colour instead.
+            #[cfg(any(desktop, target_os = "ios"))]
             launch_window::install(app.handle());
 
             // If the user installed the CLI, keep its symlink pointing at this
@@ -1870,6 +1877,7 @@ pub fn run() {
             commands::courses::get_course,
             commands::courses::create_course,
             commands::demo_courses::import_demo_courses,
+            commands::dev_seeds::developer_access,
             commands::dev_seeds::dev_seed_catalog,
             commands::dev_seeds::dev_seed_plan,
             commands::dev_seeds::dev_seed_run,

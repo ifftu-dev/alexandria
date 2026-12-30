@@ -227,7 +227,7 @@ onMounted(() => {
       </AppButton>
     </section>
 
-    <p v-if="error" class="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-400">
+    <p v-if="error" class="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-error">
       {{ error }}
     </p>
     <p v-if="success" class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-400">

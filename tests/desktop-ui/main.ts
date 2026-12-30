@@ -5,6 +5,7 @@ import { i18n, setActiveLocale } from '@/i18n'
 import { loadLocaleMessages } from '@/i18n/loadLocale'
 import { directionOf, isAppLocale } from '@/locales/meta'
 import '@/assets/fonts.css'
+import '@/assets/scriptFonts'
 import '@/assets/css/main.css'
 import type { Channel } from '@tauri-apps/api/core'
 import type { AppNotification, GoalTemplate, P2PStatus, PackageDescription, PersonhoodLabStatus } from '@/types'
@@ -256,7 +257,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     tour: params.has('tour'),
     tourSeen: params.get('tourSeen')?.split(',').filter(Boolean) ?? [],
     guardian: params.get('mode') === 'guardian',
-    developerBuild: params.has('developer'), previewPack: params.get('previewPack'),
+    developerBuild: params.has('developer'), publishedTestData: params.has('testData'), previewPack: params.get('previewPack'),
     callKind,
     inCall: params.get('call') !== 'off',
     theme: params.get('theme') === 'dark' ? 'dark' : 'light',
@@ -272,6 +273,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     resume: params.has('resume'),
     resumeCount: params.get('resume') ? Number(params.get('resume')) : null,
     covers: params.has('covers') ? await demoCovers() : null,
+    workspaces: params.has('workspaces'),
+    workspaceFailures: Number(params.get('workspaceFailures') ?? 0),
   })
   const { withSearchHistory } = await import('./searchHistoryBackend')
   const seed = params.get('history')
@@ -321,6 +324,34 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
       return ATLAS.has(command) ? atlas.invoke(command, args) : inner(command, args)
     }
   }
+  // `?fresh=learner|instructor|parent|both`: a wallet made a moment ago. One goal,
+  // nothing started; a parent has no children linked yet. `&handover` makes the
+  // profile an adult-managed notebook.
+  const fresh = params.get('fresh')
+  if (fresh) {
+    const inner = backend.invoke
+    const roles = fresh === 'learner' ? ['learner'] : fresh === 'both' ? ['learner', 'instructor', 'parent'] : ['learner', fresh]
+    let me = { id: 'profile-motion', username: 'asha_rao', display_name: 'Asha Rao', avatar: { kind: 'folio', value: { seed: 'ax-3f9a2c71be04d5e2' } }, color: '#6366f1', management_mode: params.has('handover') ? 'adult_managed' : 'self_managed' }
+    backend.invoke = async (command: string, args?: Record<string, unknown>) => {
+      if (command === 'list_profiles') return [me]
+      if (command === 'set_profile_avatar') {
+        // `&avatar=fail-once`: the first save is refused, the next one works.
+        if (params.get('avatar') === 'fail-once') { params.delete('avatar'); throw new Error('disk full') }
+        me = { ...me, avatar: args?.avatar as typeof me.avatar }
+        return me
+      }
+      if (command === 'get_account_status') return { roles, activation_state: 'active', is_minor: false }
+      if (command === 'get_profile') return { ...await inner(command, args) as object, display_name: 'Asha Rao', name: 'Asha Rao', username: 'asha_rao' }
+      if (['list_enrollments', 'guardian_list_links', 'guardian_list_children', 'guardian_activation_list', 'guardian_list_requests', 'notifications_list', 'list_tutoring_sessions', 'classroom_list'].includes(command)) return []
+      if (command === 'notifications_unread_count') return 0
+      if (command === 'guardian_preview_assessment_disclosure') return [{ link_id: 'one', recipient_name: 'Ari', link_status: 'active', will_share: true, disclosure_scope: 'outcome_only' }]
+      if (command === 'guardian_preview_pause_link') return { pending_discard_count: 0, already_delivered_count: 1 }
+      const value = await inner(command, args)
+      if (command !== 'list_settings') return value
+      return (value as { key: string; current_value: string }[]).map(entry => entry.key === 'learner.targets'
+        ? { ...entry, current_value: JSON.stringify((JSON.parse(entry.current_value) as unknown[]).slice(0, 1)) } : entry)
+    }
+  }
   // Backend events: listeners are kept by event name, so the spec can emit.
   const callbacks = new Map<number, (message: unknown) => void>()
   const listeners = new Map<string, number[]>()
@@ -364,11 +395,14 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   await useProfiles().initialize()
   await Promise.all([useSettings().initialize(), useAccountStatus().refreshAccountStatus(), useNotifications().init()])
   if (motion) (await import('@/composables/useMotion')).initMotion()
+  if (params.has('arrival')) (await import('@/composables/useArrival')).useArrival().begin()
   const page = { render: () => h('p', 'Fixture page') }
   // Route names match the app router's: the shell keys its layout rules on them.
   const history = usesAppLayout ? createWebHashHistory() : createMemoryHistory()
   const router = createRouter({ history, routes: [
     { path: '/home', name: 'home', component: () => import('@/pages/Home.vue') },
+    { path: '/learn', name: 'learn-hub', component: () => import('@/pages/learn/Index.vue') },
+    { path: '/live', name: 'live-hub', component: () => import('@/pages/live/Index.vue') },
     { path: '/more', name: 'more', component: () => import('@/pages/More.vue') },
     { path: '/goals', name: 'goals', component: () => import('@/pages/goals/Index.vue') },
     { path: '/courses', name: 'courses', component: () => import('@/pages/courses/Index.vue') },
@@ -384,6 +418,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
         { path: '/profile', name: 'my-profile', component: () => import('@/pages/ProfileMe.vue') },
       ] : [
         { path: '/skills', name: 'skills', component: page },
+        ...fresh ? [{ path: '/profile', name: 'my-profile', component: () => import('@/pages/ProfileMe.vue') }] : [],
         ...goalSetupScenario ? [{ path: '/skills/import', name: 'skills-import', component: () => import('@/pages/skills/BootstrapUpload.vue') }] : [],
       ],
       { path: '/safety/help', name: 'safety-help', component: () => import('@/pages/safety/Help.vue') },
@@ -414,8 +449,10 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/classrooms/:id/requests', name: 'classroom-requests', component: () => import('@/pages/classrooms/JoinRequests.vue') },
     { path: '/classrooms/:id/settings', name: 'classroom-settings', component: () => import('@/pages/classrooms/Settings.vue') },
     { path: '/guardian', component: () => import('@/pages/guardian/Children.vue') },
+    { path: '/guardian/local-child', name: 'local-child-create', component: () => import('@/pages/LocalChildCreate.vue') },
+    { path: '/profile/handover', component: () => import('@/pages/ProfileHandover.vue') },
     { path: '/guardian/child/:linkId', component: () => import('@/pages/guardian/ChildDetail.vue') },
-    { path: '/safety/contacts', component: () => import('@/pages/safety/Contacts.vue') },
+    { path: '/safety/contacts', name: 'safety-contacts', component: () => import('@/pages/safety/Contacts.vue') },
     { path: '/instructor', name: 'instructor-dashboard', component: () => import('@/pages/instructor/Dashboard.vue') },
     { path: '/instructor/composer/new', name: 'composer-new', component: () => import('@/pages/instructor/Composer.vue') },
     { path: '/tutoring', name: 'tutoring', component: () => import('@/pages/tutoring/Index.vue') },
@@ -505,7 +542,14 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/:pathMatch(.*)*', component: InterviewsIndex },
   ] })
   await router.push('/interviews')
-  createApp({ render: () => h('div', { class: 'p-4 sm:p-6' }, [h(RouterView)]) }).use(i18n).use(router).mount('#app')
+  // The app shell's own phone marker, which the page lays itself out by.
+  const { usePhoneShell } = await import('@/composables/usePhoneLayout')
+  createApp({
+    setup: () => {
+      const phone = usePhoneShell()
+      return () => h('div', { class: 'p-4 sm:p-6', 'data-phone-shell': phone.value || undefined }, [h(RouterView)])
+    },
+  }).use(i18n).use(router).mount('#app')
   Object.assign(window, { interviewerListFixture: {
     release: backend.release,
     path: () => router.currentRoute.value.fullPath,
@@ -826,7 +870,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   // state after cleanup failed, with its retry button.
   const { default: AppLockScreen } = await import('@/components/auth/AppLockScreen.vue')
   const state = params.get('lock') === 'failed' ? 'failed' : 'locking'
-  createApp({ render: () => h(AppLockScreen, { state }) }).use(i18n).mount('#app')
+  const profiles = onboardingCommand('list_profiles')?.value as import('@/types').ProfileSummary[] | undefined
+  createApp({ render: () => h(AppLockScreen, { state, profiles }) }).use(i18n).mount('#app')
 } else if (screen === 'startup') {
   // The startup screen App.vue shows until the boot route is resolved.
   const { default: AppStartupStatus } = await import('@/components/auth/AppStartupStatus.vue')
@@ -847,7 +892,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/:pathMatch(.*)*', component: Fixture },
   ] })
   const { default: ProfileSelect } = await import('@/pages/ProfileSelect.vue')
-  Object.assign(window, { onboardingFixture: { calls: onboardingCalls } })
+  Object.assign(window, { onboardingFixture: { calls: onboardingCalls, path: () => router.currentRoute.value.path } })
   const root = screen === 'onboarding'
     ? { render: () => h(BlankLayout, null, { default: () => h(Onboarding) }) }
     : screen === 'profiles'

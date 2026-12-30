@@ -263,20 +263,20 @@ async function handleLeave() {
 <template>
   <div>
     <!-- Header -->
-    <div class="border-b border-border px-6 py-4 flex items-center gap-3">
+    <div class="border-b border-border pb-4 flex items-center gap-3">
       <RouterLink
         :to="{ name: 'classroom', params: { id: classroomId } }"
-        class="text-muted-foreground hover:text-foreground transition-colors"
+        class="page-back text-muted-foreground hover:text-foreground transition-colors"
       >
         ← {{ $t('common.actions.back') }}
       </RouterLink>
       <div>
-        <h1 class="text-xl font-bold text-foreground">{{ $t('classrooms.settings.title') }}</h1>
+        <h1 class="page-title">{{ $t('classrooms.settings.title') }}</h1>
         <p class="text-sm text-muted-foreground">{{ currentClassroom?.name }}</p>
       </div>
     </div>
 
-    <div class="max-w-2xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <div class="max-w-2xl mx-auto py-6 space-y-6">
       <!-- Invite: pick someone to copy the invite for them, or copy it directly -->
       <section class="card p-5 sm:p-6 space-y-4" data-testid="classroom-invite-card">
         <div>

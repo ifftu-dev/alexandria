@@ -403,7 +403,7 @@ pub fn for_guardian_request(request_id: &str, link_id: &str) -> NewNotification 
         "Request to allow",
         "A child you look after asked you to allow something. Open their page to answer.",
     )
-    .route(format!("/guardian/child/{link_id}"))
+    .route(format!("/guardian/child/{link_id}?request={request_id}"))
     .dedupe(format!("guardian_approval:{request_id}:requested"))
     .payload(serde_json::json!({ "request_id": request_id, "link_id": link_id }))
 }

@@ -35,49 +35,61 @@
     "search": "खोजें",
     "loading": "लोड हो रहा है…"
   },
+  "diagnostics": {
+    "enter": "डायग्नोस्टिक्स खोलें",
+    "enterTitle": "डायग्नोस्टिक्स खोलें?",
+    "enterMessage": "इस प्रोफ़ाइल से बाहर निकलने या उसे लॉक करने तक डायग्नोस्टिक्स तकनीकी उपकरण दिखाता है।",
+    "assessmentWarning": "आपका सक्रिय मूल्यांकन पहले समाप्त होगा। जहाँ समर्थित है वहाँ सहेजे गए उत्तर सुरक्षित रहते हैं, और प्रयास की सामान्य सीमाएँ व कूलडाउन लागू रहते हैं। डायग्नोस्टिक्स से कोई दंड नहीं लगता।",
+    "active": "डायग्नोस्टिक्स सक्रिय",
+    "reload": "पुनः लोड करें",
+    "devtools": "डेवलपर टूल",
+    "sentinel": "Sentinel लाइव दृश्य",
+    "installCli": "CLI इंस्टॉल करें",
+    "exit": "डायग्नोस्टिक्स से बाहर निकलें"
+  },
   "governanceGenesisImport": {
-    "openImport": "Import trust anchor",
-    "title": "Import governance trust anchor",
-    "subtitle": "Review the locator, retrieve the exact canonical genesis, inspect every trust fact, then explicitly pin it on this device.",
-    "locatorLabel": "Genesis locator",
+    "openImport": "ट्रस्ट एंकर आयात करें",
+    "title": "शासन ट्रस्ट एंकर",
+    "subtitle": "डिफ़ॉल्ट नेटवर्क का सत्यापित स्थापना दस्तावेज़ देखें, या किसी दूसरे समुदाय के जेनेसिस लोकेटर की समीक्षा करें।",
+    "locatorLabel": "जेनेसिस लोकेटर",
     "locatorPlaceholder": "alexandria://governance/genesis/…",
-    "locatorHint": "Reviewing a locator does not fetch content or trust a DAO.",
-    "reviewLocator": "Review locator",
-    "locatorFacts": "Locator facts",
-    "daoId": "DAO ID / genesis hash",
-    "contentHash": "Content hash",
-    "sources": "Content-addressed sources",
-    "qr": "Share this locator as a QR code",
-    "retrieveHint": "Retrieval checks the BLAKE3 content hash and every founding signature. It still does not pin the DAO.",
-    "retrieve": "Retrieve and verify",
-    "trustFacts": "Verified founding trust facts",
-    "name": "Name",
-    "scope": "Scope",
-    "rulesHash": "Rules hash",
-    "versions": "Protocol / rules versions",
-    "thresholds": "Committee / receipt / outcome thresholds",
-    "turnout": "Minimum eligible-voter turnout",
-    "approvalRule": "Proposal approval numerator / denominator",
-    "activation": "Consensus chain / epoch / height",
-    "activationTime": "Activation time",
-    "policyVersion": "Qualification policy version",
-    "resolvedFrom": "Retrieved from",
-    "issuers": "Accepted issuers",
-    "evidence": "Accepted assessment evidence",
-    "founders": "Seven founding members and keys",
-    "identityKey": "Identity key",
-    "consensusKey": "Consensus key",
-    "governanceKey": "Governance key",
-    "confirmLabel": "Type the full DAO ID to pin this trust anchor",
-    "confirmHint": "Pinning trusts these exact genesis bytes on this device. Discovery and software updates cannot replace them.",
-    "pin": "Pin trust anchor",
-    "pinned": "The governance trust anchor is now pinned on this device.",
-    "alreadyPinned": "These exact genesis bytes were already pinned on this device.",
-    "canonicalLocator": "Normalized locator (used for retrieval and the QR code)",
-    "coreHash": "Genesis core hash",
-    "envelopeHash": "Signed envelope hash",
-    "retrievedMismatch": "The retrieved genesis does not match the reviewed locator. Review the locator again.",
-    "equivalentAlreadyPinned": "An equivalent copy of this genesis with different signature bytes was already pinned on this device. The stored copy was kept.",
+    "locatorHint": "लोकेटर की समीक्षा करने से सामग्री नहीं मँगाई जाती और न ही किसी DAO पर भरोसा किया जाता है।",
+    "reviewLocator": "लोकेटर की समीक्षा करें",
+    "locatorFacts": "लोकेटर के तथ्य",
+    "daoId": "DAO ID / जेनेसिस हैश",
+    "contentHash": "सामग्री हैश",
+    "sources": "कंटेंट-एड्रेस्ड स्रोत",
+    "qr": "यह लोकेटर QR कोड के रूप में साझा करें",
+    "retrieveHint": "प्राप्ति में BLAKE3 सामग्री हैश और हर स्थापना हस्ताक्षर की जाँच होती है। फिर भी यह DAO को पिन नहीं करता।",
+    "retrieve": "प्राप्त करें और सत्यापित करें",
+    "trustFacts": "सत्यापित स्थापना ट्रस्ट तथ्य",
+    "name": "नाम",
+    "scope": "दायरा",
+    "rulesHash": "नियम हैश",
+    "versions": "प्रोटोकॉल / नियम संस्करण",
+    "thresholds": "समिति / रसीद / परिणाम सीमाएँ",
+    "turnout": "न्यूनतम पात्र-मतदाता भागीदारी",
+    "approvalRule": "प्रस्ताव अनुमोदन अंश / हर",
+    "activation": "सहमति चेन / एपॉक / ब्लॉक ऊँचाई",
+    "activationTime": "सक्रियण समय",
+    "policyVersion": "योग्यता नीति संस्करण",
+    "resolvedFrom": "यहाँ से प्राप्त",
+    "issuers": "स्वीकृत जारीकर्ता",
+    "evidence": "स्वीकृत मूल्यांकन साक्ष्य",
+    "founders": "सात स्थापक सदस्य और कुंजियाँ",
+    "identityKey": "पहचान कुंजी",
+    "consensusKey": "सहमति कुंजी",
+    "governanceKey": "शासन कुंजी",
+    "confirmLabel": "इस ट्रस्ट एंकर को पिन करने के लिए पूरा DAO ID टाइप करें",
+    "confirmHint": "पिन करने से इस डिवाइस पर ये ठीक वही जेनेसिस बाइट्स भरोसेमंद बन जाते हैं। खोज और सॉफ़्टवेयर अपडेट इन्हें बदल नहीं सकते।",
+    "pin": "ट्रस्ट एंकर पिन करें",
+    "pinned": "शासन ट्रस्ट एंकर अब इस डिवाइस पर पिन है।",
+    "alreadyPinned": "ये ठीक वही जेनेसिस बाइट्स इस डिवाइस पर पहले से पिन थे।",
+    "canonicalLocator": "सामान्यीकृत लोकेटर (प्राप्ति और QR कोड के लिए उपयोग)",
+    "coreHash": "जेनेसिस कोर हैश",
+    "envelopeHash": "हस्ताक्षरित एन्वेलप हैश",
+    "retrievedMismatch": "प्राप्त जेनेसिस समीक्षित लोकेटर से मेल नहीं खाता। लोकेटर फिर से जाँचें।",
+    "equivalentAlreadyPinned": "इस जेनेसिस की एक समतुल्य प्रति, अलग हस्ताक्षर बाइट्स के साथ, इस डिवाइस पर पहले से पिन थी। सहेजी गई प्रति रखी गई।",
     "defaultNetwork": "डिफ़ॉल्ट नेटवर्क का शासन",
     "defaultPinned": "इस प्रोफ़ाइल के लिए पिन किया गया",
     "defaultAvailable": "इस प्रोफ़ाइल के लिए उपलब्ध",
@@ -102,8 +114,8 @@
     "systemHint": "अपने डिवाइस की भाषा का अनुसरण करें।"
   },
   "unreviewedBanner": {
-    "message": "यह अनुवाद मशीन द्वारा तैयार किया गया है और अभी तक इसकी समीक्षा नहीं हुई है। कुछ गलत लग रहा है? आप सेटिंग्स में वापस अंग्रेज़ी पर स्विच कर सकते हैं।",
-    "dismiss": "समझ गया"
+    "message": "इस मशीनी अनुवाद की समीक्षा बाकी है। सेटिंग्स में फिर से अंग्रेज़ी चुन सकते हैं।",
+    "dismiss": "ठीक है"
   },
   "empty": {
     "title": "यहाँ अभी कुछ नहीं है"
@@ -123,6 +135,11 @@
     "monthPlaceholder": "माह",
     "yearPlaceholder": "वर्ष"
   },
+  "notFound": {
+    "title": "यह पेज मौजूद नहीं है",
+    "body": "यह लिंक Alexandria के पुराने संस्करण से हो सकता है, या पता गलत टाइप हुआ हो सकता है।",
+    "goHome": "होम पर जाएँ"
+  },
   "contentSync": {
     "checking": "नए कोर्स देखे जा रहे हैं…",
     "added": "{count} नया कोर्स | {count} नए कोर्स",
@@ -141,6 +158,8 @@
     "geminiNotice": "Google की Gemini API की शर्तें 18 साल या उससे ज़्यादा उम्र के उपयोगकर्ताओं के लिए हैं और ऐसे ऐप में इसके इस्तेमाल की अनुमति नहीं देतीं जिन्हें 18 साल से कम उम्र के लोग इस्तेमाल कर सकते हैं। Alexandria हर उम्र के शिक्षार्थी इस्तेमाल करते हैं, इसलिए जाँच लें कि आपका इस्तेमाल Google की शर्तों के अनुरूप है। 18 साल से कम उम्र के शिक्षार्थी इसे यहाँ इस्तेमाल नहीं कर सकते।"
   },
   "tour": {
+    "choose": "आप पहले किस मोड के बारे में जानना चाहते हैं?",
+    "failed": "टूर शुरू नहीं हो सका। फिर से कोशिश करें।",
     "title": "Alexandria कैसे काम करता है",
     "skip": "छोड़ें",
     "sentinel": {
@@ -177,6 +196,18 @@
       "learnerSearch": {
         "title": "कुछ भी खोजें",
         "body": "कहीं से भी कौशल, कोर्स और लोग खोजें।"
+      },
+      "workspace": {
+        "title": "कार्यक्षेत्र",
+        "body": "अपने कोर्स, लक्ष्यों और कक्षाओं के निजी दृश्य बदलें। सब कुछ फिर से देखने के लिए सभी चुनें।"
+      },
+      "learnerLearn": {
+        "title": "सीखें",
+        "body": "पाठ जारी रखें, कोर्स और ट्यूटोरियल खोजें या सहेजी गई सामग्री देखें।"
+      },
+      "learnerLive": {
+        "title": "लाइव",
+        "body": "आगामी सत्र, कक्षाएँ और ट्यूशन देखें।"
       },
       "learnerAsk": {
         "title": "पूछें",
@@ -272,6 +303,14 @@
       "backup": "कुछ भी क्लाउड पर बैकअप नहीं होता। डिवाइस बदलने से पहले सेटिंग्स से बैकअप लें।",
       "again": "इसे फिर से सहायता में पाएँ।",
       "done": "समझ गया"
+    },
+    "offer": {
+      "title": "एक छोटा टूर लेंगे?",
+      "learner": "क्या कहाँ है, और आप कब ऑनलाइन हैं यह कौन देखता है।",
+      "instructor": "आपके कोर्स, इनबॉक्स और कक्षाएँ कहाँ हैं।",
+      "guardian": "बच्चे, योजनाएँ और अलर्ट कहाँ हैं, और बच्चे कब ऑनलाइन हैं यह कौन देखता है।",
+      "start": "दिखाएँ",
+      "later": "नहीं, धन्यवाद"
     }
   },
   "byline": {
@@ -335,5 +374,16 @@
       "evaluate": "दृष्टिकोणों की समीक्षा करना और तकनीकी निर्णयों का समर्थन करना।",
       "create": "मौलिक सिस्टम, प्रमाण या नए समाधान डिज़ाइन करना।"
     }
+  },
+  "statusBadge": {
+    "draft": "ड्राफ़्ट",
+    "published": "प्रकाशित",
+    "archived": "संग्रहित",
+    "active": "सक्रिय",
+    "completed": "पूर्ण",
+    "dropped": "छोड़ा गया",
+    "pending": "लंबित",
+    "reviewing": "समीक्षाधीन",
+    "failed": "विफल"
   }
 }

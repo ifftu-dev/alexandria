@@ -190,7 +190,7 @@
     "consentDescription": "లిఖిత ప్రతి, రికార్డింగ్, Sentinel, కెమెరాకు ప్రతి ఒక్కరూ విడివిడిగా ఎంచుకుంటారు. గది ప్రారంభమైనంత మాత్రాన ఇవ్వని అనుమతి లభించదు.",
     "retention": "నిల్వ వ్యవధి",
     "transcriptState": "లిఖిత ప్రతి {state}",
-    "sentinelState": "Sentinel {state}",
+    "sentinelState": "సెంటినెల్ {state}",
     "on": "ఆన్",
     "off": "ఆఫ్",
     "criteria": "ఇంటర్వ్యూ ప్రమాణాలు",

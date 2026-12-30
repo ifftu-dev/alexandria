@@ -19,7 +19,10 @@
     "tutoring": "Tutorat",
     "children": "Enfants",
     "ask": "Demander",
-    "opportunities": "Opportunités"
+    "opportunities": "Opportunités",
+    "planner": "Planning",
+    "learn": "Apprendre",
+    "live": "En direct"
   },
   "more": {
     "title": "Plus",
@@ -27,7 +30,6 @@
     "featured": "Explorer et communauté",
     "destinations": "Autres destinations",
     "accountAndTools": "Compte et outils",
-    "customizeHint": "Choisissez les destinations à conserver dans votre barre de navigation.",
     "customizeAction": "Personnaliser la navigation",
     "discussionsDesc": "Discussions et débats entre pairs qualifiés par des certifications.",
     "communityDesc": "Groupes communautaires, gouvernance et normes partagées.",
@@ -56,7 +58,11 @@
     "guardianProgressEmpty": "Aucun résumé de progression d’enfant reçu pour le moment.",
     "guardianAlertsEmpty": "Aucune demande d’aide ni alerte de tuteur en attente.",
     "openAllNotifications": "Ouvrir toutes les notifications",
-    "opportunitiesDesc": "Les offres que vous avez ouvertes, et l’écart pour chacune."
+    "opportunitiesDesc": "Les offres que vous avez ouvertes, et l’écart pour chacune.",
+    "learnDesc": "Vos cours, tutoriels et contenus enregistrés.",
+    "liveDesc": "Appels en direct, classes et tutorat.",
+    "find": "Trouver une destination",
+    "noMatches": "Aucun résultat"
   },
   "goalsBar": {
     "openSkills": "Ouvrir Compétences et graphe",
@@ -73,7 +79,7 @@
     "memberCount": "aucun membre | {count} membre | {count} membres"
   },
   "status": {
-    "active": "Active",
+    "active": "Actif",
     "ended": "Terminée",
     "cancelled": "Annulée"
   },
@@ -88,7 +94,7 @@
     "expandSidebar": "Développer la barre latérale",
     "collapseSidebar": "Réduire la barre latérale",
     "goBack": "Revenir en arrière",
-    "goForward": "Avancer",
+    "goForward": "Aller en avant",
     "forward": "Suivant",
     "openSearch": "Ouvrir la recherche",
     "searchPlaceholder": "Rechercher des compétences, cours, groupes communautaires…",
@@ -112,7 +118,7 @@
   },
   "userMenu": {
     "ariaLabel": "Menu du compte de {name}",
-    "defaultName": "vous",
+    "defaultName": "votre profil",
     "anonymous": "Anonyme",
     "myProfile": "Mon profil",
     "interviews": "Entretiens",
@@ -122,6 +128,7 @@
     "mySkills": "Mes compétences",
     "myReputation": "Ma réputation",
     "sentinel": "Sentinel",
+    "activityLog": "Journal d’activité",
     "community": "Communauté",
     "settings": "Paramètres",
     "helpSafety": "Aide et sécurité",
@@ -134,5 +141,27 @@
     "tutoring": "Tutorat",
     "classes": "Classes",
     "skills": "Compétences"
+  },
+  "learn": {
+    "mine": "Mon apprentissage",
+    "saved": "Enregistré",
+    "practiceTitle": "Entraînement",
+    "practiceDesc": "Questions de rappel, cartes mémoire et vos notes.",
+    "allTitle": "Tout votre apprentissage",
+    "allDesc": "Cours terminés, certifications et progression.",
+    "liveTitle": "Étudier ensemble",
+    "liveDesc": "Classes et séances de tutorat.",
+    "savedEmptyTitle": "Rien d’enregistré pour l’instant",
+    "savedEmptyBody": "Les notes et questions enregistrées dans une leçon apparaissent ici.",
+    "notes": "Notes",
+    "fromChats": "De vos discussions"
+  },
+  "live": {
+    "upcoming": "À venir",
+    "now": "En ce moment",
+    "planned": "Séances prévues",
+    "emptyTitle": "Rien à venir",
+    "emptyBody": "Les appels ouverts, entretiens et séances prévues apparaissent ici.",
+    "join": "Rejoindre avec une invitation"
   }
 }

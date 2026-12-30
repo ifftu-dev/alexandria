@@ -23,7 +23,10 @@ for (const [width, theme] of [[320, 'dark'], [430, 'light'], [1280, 'light']] as
     await expect(page).toHaveURL(/instructor\/courses/)
     const nav = width < 640 ? page.locator('nav').filter({ has: page.getByRole('button', { name: 'Team', exact: true }) }) : page.locator('aside')
     await nav.getByText('Team', { exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Teaching team' })).toBeVisible()
+    // On a phone the top bar names the page, so the page heading is not repeated.
+    if (width < 640) await expect(page.getByRole('banner').getByRole('heading', { level: 1, name: 'Team', exact: true })).toBeVisible()
+    else await expect(page.getByRole('heading', { level: 1, name: 'Teaching team' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
     await nav.getByText('Inbox', { exact: true }).click()
     await page.getByRole('link', { name: /Claim and open/ }).click()
     await page.getByRole('button', { name: /Inspect roots.png/ }).click()

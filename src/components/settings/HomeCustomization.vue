@@ -10,10 +10,12 @@ import LearningAnalyticsPanel from '@/components/learn/LearningAnalyticsPanel.vu
 import RevisionDeckPanel from '@/components/learn/RevisionDeckPanel.vue'
 import StudyPlannerPanel from '@/components/learn/StudyPlannerPanel.vue'
 import AppearancePanel from './AppearancePanel.vue'
+import ChatEntryChoice from './ChatEntryChoice.vue'
 import KeyboardGesturesSettingsPanel from './KeyboardGesturesSettingsPanel.vue'
 import LanguageSelector from './LanguageSelector.vue'
 import HomeSectionsPanel from './HomeSectionsPanel.vue'
 import NavigationPersonalizationPanel from './NavigationPersonalizationPanel.vue'
+import ProgressColorChoice from './ProgressColorChoice.vue'
 import WidgetConfigPanel from './WidgetConfigPanel.vue'
 import WorkspacesPanel from './WorkspacesPanel.vue'
 
@@ -94,7 +96,11 @@ const cardLayouts = [
       </template>
       <NavigationPersonalizationPanel v-else-if="key === 'navigation'" :mobile-only="isMobilePlatform" include-mobile-landing />
       <WorkspacesPanel v-else-if="key === 'workspaces'" />
-      <AppearancePanel v-else-if="key === 'appearance' && tab === key" />
+      <div v-else-if="key === 'appearance' && tab === key" class="space-y-7">
+        <AppearancePanel />
+        <ProgressColorChoice />
+        <ChatEntryChoice />
+      </div>
       <LanguageSelector v-else-if="key === 'language' && tab === key" />
       <div v-else-if="key === 'learning'" class="space-y-4">
         <section class="card space-y-4 p-4 sm:p-5">

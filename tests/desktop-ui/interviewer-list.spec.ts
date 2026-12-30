@@ -2,7 +2,11 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function open(page: Page, query = '') {
   await page.goto(`/tests/desktop-ui/?screen=interviewer-list${query}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Interview assistant' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New interview' }).first()).toBeVisible()
+  // The shell's top bar names the page on a phone, so the page leaves its heading out.
+  const heading = page.getByRole('heading', { level: 1, name: 'Interview assistant' })
+  if (page.viewportSize()!.width < 768) await expect(heading).toHaveCount(0)
+  else await expect(heading).toBeVisible()
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -78,7 +82,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect(buttonBox!.y + buttonBox!.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height + 1)
       expect(buttonBox!.height).toBeGreaterThanOrEqual(44)
 
-      // First row starts well within the first screen and stays compact (~72px).
+      // First row starts well within the first screen and stays compact (two summary lines at most).
       const firstRow = page.locator('[data-testid=interview-row]').first()
       await expect(firstRow).toBeVisible()
       const rowBox = await firstRow.boundingBox()
@@ -87,6 +91,9 @@ for (const theme of ['light', 'dark'] as const) {
       expect(rowBox!.y + rowBox!.height).toBeLessThan(844)
       expect(rowBox!.height).toBeGreaterThanOrEqual(68)
       expect(rowBox!.height).toBeLessThanOrEqual(96)
+      // Its whole summary shows: status, candidate, date and criteria, none cut off.
+      for (const part of ['Draft', 'Amina Patel', '2 criteria']) await expect(firstRow.getByText(part)).toBeVisible()
+      expect(await firstRow.locator('p, h3, p > span').evaluateAll(parts => parts.filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline').length)).toBe(0)
 
       // Delete button is reachable by name and meets 44x44 touch target.
       const deleteButton = page.getByRole('button', { name: 'Delete Frontend architecture' })

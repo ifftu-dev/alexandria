@@ -47,13 +47,17 @@
         "label": "全部设置",
         "desc": "此账户的每一项设置"
       },
+      "integrity": {
+        "label": "诚信",
+        "desc": "被监控的会话以及你保留的证据"
+      },
       "organisations": {
         "label": "组织",
         "desc": "谁可以查看你的技能，以及各组织向你提出了哪些请求"
       },
       "assistants": {
-        "label": "Assistant access",
-        "desc": "External AI assistants that can read this profile"
+        "label": "助手访问",
+        "desc": "可读取此个人资料的外部 AI 助手"
       }
     }
   },
@@ -81,7 +85,7 @@
     "published": "已发布！",
     "error": "错误：{msg}",
     "avatarLabel": "个人头像",
-    "avatarHint": "由随机种子生成的独特几何艺术卡片。",
+    "avatarHint": "创建一个角色，或选择 Folio 画作。",
     "shuffleAvatar": "随机换一张"
   },
   "account": {
@@ -148,7 +152,18 @@
     "pressKeys": "按下按键…",
     "resetToDefault": "恢复默认",
     "reset": "重置",
+    "shortcutsModalTitle": "键盘快捷键",
+    "shortcutsModalHint": "可在“设置 → 个性化”中重新设置任意快捷键。",
     "shortcutNames": {
+      "search": "搜索",
+      "toggle-sidebar": "显示或隐藏侧边栏",
+      "settings": "打开设置",
+      "nav-back": "后退",
+      "nav-forward": "前进",
+      "focus-search": "聚焦搜索框",
+      "switch-profile": "切换用户",
+      "toggle-mode": "切换学员/讲师模式",
+      "shortcuts-help": "显示键盘快捷键",
       "toggle-chat": "打开或关闭聊天"
     },
     "input": {
@@ -259,7 +274,7 @@
     "knownFlawed": "已知问题",
     "statusPending": "审核待处理",
     "requires": "需要",
-    "requiredBy": "被以下所需",
+    "requiredBy": "被以下项需要",
     "enabled": "已启用",
     "donate": "捐赠",
     "uninstall": "卸载",
@@ -286,8 +301,8 @@
     "noSkills": "该学习者未声明任何技能。",
     "feedback": "反馈",
     "feedbackPlaceholder": "告诉学习者哪里做得好，哪里需要改进…",
-    "postReview": "发布评阅",
-    "reviewFailed": "发布评阅失败：{msg}"
+    "postReview": "发布审阅",
+    "reviewFailed": "发布审阅失败：{msg}"
   },
   "guardian": {
     "title": "我的监护人",
@@ -320,15 +335,15 @@
     "reset": "重置",
     "syncNote": "标记为“同步”的设置会自动传到你的其他设备。标记为“设备”的设置仅保留在此设备上。",
     "deleteVault": {
-      "title": "删除此保险库",
+      "title": "删除此钱包",
       "description": "从此设备永久清除此个人资料、加密密钥及所有本地数据。需要输入当前密码以确认。",
-      "button": "删除保险库…",
-      "modalTitle": "删除此保险库",
-      "warning": "这将从此设备永久清除你的保险库和所有本地数据。若以后需要恢复账号，请务必提前备份恢复短语。",
-      "enterPassword": "输入当前保险库密码以确认删除。",
+      "button": "删除钱包…",
+      "modalTitle": "删除此钱包",
+      "warning": "这将从此设备永久清除你的钱包和所有本地数据。若以后需要恢复账号，请务必提前备份恢复短语。",
+      "enterPassword": "输入当前钱包密码以确认删除。",
       "enterPin": "输入当前 PIN 码以确认删除。",
-      "confirm": "永久删除保险库",
-      "wrongPassword": "密码或 PIN 码错误，保险库未被删除。"
+      "confirm": "永久删除钱包",
+      "wrongPassword": "密码或 PIN 码错误，钱包未被删除。"
     }
   },
   "export": {
@@ -342,26 +357,26 @@
     "tryAgain": "重试"
   },
   "assistants": {
-    "title": "Assistant access",
-    "intro": "Connect an external MCP assistant, such as Claude Code, to this profile. You choose what it may read; drafts it proposes wait for your approval in Workflows → Runs.",
-    "unavailable": "Local assistant access is unavailable. It currently requires Alexandria running on macOS or Linux.",
-    "name": "Assistant name",
-    "permissions": "Permissions",
+    "title": "助手访问",
+    "intro": "将外部 MCP 助手（例如 Claude Code）连接到此个人资料。你可以选择它能读取的内容；它提出的草稿需在“工作流 → 运行”中等待你批准。",
+    "unavailable": "本地助手访问目前不可用，需要 Alexandria 在 macOS 或 Linux 上运行。",
+    "name": "助手名称",
+    "permissions": "权限",
     "draftsScope": "Allow reading your course titles, text lessons, instructor instructions and selected source notes.",
-    "credentialsScope": "Read your credentials: issuer, skill, dates and revocation status. The signed credential documents themselves are never shared.",
-    "proposeScope": "Also allow submitting lesson proposals for my review.",
-    "expiry": "Access expires after one hour and is revoked when you lock, switch profiles or close Alexandria. Your assistant may send what it reads to its model provider.",
-    "grant": "Grant access for one hour",
-    "ready": "Access granted",
-    "setup": "Add this server configuration to your MCP client.",
-    "setupHelp": "Use the full path to the built alexandria-mcp executable if it is not on your PATH. Keep Alexandria open. The private connection file contains the grant; do not share it.",
-    "scopeLearning": "Published courses",
-    "scopeDrafts": "Read drafts",
-    "scopeCredentials": "Credentials",
-    "scopePropose": "Propose drafts",
-    "expiresAt": "Expires {time}",
-    "revoke": "Revoke access",
-    "none": "No active assistant grants.",
+    "credentialsScope": "读取你的凭证：颁发方、技能、日期和撤销状态。已签名的凭证文件本身永远不会分享。",
+    "proposeScope": "同时允许提交课程草稿以供我审阅。",
+    "expiry": "访问权限一小时后过期；锁定、切换个人资料或关闭 Alexandria 时会被撤销。你的助手可能会将其读取的内容发送给其模型服务商。",
+    "grant": "授予一小时访问权限",
+    "ready": "已授予访问权限",
+    "setup": "将此服务器配置添加到你的 MCP 客户端。",
+    "setupHelp": "如果 alexandria-mcp 可执行文件不在 PATH 中，请使用其完整路径。请保持 Alexandria 开启。私有连接文件包含该授权，请勿分享。",
+    "scopeLearning": "已发布的课程",
+    "scopeDrafts": "读取草稿",
+    "scopeCredentials": "凭证",
+    "scopePropose": "提交草稿",
+    "expiresAt": "{time} 过期",
+    "revoke": "撤销访问",
+    "none": "目前没有有效的助手授权。",
     "learningContent": "读取已发布的课程：课程目录、课程大纲、课程文本和视频章节。每小时最多可从其他节点获取 20 节未存储在这台设备上的课程。测验和测评永远不会被分享。",
     "privateSkillsScope": "包括你在技能图谱中设为私密的技能。默认关闭。",
     "verifyScope": "验证别人向你出示的证书。这会记录该出示已被查看，因此不能被接受两次。",
@@ -405,6 +420,7 @@
     "allLearningDesc": "显示你所有课程、目标和班级的默认视图。",
     "activeLabel": "当前工作区",
     "switchLabel": "工作区",
+    "manage": "管理工作区",
     "createTitle": "创建工作区",
     "nameLabel": "工作区名称",
     "namePlaceholder": "例如：备考、乐理、职场技能",
@@ -447,15 +463,15 @@
     "roleBadge": "角色：{role}",
     "matchingSettings": "匹配的设置",
     "openSection": "打开分组",
-    "protectedBadge": "Protected",
-    "manageInPanel": "Open panel",
-    "dedicatedPanelOnly": "Managed in its section",
-    "secretUnset": "Not set",
-    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
-    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
-    "confirmRelaxTitle": "Confirm resetting protected setting",
-    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
-    "confirmRelaxAction": "Reset setting"
+    "protectedBadge": "受保护",
+    "manageInPanel": "打开面板",
+    "dedicatedPanelOnly": "在其所属分区中管理",
+    "secretUnset": "未设置",
+    "protectedSkippedNotice": "{count} 项受保护的隐私、安全、插件、AI、分享、诚信或技能图设置保持不变。",
+    "undoStaleWarning": "撤销已取消，因为重置后有 {count} 项设置发生了变化。",
+    "confirmRelaxTitle": "确认重置受保护的设置",
+    "confirmRelaxBody": "重置“{label}”可能会放宽隐私、安全或保障限制。是否继续？",
+    "confirmRelaxAction": "重置设置"
   },
   "navigation": {
     "title": "导航",
@@ -556,7 +572,23 @@
       "search": "在搜索中",
       "floating": "悬浮按钮",
       "hidden": "隐藏"
-    }
+    },
+    "highlightLabel": "强调色",
+    "depthLabel": "深色样式",
+    "depthPitch": "近黑",
+    "depthBlack": "纯黑",
+    "sight": "更易看清",
+    "progressShort": "封面上的进度",
+    "tabs": {
+      "label": "个性化",
+      "look": "外观",
+      "reading": "阅读",
+      "home": "首页",
+      "navigation": "导航",
+      "shortcuts": "快捷键"
+    },
+    "syncedShort": "你的所有设备",
+    "deviceShort": "仅此设备"
   },
   "dashboard": {
     "title": "首页仪表盘",

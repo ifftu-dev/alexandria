@@ -38,6 +38,7 @@
     "hero": {
       "previousSlide": "Curso anterior",
       "nextSlide": "Curso siguiente",
+      "focusCta": "Concentrarse en aprender",
       "resumeLesson": "Continuar lección · {title}",
       "lastActivity": "Última actividad {when}",
       "position": "{current} / {total}",
@@ -116,6 +117,9 @@
     },
     "goals": {
       "title": "Tus metas",
+      "choose": "Elige una meta",
+      "all": "Todas las metas",
+      "viewPath": "Ver ruta",
       "viewAll": "Ver todas",
       "next": "Siguiente: {name}",
       "ready": "Estás listo 🎉",
@@ -164,6 +168,17 @@
       "label": "Disposición de tarjetas",
       "row": "En fila",
       "stacked": "Apiladas"
+    },
+    "arrival": {
+      "title": "Ya estás dentro, {name}",
+      "titlePlain": "Ya estás dentro",
+      "forGoal": "Te acerca a tu meta: {goal}",
+      "firstCourse": "Un curso para empezar",
+      "view": "Ver curso",
+      "setGoal": "Elegir una meta",
+      "teach": "Crear un curso",
+      "tour": "Enséñame la app",
+      "dismiss": "Descartar"
     }
   },
   "reputation": {
@@ -272,6 +287,7 @@
       "probePolicy": "Preguntas de seguimiento",
       "noMinimum": "Sin mínimo",
       "coverageTitle": "Qué cubre una credencial emitida con esta política",
+      "custodyDevice": "Los dispositivos de los candidatos guardan las respuestas. Un rol en este dispositivo solo puede tener esa custodia de respuestas, y sus credenciales lo indican.",
       "generatedProbeLabel": "Conexión de modelo",
       "generatedProbeOff": "Desactivadas",
       "generatedProbeNone": "No hay conexiones de modelo configuradas en este dispositivo.",
@@ -502,7 +518,7 @@
     },
     "recovery": {
       "heading": "La recuperación de cuenta es independiente",
-      "subtitle": "Tu identidad criptográfica y tu cartera se recuperan únicamente con tu frase de recuperación de 24 palabras, nunca desde una copia de preferencias.",
+      "subtitle": "Tu identidad criptográfica y tu monedero se recuperan únicamente con tu frase de recuperación de 24 palabras, nunca desde una copia de preferencias.",
       "boundaryTitle": "Por qué las copias de preferencias y la recuperación de cuenta están separadas",
       "prefBackupCovers": "Las copias cifradas de preferencias solo guardan ajustes portables de interfaz, aprendizaje, chat e integridad. No contienen claves privadas, frases semilla, claves API, permisos, consentimientos ni diseños locales.",
       "accountRecoveryCovers": "La recuperación de cuenta usa tu frase BIP-39 de 24 palabras guardada en tu bóveda local cifrada. Exportarla requiere volver a introducir la contraseña con límite de intentos.",
@@ -522,8 +538,71 @@
     }
   },
   "activityLog": {
+    "title": "Registro de actividad",
+    "subtitle": "Cada registro de aprendizaje que Alexandria ha escrito sobre ti en este dispositivo. Los registros te identifican por tu DID y permanecen aquí salvo que los envíes o los compartas.",
+    "size": {
+      "label": "Tamaño del registro",
+      "records": "{count} registro | {count} registros",
+      "used": "{used} de {limit}",
+      "bytes": "{size} B",
+      "kilobytes": "{size} KB",
+      "megabytes": "{size} MB",
+      "interactions": "Respuestas de paquetes: {count}",
+      "explain": "Al superar el límite, primero se eliminan las respuestas de paquetes más antiguas y cada intento de una actividad se conserva como un resumen."
+    },
+    "actions": {
+      "export": "Exportar",
+      "exportHint": "Guarda un archivo con sentencias xAPI estándar y una firma hecha con tu clave, para que quien lo reciba pueda comprobar que vienen de ti sin cambios.",
+      "deleteSelected": "Eliminar seleccionados ({count})",
+      "deleteAll": "Eliminar todo",
+      "showMore": "Mostrar más"
+    },
+    "exported": "Se exportó {count} registro con tu firma. | Se exportaron {count} registros con tu firma.",
+    "exportFailed": "No se pudo realizar la exportación: {error}",
+    "loadFailed": "No se pudo leer el registro de actividad: {error}",
+    "deleteFailed": "No se eliminó nada: {error}",
+    "list": {
+      "label": "Registros de aprendizaje"
+    },
+    "row": {
+      "select": "Seleccionar {what}",
+      "delete": "Eliminar este registro",
+      "response": "Respuesta",
+      "summary": "Resumen",
+      "score": "Puntuación {score}",
+      "percent": "{percent} del curso",
+      "unknownCourse": "Curso {id}"
+    },
+    "verbs": {
+      "registered": "Inscrito",
+      "launched": "Abierto",
+      "progressed": "Avanzó",
+      "completed": "Completado",
+      "passed": "Aprobado",
+      "failed": "Suspendido",
+      "scored": "Puntuado",
+      "responded": "Respondió",
+      "voided": "Retirado",
+      "satisfied": "Cumplió los requisitos",
+      "abandoned": "Dejado sin terminar"
+    },
+    "confirm": {
+      "oneTitle": "¿Eliminar este registro?",
+      "someTitle": "¿Eliminar {count} registro? | ¿Eliminar {count} registros?",
+      "allTitle": "¿Eliminar todos los registros?",
+      "one": "Se elimina de este dispositivo. Un registro pendiente de envío no se envía; un registro ya enviado permanece con quien lo recibió.",
+      "many": "Se eliminan de este dispositivo. Los registros pendientes de envío no se envían; los ya enviados permanecen con quienes los recibieron.",
+      "delete": "Eliminar"
+    },
     "sendFailures": {
+      "label": "Problemas de envío",
+      "summary": "{count} registro fue rechazado por un destinatario en su último intento. Los registros que no se envían permanecen aquí; revisa el destino o el recurso compartido al que iban. | {count} registros fueron rechazados por un destinatario en su último intento. Los registros que no se envían permanecen aquí; revisa el destino o el recurso compartido al que iban.",
+      "row": "Rechazado por un destinatario tras {attempts} intento: {error} | Rechazado por un destinatario tras {attempts} intentos: {error}",
       "notSent": "No se envió a un registro compartido: trata de una actividad que no pertenece al curso."
+    },
+    "empty": {
+      "title": "Todavía no hay registros de aprendizaje",
+      "description": "Los registros aparecen aquí a medida que te inscribes en cursos y los trabajas."
     }
   }
 }

@@ -1,7 +1,7 @@
 # Assessment → credential → Cloud demo: setup
 
 Status: live
-Updated: 2026-12-20
+Updated: 2026-12-30
 
 The demo runs Alexandria and Alexandria Cloud side by side on one machine. It
 shows:
@@ -27,11 +27,10 @@ It does not need Jev or an AI provider key.
 1. **Alexandria.** Open the installed app (built from this repository) and
    unlock the demo profile. Profile activation runs migrations and the bundled
    seeds automatically: the public taxonomy, synonyms, goal templates, question
-   banks and items, bootstrap trust data, all nine bundled plugins, eleven
-   profile-owned course drafts (eight examples, Plugins Showcase and two video
-   labs) and three classroom templates. This happens on profile creation,
-   mnemonic restore and unlock; locked profiles are seeded on their next
-   unlock. There is no `db seed` CLI command. Unlock must succeed before
+   banks and items, bootstrap trust data and all nine bundled plugins. This
+   happens on profile creation, mnemonic restore and unlock; locked profiles
+   are seeded on their next unlock. Example courses and classrooms are added
+   only on request; see [Seeded content](#seeded-content). There is no `db seed` CLI command. Unlock must succeed before
    assessment content is ready. Existing attempts and credentials are kept.
 2. **Cloud.** Start Docker Desktop. From the Cloud checkout run
    `scripts/demo-assessment.sh` and wait for "listening on 127.0.0.1:8787".
@@ -145,17 +144,40 @@ copy of the previous application bundle; the installation receipt says where.
 
 ## Seeded content
 
+New profiles start empty. Example content is added only when someone asks for
+it, and stays on that device:
+
+| | Test-data picker | Instructor example loaders |
+|---|---|---|
+| Where | **Settings → Developer → Test data**, in published alphas on a test network, debug builds and `dev-seeding` builds | **Instructor → My courses**, in every build |
+| Courses | Ten example courses, two video courses, seven tutorials | The ten example courses |
+| Discussions | Ten example threads with comments and votes, six prompt drafts | None |
+| Classes | Three classrooms you own, three example classes you have joined | None |
+| Governance | The demo council, on test networks, and nine proposal drafts | None |
+
+Neither path publishes anything to the network. The former automatic rollout on
+profile activation is off (`AUTO_SEED_DEMO_CONTENT` in
+`src-tauri/src/commands/demo_courses.rs`). Examples that an earlier version
+installed stay in their profile, with any edits.
+
+### Sharing a seeded course with another device
+
+Seeded courses are ordinary drafts. To test distribution between devices, open
+one under **Instructor → My courses** and publish it with the normal signed
+publication flow. Connected devices then find it in their catalogue. Seeding a
+course, or opening it, never publishes it. Example threads, joined classes and
+the demo council cannot be published.
+
 ### Instructor drafts and the plugin showcase
 
-Switch to **Instructor → My courses**. The example drafts (inline lessons and
-quizzes) and Plugins Showcase are already installed for the current profile.
+Switch to **Instructor → My courses**. The example drafts (lessons,
+quizzes and video clips) and Plugins Showcase are there once loaded.
 **Load example courses** and **Load plugin showcase**, in the dashed row at the
-foot of the list, restore anything missing or retry plugin installation; repeating an import or unlocking again keeps
-edits. Publishing uses the normal signed publication flow. Retired placeholder
+foot of the list, add them; repeating an import keeps edits. Publishing uses the normal signed publication flow. Retired placeholder
 media, fabricated personas and learner results are not imported.
 
-Plugins Showcase has six plugin lessons; activation installs the bundled
-manifests, UI and graders. Open **Plugins Showcase → Review → Preview**, then
+Plugins Showcase has twelve plugin lessons and three video lessons; each plugin installs when a learner
+enrols or opens its lesson. Open **Plugins Showcase → Review → Preview**, then
 **Prepare and enroll** and **Continue learning**. Microphone access is
 requested only when a music lesson needs it. No scores, credentials or reviews
 are seeded.
@@ -174,7 +196,9 @@ text/link/video threads, nested comments (eight levels), one up/down vote per
 DID, new/top/most-discussed sorting, author edits, tombstone deletion and
 signed reports. Reports do not remove posts automatically. Posting and
 commenting use the topic qualification checker. The seven read-only example
-viewpoints are gone; activation deletes only those known bundled rows. Old
+viewpoints are gone; activation deletes only those known bundled rows. The
+test-data picker can add local example threads (see
+[Development test-data picker](#development-test-data-picker)). Old
 `/opinions` links still work; navigation uses `/discussions`.
 
 The pinned demo policy trusts the `demo` profile's public DID
@@ -212,8 +236,8 @@ imported back into the learner profile with the policy satisfied.
 ### Classrooms, live rooms and video labs
 
 Three owned classrooms (Algorithms Study Group, Web Development Cohort, Design
-Critique Circle) provide seven starter channels. Only the current user is a
-member; there are no invented conversations, participants or past calls.
+Critique Circle) provide seven starter channels. The current user owns them;
+the picker adds demo members to two of them.
 Classrooms and live tutoring fill the content area; on phone and tablet,
 channels and members open as drawers.
 
@@ -226,18 +250,58 @@ an explanation rather than claiming the host ended.
 
 **Algorithm Essentials — Video Lab** and **Web Foundations — Video Lab** each
 have four narrated videos and four transcript lessons; use **Prepare and
-enroll**. The 15 MP4s (eight lessons, seven retained discussion clips) ship
-with the binary, are copied into each profile's content store, and are pinned
-for offline playback. They are labelled AI-generated with synthetic narration.
-Sources and transcripts are in `demo-world/content/resources.json`; regenerate
-on macOS with Python + Pillow, FFmpeg and `scripts/generate-demo-videos.py`.
+enroll**. Two kinds of video ship with the binary:
+
+- 36 narrated MP4s: eight of these lessons, 21 English course lessons and seven
+  retained discussion clips. They are labelled AI-generated with synthetic
+  narration. Sources and transcripts are in
+  `demo-world/content/resources.json` and `english-videos.json`; regenerate the
+  former on macOS with Python + Pillow, FFmpeg and
+  `scripts/generate-demo-videos.py`.
+- 20 silent clips of open-licence footage, used by the other nine example
+  courses and five tutorials. Each is followed by a notes lesson with prompts, a
+  transcript and the credit. Sources and licences are in
+  `demo-world/content/open-videos.json`.
+
+The clips come from Wikimedia Commons and are CC0, public domain or CC BY. They
+were re-encoded, most were cut or resized, and all sound was removed, so none
+carries music; `open-videos.json` lists the changes to each. The credit is also part of
+each notes lesson, so it stays with a published course.
+
+| Source | Author | Licence | Clips |
+|---|---|---|---|
+| [15 Sorting Algorithms in 6 Minutes](https://commons.wikimedia.org/wiki/File:15_Sorting_Algorithms_in_6_Minutes.webm) | Timo Bingmann | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | `ov_selection_sort`, `ov_quick_sort` |
+| [Dijkstra Animation](https://commons.wikimedia.org/wiki/File:Dijkstra_Animation.gif) | Ibmua | Public domain | `ov_shortest_path` |
+| [What is "The Web" and how does it work- - Web Demystified, Episode 0](https://commons.wikimedia.org/wiki/File:What_is_%22The_Web%22_and_how_does_it_work-_-_Web_Demystified,_Episode_0.webm) | Mozilla Hacks | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | `ov_web_request` |
+| [Perceptron Animation, Linearly Separate Gaussian Cloud, Cooled Learning Rate](https://commons.wikimedia.org/wiki/File:Perceptron_Animation,_Linearly_Separate_Gaussian_Cloud,_Cooled_Learning_Rate.ogv) | Viet The Nguyen | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `ov_perceptron` |
+| [How Quantum Key Distribution Works (BB84 & E91)](https://commons.wikimedia.org/wiki/File:How_Quantum_Key_Distribution_Works_%28BB84_%26_E91%29.webm) | Improbable Matter | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | `ov_public_key`, `ov_xor_key` |
+| [Hunt and peck typing — Monkeytype benchmark](https://commons.wikimedia.org/wiki/File:Hunt_and_peck_typing_%E2%80%94_Monkeytype_benchmark.webm) | C40115 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `ov_typing_search` |
+| [Speed typing with dvorak](https://commons.wikimedia.org/wiki/File:Speed_typing_with_dvorak.webm) | Enteryourname0000 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `ov_typing_fluent` |
+| [Dice-rolling-slowmotion-2018-9](https://commons.wikimedia.org/wiki/File:Dice-rolling-slowmotion-2018-9.webm) | Nesnad | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `ov_dice` |
+| [KU machine binary tree](https://commons.wikimedia.org/wiki/File:KU_machine_binary_tree.webm) | Cosmia Nebula | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `ov_binary_tree` |
+| [Video of a conservator paging through the Constitution of Pylyp Orlyk](https://commons.wikimedia.org/wiki/File:Video_of_a_conservator_paging_through_the_Constitution_of_Pylyp_Orlyk.webm) | National Archives of Sweden (Riksarkivet) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `ov_orlyk_constitution` |
+| [US Constitution -- The "Fifth Page" (Transmittal Page)](https://commons.wikimedia.org/wiki/File:US_Constitution_--_The_%22Fifth_Page%22_%28Transmittal_Page%29.webm) | US National Archives | Public domain | `ov_constitution_care` |
+| [West Point Quarters B-Roll](https://commons.wikimedia.org/wiki/File:West_Point_Quarters_B-Roll.webm) | United States Mint | Public domain | `ov_mint_quarters` |
+| [Rowing - sport - odaiba - japan - 2016 6 19](https://commons.wikimedia.org/wiki/File:Rowing_-_sport_-_odaiba_-_japan_-_2016_6_19.webm) | Nesnad | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `ov_rowing_crews` |
+| [Rowing competition on the Manning River](https://commons.wikimedia.org/wiki/File:Rowing_competition_on_the_Manning_River.webm) | JaredMcKenzie | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `ov_river_portrait` |
+| [Temporal Control and Hand Movement Efficiency in Skilled Music Performance, Video S1](https://commons.wikimedia.org/wiki/File:Temporal-Control-and-Hand-Movement-Efficiency-in-Skilled-Music-Performance-pone.0050901.s001.ogv) | Werner Goebl and Caroline Palmer | [CC BY 2.5](https://creativecommons.org/licenses/by/2.5) | `ov_piano_hand_mp4`, `ov_piano_hand_webm` |
+| [Elementary Statistics Video Lecture Linear Regression and Correlation](https://commons.wikimedia.org/wiki/File:Elementary_Statistics_Video_Lecture_Linear_Regression_and_Correlation.ogv) | Susan Dean, Barbara Illowsky | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | `ov_scatter_plot`, `ov_regression_errors` |
+
+All clips are H.264 MP4 except `ov_piano_hand_webm`, which is VP9 WebM; the
+lesson before it plays the same clip as MP4 for devices that cannot decode
+WebM. To change a clip, edit its entry and run
+`node scripts/generate-open-videos.mjs [video-id ...]` (needs FFmpeg with
+libx264 and libvpx-vp9). A new clip also needs its id in the `media!` list in
+`src-tauri/src/commands/demo_resources.rs`.
+
+Seeding a course copies only its own videos into the profile's content store
+and pins them for offline playback. Peers who open a published copy fetch the
+videos by content hash.
 Course thumbnails are backfilled on unlock only when both thumbnail fields are
 empty.
 
-The temporary `AUTO_SEED_DEMO_CONTENT` switch in
-`src-tauri/src/commands/demo_courses.rs` controls installation on profile
-activation. Fabricated credentials, reputation, chain observations, devices,
-sync history, tutoring history and retired governance records are excluded.
+Fabricated credentials, reputation, chain observations, devices, sync history,
+tutoring history and retired governance records are excluded.
 
 ### Governance
 
@@ -247,29 +311,59 @@ bundled and verified against its DAO ID, exact BLAKE3 envelope digest, network
 scope and all 21 founder signatures. Creating or restoring a profile pins it
 automatically; unlocking an existing profile does not change its anchors.
 **Community** shows the status and offers explicit acceptance for existing
-profiles. A live proposal and voting demo would also need committee services,
+profiles. Live proposals and voting would also need committee services,
 qualified-voter admission, signed vote receipts and outcomes, verified
 ingestion, and UI. The former local DAO/proposal implementation must not be
 used as a substitute.
 
+On test networks the picker can also seed a demo council, which is separate
+from that genesis. Until then **Community** says that there is no governance
+yet, and links to the trust anchors. It has seven demo people, five seats (you hold one) and
+four proposals: one in discussion, one open for voting, one passed and one
+rejected. You can propose, comment and vote, or step off your seat to see the
+learner view, where you can only comment. Everything stays in tables on
+this device: nothing is signed, synced or sent to a chain, and no result
+changes a real rule, credential or the pinned genesis. Opening **Community**
+never creates the council. On a mainnet profile it stays empty and refuses
+changes, and the picker does not list it.
+
 ## Development test-data picker
 
-Debug builds, and optimised builds with the Cargo feature `dev-seeding`, have
-**Settings → Developer → Test data** (on phones, tap **Developer** in the
-settings list). It lists the bundled resources: nine example course drafts, two
-video courses, nine plugins, fifteen question banks, individual goal templates,
-three classrooms, fifteen videos, seven thumbnails, six local discussion
-prompts, and eight proposal-style discussion drafts (one per bundled subject
-field, with that field preselected in the composer). The picker can also add
-a small cast of display-only demo people, so cards, bylines, classrooms and
-discussions show names; they have no keys or profiles and never reach the
-network. Seeded classrooms stay off classroom sync. The picker seeds no
-governance data: the demo council under **Community** (test networks only)
-keeps its own device-local store. Development profiles get the
-required taxonomy, synonyms and global plugins on startup; optional content is
-opt-in rather than added on each unlock. Standard release builds keep the
-temporary automatic demo rollout. Onboarding and the Goals picker read the
-bundled role/exam/curriculum catalogue offline even with no goal-template rows.
+**Settings → Developer → Test data** is available on desktop and phones in:
+
+- published alphas (version `x.y.z-alpha`) on a test network;
+- debug builds, and optimised builds with the Cargo feature `dev-seeding`.
+
+Stable releases, other prereleases and mainnet builds do not have it, and their
+backend refuses its commands. In a published alpha the Developer section holds
+only test data: the other developer tools stay in development builds, and the
+Alexandria Cloud address stays under **Settings → Advanced**.
+
+Open **Settings**, switch the list from **Essentials** to **Advanced** or
+**All**, and choose **Developer**; searching for "test data" also finds it. The
+picker lists the bundled courses, plugins, question banks, goal templates,
+videos, thumbnails, tutorials and example calls, and these three groups:
+
+- **Discussions:** ten example threads by demo people, with comments and
+  votes. They are local and read-only: replies, votes and edits are refused.
+  Six **discussion prompts** open as drafts in the normal composer, with its
+  credential gate and publication consent.
+- **Classes:** the three classrooms you own, two of them with demo members when
+  the picker installs them, and three classes run by demo people that you have
+  joined, with channel history. None of them use classroom sync.
+- **Governance:** the demo council described under [Governance](#governance),
+  on test networks only. **Proposal drafts** are a separate group: nine
+  discussion drafts, one per subject field, with that field preselected. They
+  are not council proposals and cannot be voted on.
+
+Demo people are display-only: they have no keys or profiles and never reach
+the network. After seeding, entries in these groups link to their draft, **Discussions**,
+**Classes** or **Community**.
+
+Development profiles get the required taxonomy, synonyms and global plugins on
+startup; optional content is opt-in rather than added on each unlock.
+Onboarding and the Goals picker read the bundled role/exam/curriculum catalogue
+offline even with no goal-template rows.
 
 - **Seed:** choose resources (or **Seed everything**) → **Review selection**,
   which lists dependencies in installation order → **Seed these resources**.
@@ -285,11 +379,29 @@ bundled role/exam/curriculum catalogue offline even with no goal-template rows.
   and calls, and shared dependencies are kept with an explanation. Issued
   credentials, completion evidence, integrity history, learner goals and
   public P2P copies remain. Media pins and plugin registrations are removed;
-  cached immutable files stay for reuse.
-- Commands need the active profile session lease and refuse writes in release
-  builds. No attempts, credentials, enrolments, votes or signed public
-  discussions are synthesised. Discussion prompts open in the normal composer
-  with its credential gate and publication consent.
+  cached immutable files stay for reuse. Only the selected seeds are removed;
+  the seeds they depend on are not selected for you.
+- Commands need an unlocked profile and its active session lease. No attempts,
+  credentials, enrolments or signed public discussions are synthesised. The only
+  example votes are the local ones on example threads and in the demo council.
+
+What a reset does to the three groups:
+
+| Seed | Removed | Kept |
+|---|---|---|
+| Example thread | The post, its comments and its example votes | The whole thread, if it has a real reply, vote or report |
+| Class, owned or joined | The class, its channels, messages, memberships and group key | The whole class, if it has activity from outside the example: your own message, a real member, a join request, a call or sync state. End an active call first |
+| Prompt or proposal draft | The draft, including your edits | Anything already published from it |
+| Demo council | All its people, proposals, comments and votes, **including your own** | The pinned genesis and everything outside the council |
+
+Reset the council only to remove it; seed it again for a fresh start. A
+published alpha also keeps a question bank you have attempted, because past
+attempts set the wait before the next one. Development builds remove the
+attempts too.
+
+In every build, a plugin that holds work from a course outside the reset is
+kept. Reset the test data before moving a profile to a stable release, which
+has no picker to remove it with.
 
 **Android performance retest:** use a profile with missing code-editor plugins,
 and record the commit, added/kept/failed counts and the per-resource `seed ...

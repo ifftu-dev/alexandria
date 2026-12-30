@@ -7,6 +7,70 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
 
 ## [Unreleased]
 
+## [0.14.0-alpha] - 2026-12-30
+
+### Added
+
+- **New setup and Personalization tabs.** Setup is redesigned and lets people
+  pick a picture, theme, highlight and text size before making a wallet.
+  Personalization in Settings is split into Look, Reading, Home, Navigation and
+  Shortcuts.
+- **Learn and Live tabs on phones.** Learn gathers your learning, the course
+  and tutorial catalogues and saved material; Live gathers upcoming sessions,
+  classes and tutoring. More can search every destination.
+- **Workspaces in the top bar.** Switch workspace without going back to Home.
+- **Choose a goal or focus on Home.** Narrow the lessons to resume to one goal,
+  or hide everything but your learning until the profile locks.
+- **Picture maker.** Make an animal character or choose Folio artwork during
+  setup, on your profile and in Settings.
+- **Courses from peers.** Home and Courses can pick up a published course
+  after you connect to its author, even if you missed the original
+  announcement. Downloads preserve local drafts and newer course versions.
+
+### Changed
+
+- **Black dark mode.** Dark mode now has a black background, with a choice of
+  dark style per device: Pitch (dark grey cards) or Full black (outlined cards).
+- **Calmer profile picker.** Wallets are listed by name with a wallet number, no
+  longer show when they were last used, and can be searched when there are more
+  than five. While a wallet locks, the picker stays on screen and cannot be
+  used until locking finishes.
+- **Floating tab bar on phones.** The tab bar sits above the gesture area, with
+  Ask inside it.
+- **Clearer plugin setup when enrolling.** A course whose plugins need no
+  download enrols without a dialog. A plugin this version cannot run says so.
+  Progress belongs to one course, and joining a course again reuses the grader
+  already compiled on the device. Plugin files download side by side.
+- **Clearer skills listing.** The listing on your profile says when
+  organisations are switched off or no Alexandria Cloud is set, still saves your
+  choices on the device, and keeps saved consent apart from unsaved edits.
+- **Children's online status starts private.** Until a guardian chooses, only
+  the guardians of a supervised learner see their dot. Choices already made are
+  unchanged.
+
+### Fixed
+
+- **Windows updates.** The update manifest includes the Windows installer
+  again. It was missing from 0.12.1-alpha and 0.13.0-alpha.
+- **Plugin screens are ready before store builds.** Phones can download plugin
+  screens as soon as a store build is available.
+- **Damaged plugin files.** A plugin file damaged on disk is downloaded again on
+  install.
+- **Startup recovery.** If the app opens before the profile check is ready,
+  it briefly retries the check. If a network connection fails at launch,
+  an isolated device retries when it refreshes its peer list.
+- **Faster locking.** Locking a wallet no longer waits for lookups to other
+  devices to time out.
+- **Profile picture visibility.** Published and fetched profiles follow the
+  picture's visibility setting.
+- **Camera and model previews** stay responsive while a plugin works.
+- **Linux packages.** The Debian package declares the video and audio libraries
+  it needs, and D-Bus messages with unknown fields are handled.
+
+## [0.5.0-alpha → 0.13.0-alpha] - 2026-09-10 → 2026-12-21
+
+> Covers every release after `0.4.5-alpha` up to and including `0.13.0-alpha`.
+
 - **Online status dots.** A green, amber or grey dot shows whether someone has
   Alexandria open now or when they were last seen. Each person chooses who
   sees their dot (everyone, people they share with, or nobody), how their last

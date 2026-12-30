@@ -6,20 +6,41 @@ use tauri::ipc::Channel;
 
 use crate::crypto::hash::entity_id;
 use crate::db::{bundled::bundled_snapshot, executor::DatabaseWorkload, Database};
+use crate::demo_governance;
 use crate::plugins::registry::PreparedGrader;
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
 
 use super::dev_seed_people as people;
 
-pub(crate) const fn enabled() -> bool {
+/// Debug and `dev-seeding` builds. Everything meant only for developers asks
+/// this; the test-data picker asks [`enabled`].
+pub(crate) const fn development_build() -> bool {
     cfg!(any(debug_assertions, feature = "dev-seeding"))
+}
+/// Whether this build offers the test-data picker: every development build,
+/// and published alphas on a test network. Stable releases, other prereleases
+/// and mainnet builds never do.
+pub(crate) fn enabled() -> bool {
+    picker_available(
+        development_build(),
+        env!("CARGO_PKG_VERSION_PRE"),
+        crate::network_profile::embedded_preprod().ok(),
+    )
+}
+fn picker_available(
+    development: bool,
+    prerelease: &str,
+    network: Option<&crate::network_profile::NetworkProfile>,
+) -> bool {
+    let alpha = prerelease == "alpha" || prerelease.starts_with("alpha.");
+    development || (alpha && network.is_some_and(demo_governance::is_demo_network))
 }
 pub(super) fn require_enabled() -> Result<(), String> {
     if enabled() {
         Ok(())
     } else {
-        Err("Test data is available only in development builds".into())
+        Err("Test data is not available in this build".into())
     }
 }
 
@@ -31,6 +52,14 @@ pub struct SeedResource {
     pub description: String,
     pub dependencies: Vec<String>,
     pub installed: bool,
+}
+/// What Settings shows under Developer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeveloperAccess {
+    /// The test-data picker.
+    pub test_data: bool,
+    /// The other developer tools, which published builds never have.
+    pub tools: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedCatalog {
@@ -90,6 +119,16 @@ pub(super) const PROPOSALS: &[(&str, &str, &str, &str)] = &[
     ("leadership", "sf_leadership", "Proposal: require a written decision record for team-wide changes", "Testing proposal: Leadership & Management courses should teach a short decision record (options, choice, reasons, who decided) and ask learners to write one for any change that affects a whole team. Discuss how long it should be and when it is overkill."),
     ("languages", "sf_languages", "Proposal: pair every spoken-English review task with a peer reviewer", "Testing proposal: Languages courses that ask learners to record speaking tasks should let a peer who has finished the course review them when no tutor is available, using the same pronunciation, fluency and grammar rubric. Discuss how peer reviews should count and how to keep them kind and useful."),
 ];
+
+/// The demo council that **Community** shows on test networks. Its module owns
+/// the people, proposals and votes; the picker only asks it to seed them.
+pub(super) const COUNCIL: &str = "council:demo";
+
+fn council_available() -> Result<bool, String> {
+    crate::network_profile::embedded_preprod()
+        .map(demo_governance::is_demo_network)
+        .map_err(|e| e.to_string())
+}
 
 fn subject_field_name(conn: &Connection, id: &str) -> Result<Option<String>, String> {
     conn.query_row("SELECT name FROM subject_fields WHERE id=?1", [id], |r| {
@@ -181,13 +220,11 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
         .into_iter()
         .map(str::to_owned)
         .collect();
-        if id == "course_english_hindi_101" {
-            dependencies.extend(
-                super::demo_resources::lesson_videos()?
-                    .iter()
-                    .map(|v| format!("media:{}", v.id)),
-            );
-        }
+        dependencies.extend(
+            super::demo_courses::course_media(id == "course_plugin_demo", Some(id))?
+                .iter()
+                .map(|media_id| format!("media:{media_id}")),
+        );
         add(
             format!("course:{id}"),
             c["title"].as_str().unwrap_or(id).into(),
@@ -288,7 +325,7 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
             format!("media:{}", video.id),
             video.title,
             "Media",
-            "Bundled narrated lesson video with synthetic narration.".into(),
+            super::demo_resources::media_summary(&video.id)?,
             vec![],
             exists(db.conn(), "pins", "cid", &cid)?,
         );
@@ -412,7 +449,7 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
         add(
             format!("proposal:{key}"),
             (*title).into(),
-            "Proposals",
+            "Proposal drafts",
             format!("{field_name} · {body}"),
             vec![],
             exists(
@@ -421,6 +458,16 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
                 "id",
                 &format!("proposal-{key}"),
             )?,
+        );
+    }
+    if council_available()? {
+        add(
+            COUNCIL.into(),
+            "Community council (demo)".into(),
+            "Governance",
+            "Five demo seats and four example proposals: in discussion, voting, passed and rejected. Stays on this device and changes nothing real.".into(),
+            vec![],
+            demo_governance::is_seeded(db.conn()).map_err(|e| e.to_string())?,
         );
     }
     Ok(items)
@@ -601,11 +648,28 @@ fn install_prepared(
             }
             db.conn().execute("INSERT OR IGNORE INTO developer_discussion_drafts (id,title,body,subject_field_id) VALUES (?1,?2,?3,?4)", params![format!("proposal-{id}"),title,body,field]).map_err(|e| e.to_string())?;
         }
+        "council" => {
+            if item.id != COUNCIL || !council_available()? {
+                return Err("The demo council is not available on this network".into());
+            }
+            crate::db::with_transaction(db.conn(), || {
+                demo_governance::ensure_seeded(db.conn(), chrono::Utc::now().timestamp())
+                    .map_err(|e| e.to_string())
+            })?;
+        }
         _ => return Err("Unknown seed kind".into()),
     }
     Ok(())
 }
 
+/// Constant for a build, so opening Settings does not read the catalogue.
+#[tauri::command]
+pub fn developer_access() -> DeveloperAccess {
+    DeveloperAccess {
+        test_data: enabled(),
+        tools: development_build(),
+    }
+}
 #[tauri::command]
 pub async fn dev_seed_catalog(state: State<'_, AppState>) -> Result<SeedCatalog, String> {
     if !enabled() {
@@ -920,6 +984,43 @@ mod tests {
         assert_eq!(count(&first, "assessment_attempts"), 0);
     }
     #[test]
+    fn a_course_brings_its_own_videos_and_no_others() {
+        let db = profile("videos");
+        let dir = tempfile::tempdir().unwrap();
+        let items = catalog(&db).unwrap();
+        let media = |id: &str| -> Vec<String> {
+            let mut media: Vec<_> = plan(&items, &[id.into()])
+                .unwrap()
+                .into_iter()
+                .filter(|i| i.category == "Media")
+                .map(|i| i.id)
+                .collect();
+            media.sort();
+            media
+        };
+        let english = media("course:course_english_hindi_101");
+        assert_eq!(english.len(), 21);
+        assert!(english.iter().all(|id| id.starts_with("media:eng_v_")));
+        for item in items
+            .iter()
+            .filter(|i| i.id.starts_with("course:") || i.id.starts_with("tutorial:"))
+        {
+            assert!(!media(&item.id).is_empty(), "{} has no video", item.id);
+        }
+        assert_eq!(media("course:course_ux_design"), ["media:ov_typing_search"]);
+        assert_eq!(media("tutorial:aes"), ["media:ov_xor_key"]);
+
+        for item in plan(&items, &["tutorial:aes".into()]).unwrap() {
+            install(&db, dir.path(), &item).unwrap();
+        }
+        let unpinned: i64 = query(&db, "SELECT count(*) FROM course_elements WHERE element_type='video' AND content_cid NOT IN (SELECT cid FROM pins)");
+        assert_eq!(unpinned, 0);
+        let lessons: String = query(&db, "SELECT group_concat(element_type) FROM (SELECT element_type FROM course_elements ORDER BY position)");
+        assert_eq!(lessons, "video,text");
+        assert_eq!(count(&db, "pins"), 1);
+    }
+
+    #[test]
     fn everything_installs_without_publication_or_fabricated_authority() {
         let db = profile("all-resources");
         let dir = tempfile::tempdir().unwrap();
@@ -932,7 +1033,7 @@ mod tests {
         for item in &selected {
             install(&db, dir.path(), item).unwrap();
         }
-        assert_eq!(count(&db, "courses"), 14);
+        assert_eq!(count(&db, "courses"), 19);
         assert_eq!(count(&db, "classrooms"), 6);
         assert_eq!(
             count(&db, "plugin_installed"),
@@ -942,7 +1043,9 @@ mod tests {
         assert_eq!(count(&db, "developer_discussion_drafts"), 15);
         assert_eq!(count(&db, "discussion_items"), 39);
         assert_eq!(count(&db, "tutoring_sessions"), 4);
+        assert_eq!(count(&db, "demo_governance_proposals"), 4);
         assert_eq!(count(&db, "discussion_events"), 0);
+        assert_eq!(count(&db, "classroom_outbox"), 0);
         assert_eq!(count(&db, "assessment_attempts"), 0);
         assert_eq!(count(&db, "credentials"), 0);
         assert_eq!(count(&db, "enrollments"), 0);
@@ -1045,7 +1148,7 @@ mod tests {
 
         let courses =
             |sql: &str| -> i64 { query(&db, &format!("SELECT count(*) FROM courses WHERE {sql}")) };
-        assert_eq!(courses("json_array_length(co_instructors_json) = 1"), 5);
+        assert_eq!(courses("json_array_length(co_instructors_json) = 1"), 10);
         assert_eq!(
             courses("json_array_length(co_instructors_json) >= 3"),
             2,
@@ -1060,7 +1163,7 @@ mod tests {
             courses("author_address != 'people' AND creator_did IS NOT NULL"),
             0
         );
-        assert_eq!(courses("kind = 'tutorial'"), 2);
+        assert_eq!(courses("kind = 'tutorial'"), 7);
         assert_eq!(
             courses("kind = 'tutorial' AND author_address != 'people'"),
             1
@@ -1415,11 +1518,83 @@ mod tests {
     }
 
     #[test]
-    fn release_built_in_data_creates_no_people() {
-        let db = profile("release");
+    fn published_builds_offer_test_data_only_as_alphas_on_a_test_network() {
+        let preprod = crate::network_profile::embedded_preprod().unwrap();
+        let mut mainnet = preprod.clone();
+        mainnet.cardano_network = "mainnet".into();
+        for (prerelease, network, expected) in [
+            ("alpha", Some(preprod), true),
+            ("alpha.2", Some(preprod), true),
+            ("", Some(preprod), false),
+            ("beta", Some(preprod), false),
+            ("rc.1", Some(preprod), false),
+            ("alphabet", Some(preprod), false),
+            ("alpha", Some(&mainnet), false),
+            ("", Some(&mainnet), false),
+            ("alpha", None, false),
+        ] {
+            assert_eq!(
+                picker_available(false, prerelease, network),
+                expected,
+                "{prerelease:?} on {:?}",
+                network.map(|n| &n.cardano_network)
+            );
+        }
+        assert!(picker_available(true, "", Some(preprod)));
+    }
+    /// Also true with debug assertions off, where this is a published build.
+    #[test]
+    fn builds_seed_only_on_request_and_published_ones_keep_every_other_developer_gate() {
+        let access = developer_access();
+        assert_eq!(access.tools, development_build());
+        assert_eq!(access.test_data, enabled());
+        assert_eq!(require_enabled().is_ok(), enabled());
+        assert!(!super::super::demo_courses::rolls_out());
+        // A real person may hold the name of a demo person.
+        assert_eq!(people::is_cast_username("meilin"), development_build());
+        assert!(people::is_placeholder_did(
+            "did:example:alexandria-dev-seed-mei"
+        ));
+    }
+    fn roll_out(db: &Database) {
         super::super::demo_courses::import_selected(db.conn(), false, None).unwrap();
         super::super::demo_courses::import_selected(db.conn(), true, None).unwrap();
         super::super::demo_resources::install_selected_rows(db.conn(), None).unwrap();
+    }
+    #[test]
+    fn the_picker_and_examples_from_an_earlier_rollout_share_one_set() {
+        let db = profile("alpha");
+        roll_out(&db);
+        let (courses, classes) = (count(&db, "courses"), count(&db, "classrooms"));
+        db.conn()
+            .execute("UPDATE courses SET title='My edit'", [])
+            .unwrap();
+        install_all(&db);
+        let (all_courses, all_classes) = (count(&db, "courses"), count(&db, "classrooms"));
+        assert_eq!(all_courses, courses + people::TUTORIALS.len() as i64);
+        assert_eq!(
+            all_classes,
+            classes + people::JOINED_CLASSROOMS.len() as i64
+        );
+        // Installing them again adds nothing twice and keeps edits.
+        roll_out(&db);
+        assert_eq!(count(&db, "courses"), all_courses);
+        assert_eq!(count(&db, "classrooms"), all_classes);
+        assert_eq!(
+            query::<i64>(&db, "SELECT count(*) FROM courses WHERE title='My edit'"),
+            courses
+        );
+        assert!(
+            crate::classroom::sync::wanted_topics(db.conn(), "did:peer:4test-alpha")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(count(&db, "discussion_events"), 0);
+    }
+    #[test]
+    fn release_built_in_data_creates_no_people() {
+        let db = profile("release");
+        roll_out(&db);
         crate::db::bundled::install_foundation(db.conn()).unwrap();
         assert!(count(&db, "courses") > 0);
         assert!(count(&db, "classrooms") > 0);
@@ -1436,6 +1611,48 @@ mod tests {
         ] {
             assert_eq!(query::<i64>(&db, sql), 0, "release data created a {what}");
         }
+    }
+    #[test]
+    fn everything_fills_discussions_classes_and_governance() {
+        let db = profile("community");
+        let resources = catalog(&db).unwrap();
+        for category in ["Discussions", "Classes", "Governance"] {
+            assert!(
+                resources
+                    .iter()
+                    .any(|r| r.category == category && !r.installed),
+                "{category}"
+            );
+        }
+        install_all(&db);
+        let me = "did:peer:4test-community";
+        assert!(
+            !crate::db::discussions::list(db.conn(), me, None, None, "new", 0)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            query::<i64>(
+                &db,
+                "SELECT count(DISTINCT classroom_id) FROM classroom_messages"
+            ) >= 3
+        );
+        let now = chrono::Utc::now().timestamp();
+        let view = demo_governance::view(db.conn(), now, "test", true).unwrap();
+        let states: BTreeSet<&str> = view.proposals.iter().map(|p| p.status.as_str()).collect();
+        assert_eq!(
+            states,
+            BTreeSet::from(["discussion", "passed", "rejected", "voting"])
+        );
+
+        // The person's own vote survives seeding again.
+        demo_governance::vote(db.conn(), now, "demo-p-ownership", "for").unwrap();
+        let votes = count(&db, "demo_governance_votes");
+        install_all(&db);
+        assert_eq!(count(&db, "demo_governance_votes"), votes);
+        assert_eq!(count(&db, "demo_governance_people"), 7);
+        assert_eq!(count(&db, "demo_governance_proposals"), 4);
+        assert_eq!(count(&db, "credentials"), 0);
     }
     #[test]
     fn proposal_drafts_cover_every_bundled_subject_field_and_bind_to_it() {
@@ -1461,7 +1678,10 @@ mod tests {
             "one proposal per subject field"
         );
         let items = catalog(&db).unwrap();
-        let proposals: Vec<_> = items.iter().filter(|r| r.category == "Proposals").collect();
+        let proposals: Vec<_> = items
+            .iter()
+            .filter(|r| r.category == "Proposal drafts")
+            .collect();
         assert_eq!(proposals.len(), PROPOSALS.len());
         assert!(proposals
             .iter()

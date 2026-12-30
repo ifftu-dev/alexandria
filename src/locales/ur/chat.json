@@ -65,11 +65,11 @@
     "attachLesson": "یہ سبق منسلک کریں",
     "goal": "ہدف · {title}",
     "attachGoal": "یہ ہدف استعمال کریں",
-    "note": "Note · {title}",
-    "notebook": "Notebook · {title}",
-    "notebookSection": "From your notebook",
-    "attachEntireNotebook": "Attach entire notebook",
-    "searchNotes": "Filter notes…"
+    "note": "نوٹ · {title}",
+    "notebook": "نوٹ بک · {title}",
+    "notebookSection": "آپ کی نوٹ بک سے",
+    "attachEntireNotebook": "پوری نوٹ بک منسلک کریں",
+    "searchNotes": "نوٹس چھانٹیں…"
   },
   "review": {
     "title": "بھیجنے سے پہلے جائزہ لیں",
@@ -182,10 +182,10 @@
   "connection": {
     "name": "نام",
     "where": "یہ کہاں چلتا ہے؟",
-    "endpoint": "API base URL",
+    "endpoint": "API بیس URL",
     "model": "ماڈل",
     "modelPlaceholder": "llama3.1:8b",
-    "apiKey": "API key",
+    "apiKey": "API کلید",
     "apiKeyOptional": "API key (اختیاری)",
     "contextTokens": "کانٹیکسٹ ونڈو (ٹوکن، اختیاری)",
     "contextHint": "8,000 ٹوکن فرض کرنے کے لیے خالی چھوڑ دیں۔",

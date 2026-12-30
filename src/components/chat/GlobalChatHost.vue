@@ -53,6 +53,8 @@ watch(chatEntry, (entry) => {
 })
 
 const phone = usePhoneLayout()
+/** Setup forms keep their last field and button clear of the floating button. */
+const onSetupForm = computed(() => route.name === 'local-child-create' || route.name === 'profile-handover')
 
 // Page changes can start an assessment elsewhere in the app; check again.
 watch(
@@ -132,7 +134,7 @@ function resizeByKey(event: KeyboardEvent) {
 
     <!-- Narrow windows and phones -->
     <button
-      v-if="phone && floatingEntry && route.name !== 'learn' && !chat.panelOpen.value"
+      v-if="phone && floatingEntry && !onSetupForm && route.name !== 'learn' && !chat.panelOpen.value"
       type="button"
       class="fixed end-4 z-40 grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg"
       :class="['hide-with-keyboard', fabPlacement]"

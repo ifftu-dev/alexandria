@@ -41,12 +41,8 @@
     "subtitle": "新建或恢复"
   },
   "tile": {
-    "neverOpened": "从未打开",
-    "justNow": "刚刚",
-    "minAgo": "{count} 分钟前 | {count} 分钟前",
-    "hrAgo": "{count} 小时前 | {count} 小时前",
-    "daysAgo": "{count} 天前 | {count} 天前",
-    "childMeta": "孩子 · {when}"
+    "child": "孩子",
+    "assisted": "成人协助"
   },
   "goal": {
     "set": "设为目标",
@@ -70,10 +66,29 @@
   },
   "exchange": {
     "liveView": "Sentinel Dev · ⌘⇧S",
-    "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
+    "liveNote": "在下方开启摄像头，即可进行本地实时预览。在技能测评期间，摄像头还会提供面部和视线信号。关闭此窗口将停止其摄像头。"
   },
   "talentIndex": {
+    "title": "让雇主找到你",
+    "description": "选择雇主可据以找到你的已验证技能。任何有权访问人才索引的人都能搜索你发布的信息。",
+    "nothingSelected": "你尚未选择任何技能。你不会出现在人才索引中，雇主也无法通过索引找到你。",
     "noSkills": "你还没有可以列出的技能。添加或获得一项技能后，它会出现在这里，你可以选择是否让别人通过它找到你。",
+    "skillsHeading": "雇主可通过以下技能找到你",
+    "identityHeading": "你的姓名和简介",
+    "includeDisplayName": "包含我的显示名称",
+    "includeBio": "包含我的简介",
+    "identityNote": "你的公开 ID 始终会包含，雇主借此核实你的凭证是否真实。除非你在此勾选，否则不会包含你的姓名和简介。",
+    "level": "{bloom} · 分数 {level}/5",
+    "issuers": "暂无独立颁发方 | 1 个独立颁发方 | {count} 个独立颁发方",
+    "syncOn": "已开启自动更新。目录可用时，已保存的选择可能会自动发布。",
+    "unsaved": "保存更改后即可预览更新后的信息。",
+    "checkFailed": "无法检查是否可以发布。",
+    "previewHeading": "将离开此设备的确切内容",
+    "save": "保存选择",
+    "saving": "正在保存…",
+    "saved": "已保存。",
+    "saveFailed": "无法保存：{error}",
+    "withdrawNote": "列表 30 天后过期。取消勾选某项技能后，它会从下一次列表中移除；如果完全停止，你无需请求任何人删除，即可退出索引。",
     "loadFailed": "暂时无法读取你的技能。"
   },
   "family": {

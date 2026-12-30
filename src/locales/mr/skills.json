@@ -67,8 +67,8 @@
       "complementary": "पूरक",
       "alternative": "पर्यायी"
     },
-    "relatedContent": "Related content",
-    "relatedOpinions": "Discussions in this field",
+    "relatedContent": "संबंधित मजकूर",
+    "relatedOpinions": "या क्षेत्रातील चर्चा",
     "assessNext": "पुढील स्तरासाठी मूल्यमापन द्या",
     "orCourse": "किंवा खालील कोर्समध्ये शिका"
   },
@@ -81,6 +81,7 @@
     "addMore": "अधिक जोडा",
     "chooseFile": "फाइल निवडा",
     "filePlaceholder": "PDF, प्रतिमा किंवा मजकूर — पुरावा म्हणून संग्रहित",
+    "noTextFromFile": "या फाइलमधून मजकूर वाचता आला नाही. त्याऐवजी खालील बॉक्समध्ये मजकूर पेस्ट करा.",
     "textPlaceholder": "दस्तऐवज मजकूर इथे पेस्ट करा (PDF / प्रतिमांसाठी आवश्यक)…",
     "findSkills": "कौशल्ये शोधा",
     "noSkillsFound": "कोणतीही जुळणारी कौशल्ये सापडली नाहीत — अधिक तपशील जोडून पाहा.",
@@ -110,8 +111,8 @@
     "goalBadge": "★ ध्येय",
     "empty": "शिकण्यासाठी काहीही नाही — तुम्ही या ध्येयातील सर्व काही आधीच सिद्ध केले आहे.",
     "noCourse": "याला अजून कोणताही अभ्यासक्रम समाविष्ट करत नाही.",
-    "assess": "Assess",
-    "cooldownUntil": "in {when}"
+    "assess": "मूल्यांकन करा",
+    "cooldownUntil": "{when} मध्ये"
   },
   "atlas": {
     "bloomSummary": "{level} ठळक केले आहे · यादीतील जुळणारे कौशल्य: {count}. इतर कौशल्येही उपलब्ध आहेत.",

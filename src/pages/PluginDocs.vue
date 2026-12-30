@@ -102,7 +102,7 @@ function thumbGradient(c: string): string {
 <template>
   <div class="mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-8">
     <button
-      class="mb-5 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      class="page-back mb-5 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
       @click="router.push('/settings/plugins')"
     >
       <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">

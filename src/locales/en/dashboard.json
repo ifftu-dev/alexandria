@@ -38,6 +38,7 @@
     "hero": {
       "previousSlide": "Previous course",
       "nextSlide": "Next course",
+      "focusCta": "Focus on learning",
       "resumeLesson": "Resume lesson · {title}",
       "lastActivity": "Last active {when}",
       "position": "{current} / {total}",
@@ -116,6 +117,9 @@
     },
     "goals": {
       "title": "Your goals",
+      "choose": "Choose a goal",
+      "all": "All goals",
+      "viewPath": "View path",
       "viewAll": "View all",
       "next": "Next: {name}",
       "ready": "You're ready 🎉",
@@ -164,6 +168,17 @@
       "label": "Card layout",
       "row": "Side by side",
       "stacked": "Stacked"
+    },
+    "arrival": {
+      "title": "You're in, {name}",
+      "titlePlain": "You're in",
+      "forGoal": "Builds towards {goal}",
+      "firstCourse": "A course to look at first",
+      "view": "View course",
+      "setGoal": "Choose a goal",
+      "teach": "Create a course",
+      "tour": "Show me around",
+      "dismiss": "Dismiss"
     }
   },
   "reputation": {

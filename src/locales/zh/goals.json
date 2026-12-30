@@ -18,11 +18,11 @@
     "allCleared": "你已为每一步做好准备 🎉",
     "viewPath": "查看路径",
     "hidePath": "隐藏路径",
-    "addGoal": "Add a goal",
+    "addGoal": "添加目标",
     "editGoals": "编辑目标",
     "updateKnown": "更新你已掌握的内容",
-    "skillsClaimed": "Added {count} skill | Added {count} skills",
-    "done": "Done",
+    "skillsClaimed": "已添加 {count} 项技能 | 已添加 {count} 项技能",
+    "done": "完成",
     "goalRemoved": "已从你的目标中移除“{label}”。",
     "goalSkill": "目标技能：{name}",
     "goalSkillMore": "目标技能：{name} +{count}"
@@ -44,6 +44,8 @@
     "matched": "匹配“{term}”",
     "noMatchingSkills": "未找到匹配的技能——换一段描述试试。",
     "addAsGoal": "将 {count} 项技能设为目标 | 将 {count} 项技能设为目标",
+    "learningGoal": "学习目标",
+    "goalPlaceholder": "描述你想学习的内容…",
     "noTemplates": "此类别暂无目标选项。请选择其他类别，或描述一个学习目标。"
   },
   "badge": {

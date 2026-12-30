@@ -27,14 +27,9 @@ const status = (message, tone = '') => {
   el('status').textContent = message
   el('status').dataset.tone = tone
 }
-/** What starting the camera waits on, in order. The model is about 18 MB,
- *  so loading and preparing it are the long steps on a phone. */
-const PREP_STEPS = [
-  'Checking permissions',
-  'Loading the pose model',
-  'Preparing the model on this device',
-  'Starting your camera',
-]
+/** What the picture waits on, in order. The pose model takes far longer to
+ *  get ready than the camera, so it does that behind the live picture. */
+const PREP_STEPS = ['Checking permissions', 'Starting your camera']
 /** Show start-up progress at `step` (an index into PREP_STEPS) on the
  *  host's progress card, or hide it. */
 function preparing(step = -1) {
@@ -42,7 +37,7 @@ function preparing(step = -1) {
   // The disabled start button would only repeat what the card says.
   start.hidden = true
   void window.alex.progress({
-    title: 'Getting pose tracking ready',
+    title: 'Starting your camera',
     detail: `Step ${step + 1} of ${PREP_STEPS.length}: ${PREP_STEPS[step]}…`,
     step,
     steps: PREP_STEPS.length,
@@ -288,6 +283,18 @@ async function sample(id) {
   }
 }
 
+/** Resolves once the camera's picture is on screen, so heavy work that follows
+ *  cannot hold it back. The timer covers engines that report no frames. */
+function pictureShown() {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 500)
+    const painted = () => requestAnimationFrame(() => setTimeout(resolve))
+    if (camera.requestVideoFrameCallback)
+      camera.requestVideoFrameCallback(painted)
+    else requestAnimationFrame(painted)
+  })
+}
+
 start.onclick = async () => {
   const id = ++session
   start.disabled = true
@@ -312,16 +319,6 @@ start.onclick = async () => {
     if (!permission.granted)
       throw Error('Camera permission is required to track movement.')
     preparing(1)
-    const { openDetector } = await import('./vendor/movenet.js')
-    if (id !== session) return
-    preparing(2)
-    const opened = await openDetector()
-    if (id !== session) {
-      opened.close()
-      return
-    }
-    detector = opened
-    preparing(3)
     const media = await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: 'user',
@@ -350,6 +347,18 @@ start.onclick = async () => {
     record.disabled = true
     record.textContent = 'Record movement'
     el('preview').disabled = true
+    status('')
+    say('Getting pose tracking ready…', 'quiet')
+    await pictureShown()
+    if (id !== session) return
+    const { openDetector } = await import('./vendor/movenet.js')
+    if (id !== session) return
+    const opened = await openDetector()
+    if (id !== session) {
+      opened.close()
+      return
+    }
+    detector = opened
     status(
       author
         ? 'Frame your movement, then record up to 12 seconds.'

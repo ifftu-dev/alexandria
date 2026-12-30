@@ -175,10 +175,11 @@ pub struct ChildRules {
 }
 
 impl Default for ChildRules {
-    /// The recommended choices, which hold until a guardian picks.
+    /// The recommended choices, which hold until a guardian picks: only the
+    /// guardians see the learner's dot, and no last seen.
     fn default() -> Self {
         Self {
-            audience: ChildAudience::Shared,
+            audience: ChildAudience::Guardian,
             last_seen: ChildLastSeen::Hidden,
         }
     }
@@ -776,7 +777,7 @@ mod tests {
         let wide = own(Audience::Everyone, LastSeen::Exact, false);
         // No rule yet: the recommended rule, not the learner's own choice.
         let policy = effective_policy(wide, true, &[]);
-        assert_eq!(policy.reach, Reach::Shared);
+        assert_eq!(policy.reach, Reach::Guardians);
         assert_eq!(policy.last_seen, None);
 
         let a = ChildRules {

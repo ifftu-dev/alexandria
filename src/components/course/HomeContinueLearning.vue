@@ -113,7 +113,7 @@ function endSwipe(event: TouchEvent) {
     <div class="flex flex-wrap items-center justify-between gap-x-2">
       <h2 id="home-continue-heading" class="text-base font-semibold">{{ t('plugins.widgets.items.continue_learning.title') }}</h2>
       <div v-if="visible.length" class="flex items-center text-xs tabular-nums text-muted-foreground">
-        <span class="me-1" data-testid="home-carousel-position">{{ count }}</span>
+        <span class="me-1" dir="ltr" data-testid="home-carousel-position">{{ count }}</span>
         <template v-if="slides.length > size">
           <button ref="previousButton" type="button" class="slide-arrow pressable" :disabled="!hasPrevious" :aria-label="t('dashboard.home.hero.previousSlide')" @click="step(-1)">
             <svg class="size-4 rtl:-scale-x-100" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 5-7 7 7 7" /></svg>
@@ -186,7 +186,9 @@ function endSwipe(event: TouchEvent) {
 }
 .slide-arrow { background: var(--app-muted); }
 .slide-arrow:disabled { opacity: 0.4; }
-.slide-arrow:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px currentColor; }
+@media (hover: hover) {
+  .slide-arrow:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px currentColor; }
+}
 .resume-list { display: flex; flex-direction: column; margin-block: auto; }
 .resume-card {
   display: grid;
@@ -226,7 +228,9 @@ function endSwipe(event: TouchEvent) {
   color: var(--app-card);
   font-weight: 650;
 }
-.resume-link:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+@media (hover: hover) {
+  .resume-link:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+}
 
 /* Stacked beside expanded metrics: compact rows split by a hairline in the
    panel's own text colour, each with its own Resume. */

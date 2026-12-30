@@ -45,6 +45,7 @@ function buildRegistry(): SettingEntry[] {
     makeEntry({ key: 'ui.theme', default_value: 'system', current_value: 'system' }),
     makeEntry({ key: 'ui.accent', default_value: 'indigo', current_value: 'indigo' }),
     makeEntry({ key: 'ui.density', scope: 'device', default_value: 'comfortable', current_value: 'comfortable' }),
+    makeEntry({ key: 'ui.dark_depth', scope: 'device', default_value: 'pitch', current_value: 'pitch' }),
     makeEntry({ key: 'ui.font_scale', scope: 'device', default_value: 'md', current_value: 'md' }),
     makeEntry({ key: 'ui.high_contrast', scope: 'device', kind: 'bool', default_value: 'false', current_value: 'false' }),
     makeEntry({ key: 'guardian.high_contrast', scope: 'device', kind: 'bool', category: 'Guardian', default_value: 'false', current_value: 'false' }),
@@ -235,7 +236,7 @@ describe('Areas 02 & 03: Role-aware Mobile & Desktop Navigation invariants', () 
       isLandingPermitted,
     } = await import('../useNavigationLayout')
 
-    expect(defaultMobileTabsForRole('learner', false)).toEqual(['home', 'goals', 'classrooms', 'tutoring', 'more'])
+    expect(defaultMobileTabsForRole('learner', false)).toEqual(['home', 'learn', 'goals', 'live', 'more'])
     expect(defaultMobileTabsForRole('instructor', true)).toEqual(['instructor-dashboard', 'instructor-courses', 'instructor-inbox', 'more'])
     expect(defaultMobileTabsForRole('guardian', false)).toEqual(['guardian-family', 'guardian-children', 'guardian-progress', 'guardian-alerts', 'more'])
 
@@ -300,7 +301,11 @@ describe('Areas 02 & 03: Role-aware Mobile & Desktop Navigation invariants', () 
 
     const nav = useNavigationLayout()
     // The raised Ask tab takes a place by default, so Goals waits in More.
-    expect(nav.mobileTabIds.value).toEqual(['home', 'classrooms', 'tutoring', 'more'])
+    expect(nav.mobileTabIds.value).toEqual(['home', 'learn', 'live', 'more'])
+    // What the Learn and Live tabs hold is not repeated in More.
+    for (const held of ['courses', 'classrooms', 'tutoring']) {
+      expect(nav.moreDestinations.value.map((d) => d.id)).not.toContain(held)
+    }
     expect(nav.moreDestinations.value.map((d) => d.id)).toContain('goals')
     // Discussions and Community are in More by default.
     expect(nav.moreDestinations.value.map((d) => d.id)).toContain('discussions')
@@ -309,6 +314,8 @@ describe('Areas 02 & 03: Role-aware Mobile & Desktop Navigation invariants', () 
     // Customize mobile without affecting desktop sidebar order.
     await nav.saveMobileTabsForRole('learner', ['goals', 'discussions', 'community', 'more'])
     expect(nav.mobileTabIds.value).toEqual(['goals', 'discussions', 'community', 'more'])
+    // Without the hubs pinned, everything they hold is back in More.
+    expect(nav.moreDestinations.value.map((d) => d.id)).toEqual(expect.arrayContaining(['learn', 'live', 'courses', 'classrooms', 'tutoring']))
     expect(nav.moreDestinations.value.map((d) => d.id)).toContain('home')
     expect(nav.desktopPrimaryNav.value.map((d) => d.id)).toEqual(['home', 'goals', 'discussions', 'opportunities', 'skills', 'community'])
 
@@ -351,6 +358,7 @@ describe('Area 04: Appearance & Accessibility', () => {
     const app = useAppearance()
     app.accent.value = 'emerald'
     app.density.value = 'compact'
+    app.darkDepth.value = 'black'
     app.fontScale.value = 'lg'
     app.highContrast.value = true
     app.reduceTransparency.value = true
@@ -359,6 +367,7 @@ describe('Area 04: Appearance & Accessibility', () => {
 
     expect(document.documentElement.dataset.accent).toBe('emerald')
     expect(document.documentElement.dataset.density).toBe('compact')
+    expect(document.documentElement.dataset.depth).toBe('black')
     expect(document.documentElement.dataset.fontScale).toBe('lg')
     expect(document.documentElement.dataset.contrast).toBe('high')
     expect(document.documentElement.dataset.reduceTransparency).toBe('true')
@@ -367,6 +376,7 @@ describe('Area 04: Appearance & Accessibility', () => {
     await Promise.resolve()
     expect(document.documentElement.dataset.accent).toBeUndefined()
     expect(document.documentElement.dataset.contrast).toBeUndefined()
+    expect(document.documentElement.dataset.depth).toBeUndefined()
   })
 })
 

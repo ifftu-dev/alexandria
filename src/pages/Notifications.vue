@@ -44,9 +44,9 @@ async function onClear() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl space-y-4 p-4 md:p-6">
+  <div class="mx-auto max-w-3xl space-y-4">
     <header class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-xl font-semibold text-foreground">
+      <h1 class="page-title">
         {{ $t('notifications.title') }}
         <AppBadge v-if="unread > 0" variant="primary" class="ms-2 align-middle">{{ unread }}</AppBadge>
       </h1>

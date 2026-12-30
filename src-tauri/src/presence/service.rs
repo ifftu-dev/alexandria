@@ -862,12 +862,20 @@ mod tests {
         link(conn, "w1", "ward");
         set(conn, "presence.audience", "everyone");
         set(conn, "presence.last_seen", "exact");
-        // Recommended rules until the guardian picks: classrooms and the
-        // guardian, never the presence topic, and no last seen.
+        // Recommended rules until the guardian picks: the guardian only, no
+        // classroom, never the presence topic, and no last seen.
         let out = plan(conn, &me, false, NOW - 600, Some(&Channels::default()), NOW).unwrap();
+        assert!(out.public.is_empty() && out.classrooms.is_empty());
+        assert_eq!(out.links[0].1.state, State::Away { seen: None });
+
+        let shared = ChildRules {
+            audience: ChildAudience::Shared,
+            last_seen: ChildLastSeen::Hidden,
+        };
+        store::receive_rules(conn, "w1", shared, NOW - 60).unwrap();
+        let out = plan(conn, &me, false, NOW - 600, Some(&out.channels), NOW).unwrap();
         assert!(out.public.is_empty());
         assert_eq!(out.classrooms.len(), 1);
-        assert_eq!(out.links[0].1.state, State::Away { seen: None });
 
         let only_guardian = ChildRules {
             audience: ChildAudience::Guardian,

@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useProfiles } from '@/composables/useProfiles'
 import { useGuardian } from '@/composables/useGuardian'
 import type { AssessmentDisclosurePreview, PauseNoticePreview, ProfileUnlockMode } from '@/types'
-import { AppButton, AppInput } from '@/components/ui'
+import { AppButton, AppInput, ChoiceRow } from '@/components/ui'
 import NotebookAccessNotice from '@/components/profile/NotebookAccessNotice.vue'
 import { errorMessage } from '@/utils/errorMessage'
 
@@ -13,6 +13,7 @@ const router = useRouter()
 const { t, locale } = useI18n()
 const { activeProfile, completeProfileHandover } = useProfiles()
 const { previewAssessmentDisclosure, previewPauseLink } = useGuardian()
+const STEPS = ['adult', 'assessment', 'drawing', 'pause', 'review'] as const
 const step = ref<'adult' | 'assessment' | 'drawing' | 'pause' | 'review'>('adult')
 const adults = ref<AssessmentDisclosurePreview[]>([])
 const notices = ref<Record<string, PauseNoticePreview>>({})
@@ -50,6 +51,10 @@ async function load() {
   } catch (e) { error.value = errorMessage(e) }
 }
 onMounted(load)
+const methods = computed(() => [
+  { value: 'password' as const, label: t('onboarding.password.passwordLabel') },
+  { value: 'age_appropriate_pin' as const, label: t('profile.family.pin') },
+])
 function stopReading() { window.speechSynthesis?.cancel() }
 onUnmounted(stopReading)
 async function advance(next: typeof step.value) {
@@ -106,14 +111,18 @@ async function finish() {
 </script>
 
 <template>
-  <main class="mx-auto max-w-xl space-y-5 p-5">
-    <h1 class="text-2xl font-semibold">{{ $t('profile.family.handover') }} · {{ activeProfile?.display_name }}</h1>
-    <nav class="flex flex-wrap gap-4">
-      <RouterLink class="text-primary underline" to="/safety/help">{{ $t('profile.family.help') }}</RouterLink>
-      <AppButton type="button" @click="readAloud">{{ $t('profile.family.listen') }}</AppButton>
-    </nav>
-    <div ref="practice" class="space-y-4">
-      <h2 ref="heading" tabindex="-1" class="text-lg font-semibold">{{ $t(`profile.family.steps.${step}`) }}</h2>
+  <main class="ho">
+    <header class="ho-head">
+      <h1 class="ho-who">{{ $t('profile.family.handover') }} · {{ activeProfile?.display_name }}</h1>
+      <RouterLink class="ho-help" to="/safety/help">{{ $t('profile.family.help') }}</RouterLink>
+      <AppButton type="button" size="sm" variant="outline" class="shrink-0 whitespace-nowrap" @click="readAloud">{{ $t('profile.family.listen') }}</AppButton>
+    </header>
+    <div class="ho-dots">
+      <span class="sr-only">{{ $t('onboarding.stepOf', { current: STEPS.indexOf(step) + 1, total: STEPS.length }) }}</span>
+      <i v-for="(name, i) in STEPS" :key="name" aria-hidden="true" :class="{ on: i <= STEPS.indexOf(step) }" />
+    </div>
+    <div ref="practice" class="ho-step">
+      <h2 ref="heading" tabindex="-1" class="ho-title">{{ $t(`profile.family.steps.${step}`) }}</h2>
       <form v-if="step === 'adult'" class="space-y-4" @submit.prevent="advance('assessment')">
         <NotebookAccessNotice />
         <AppInput v-model="current" name="current" type="password" :label="$t('profile.family.assistedPassword')" required autocomplete="off" />
@@ -121,26 +130,21 @@ async function finish() {
       </form>
       <template v-else-if="step === 'assessment'">
         <p>{{ $t('profile.family.audience', { names: audience }) }}</p>
-        <AppButton type="button" variant="outline" v-for="a in adults" :key="a.link_id" :data-answer="a.link_id" :aria-pressed="found.includes(a.link_id)" @click="pickRecipient(a.link_id)">{{ a.recipient_name }}</AppButton>
-        <AppButton type="button" variant="outline" @click="pickRecipient()">{{ $t('profile.family.nobody') }}</AppButton>
+        <button type="button" class="ho-choice pressable" v-for="a in adults" :key="a.link_id" :data-answer="a.link_id" :aria-pressed="found.includes(a.link_id)" @click="pickRecipient(a.link_id)">{{ a.recipient_name }}</button>
+        <button type="button" class="ho-choice pressable" @click="pickRecipient()">{{ $t('profile.family.nobody') }}</button>
       </template>
       <template v-else-if="step === 'drawing'">
-        <AppButton type="button" variant="outline" data-answer="private" @click="advance('pause')">{{ $t('profile.family.keepDrawing') }}</AppButton>
-        <AppButton type="button" variant="outline" @click="feedback = $t('profile.family.tryAgain')">{{ $t('profile.family.sendDrawing') }}</AppButton>
+        <button type="button" class="ho-choice pressable" data-answer="private" @click="advance('pause')">{{ $t('profile.family.keepDrawing') }}</button>
+        <button type="button" class="ho-choice pressable" @click="feedback = $t('profile.family.tryAgain')">{{ $t('profile.family.sendDrawing') }}</button>
       </template>
       <template v-else-if="step === 'pause'">
         <p v-if="exampleAdult">{{ $t('profile.family.practicePause', { name: exampleAdult }) }}</p>
         <p v-else>{{ $t('profile.family.futurePause') }}</p>
-        <AppButton type="button" variant="outline" data-answer="pause" @click="advance('review')">{{ $t('profile.family.pause') }}</AppButton>
-        <AppButton type="button" variant="outline" @click="feedback = $t('profile.family.tryAgain')">{{ $t('profile.family.keep') }}</AppButton>
+        <button type="button" class="ho-choice pressable" data-answer="pause" @click="advance('review')">{{ $t('profile.family.pause') }}</button>
+        <button type="button" class="ho-choice pressable" @click="feedback = $t('profile.family.tryAgain')">{{ $t('profile.family.keep') }}</button>
       </template>
       <form v-else class="space-y-4" @submit.prevent="finish">
-        <label>{{ $t('profile.family.method') }}
-          <select v-model="method" class="input">
-            <option value="password">{{ $t('onboarding.password.passwordLabel') }}</option>
-            <option value="age_appropriate_pin">{{ $t('profile.family.pin') }}</option>
-          </select>
-        </label>
+        <ChoiceRow v-model="method" :label="$t('profile.family.method')" :options="methods" />
         <AppInput v-model="secret" name="new" type="password" :label="method === 'password' ? $t('onboarding.password.passwordPlaceholder') : $t('profile.family.pin')" autocomplete="new-password" :inputmode="method === 'age_appropriate_pin' ? 'numeric' : 'text'" />
         <AppInput v-model="confirmation" name="confirm" type="password" :label="$t('profile.family.repeat')" autocomplete="new-password" :inputmode="method === 'age_appropriate_pin' ? 'numeric' : 'text'" />
         <fieldset v-for="a in adults" :key="a.link_id">
@@ -152,15 +156,26 @@ async function finish() {
         <AppButton type="submit" :disabled="!valid">{{ $t('profile.family.finish') }}</AppButton>
       </form>
     </div>
-    <p role="status">{{ feedback }}</p>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p role="status" class="ho-feedback">{{ feedback }}</p>
+    <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
     <AppButton v-if="!loaded && error" @click="load">{{ $t('common.actions.retry') }}</AppButton>
   </main>
 </template>
 
 <style scoped>
-select { display: block; width: 100%; }
-.btn { margin-inline-end: .45rem; margin-block: .2rem; }
-label { display: block; margin-block: .4rem; }
-input[type=radio] { margin-inline-end: .5rem; }
+.ho { display: grid; gap: 1.25rem; max-width: 34rem; margin-inline: auto; padding: 1.5rem 1.25rem 2.5rem; }
+.ho-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.ho-who { flex: 1 1 100%; margin: 0; font-size: 0.875rem; font-weight: 500; color: var(--app-muted-foreground); }
+.ho-dots { display: flex; gap: 0.375rem; }
+.ho-dots i { flex: 1; height: 0.3125rem; border-radius: 1rem; background: var(--app-muted); }
+.ho-dots i.on { background: var(--app-primary); }
+.ho-step { display: grid; gap: 1rem; }
+.ho-title { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; outline: none; }
+.ho-choice { min-height: 4rem; padding: 0.75rem 1.25rem; border: 1px solid color-mix(in srgb, var(--app-foreground) 22%, transparent); border-radius: 1rem; background: var(--app-card); font-size: 1.0625rem; font-weight: 600; text-align: start; color: var(--app-foreground); cursor: pointer; }
+.ho-choice:hover { border-color: var(--app-primary-ink); }
+.ho-choice[aria-pressed="true"] { border-color: transparent; background: var(--app-primary); color: var(--app-primary-foreground); }
+.ho-feedback { min-height: 1.25rem; font-size: 0.9375rem; font-weight: 600; }
+.ho-help { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 1.125rem; border: 1px solid color-mix(in srgb, var(--app-foreground) 28%, transparent); border-radius: 999px; font-size: 0.875rem; font-weight: 600; color: var(--app-foreground); }
+label { display: block; margin-block: 0.4rem; }
+input[type=radio] { margin-inline-end: 0.5rem; }
 </style>

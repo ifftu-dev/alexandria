@@ -208,15 +208,15 @@ const FEATURE_DIM = FEATURE_NAMES.length
 </script>
 
 <template>
-  <div class="mx-auto max-w-5xl p-6">
+  <div class="mx-auto max-w-5xl">
     <div class="mb-6 flex items-center justify-between">
       <div>
-        <h1 class="text-xl font-semibold text-foreground">{{ $t('sentinel.cheatTest.title') }}</h1>
+        <h1 class="page-title">{{ $t('sentinel.cheatTest.title') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">
           {{ $t('sentinel.cheatTest.subtitle') }}
         </p>
       </div>
-      <AppButton variant="secondary" size="sm" @click="router.push('/dashboard/sentinel')">
+      <AppButton class="page-back" variant="secondary" size="sm" @click="router.push('/dashboard/sentinel')">
         {{ $t('common.actions.back') }}
       </AppButton>
     </div>

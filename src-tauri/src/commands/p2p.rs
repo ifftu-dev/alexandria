@@ -16,6 +16,104 @@ use crate::p2p::network::{self, derive_libp2p_keypair};
 use crate::p2p::types::NetworkStatus;
 use crate::AppState;
 
+async fn announce_releases(app: &AppHandle, database: &InboundDatabase) -> Result<(), String> {
+    let releases = database
+        .run("p2p.public-releases", |db| {
+            let mut query = db
+                .conn()
+                .prepare(
+                    "SELECT k.course_id,k.content_cid,k.version,unixepoch(k.published_at)
+             FROM catalog k JOIN courses c ON c.id=k.course_id
+             JOIN local_identity i ON i.id=1 AND i.stake_address=c.author_address
+             WHERE k.pinned=1 AND c.status='published' AND k.author_address=c.author_address
+               AND k.content_cid=c.content_cid AND k.version=c.version
+             ORDER BY k.published_at DESC LIMIT 64",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = query
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, Option<i64>>(3)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(|e| e.to_string())
+        })
+        .await?;
+    if releases.is_empty() {
+        return Ok(());
+    }
+    let state = app.state::<AppState>();
+    let Some(endpoint) = state.content_node.endpoint().await else {
+        return Ok(());
+    };
+    let mnemonic = state
+        .keystore
+        .lock()
+        .await
+        .as_ref()
+        .ok_or("locked")?
+        .retrieve_mnemonic()
+        .map_err(|e| e.to_string())?;
+    let author = tokio::task::spawn_blocking(move || wallet::wallet_from_mnemonic(&mnemonic))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let key = hex::encode(author.signing_key.verifying_key().to_bytes());
+    for (id, cid, version, published) in releases {
+        let Ok(doc) =
+            crate::content_store::course::resolve_course_document(&state.content_node, &cid).await
+        else {
+            continue;
+        };
+        if doc.public_key != key
+            || doc.course_id != id
+            || doc.author_address != author.stake_address
+        {
+            continue;
+        }
+        let mut entry = crate::p2p::catalog::build_catalog_announcement(
+            &id,
+            &doc.author_address,
+            &doc.title,
+            doc.description.as_deref(),
+            &cid,
+            doc.thumbnail_hash.as_deref(),
+            &doc.tags,
+            &doc.skill_ids,
+            version,
+            &doc.kind,
+        );
+        if let Some(timestamp) = published {
+            entry.published_at = timestamp
+        }
+        let envelope = crate::p2p::signing::sign_gossip_message(
+            crate::p2p::types::topic_catalog(),
+            serde_json::to_vec(&entry).map_err(|e| e.to_string())?,
+            &author.signing_key,
+            &author.stake_address,
+        );
+        let hashes = std::iter::once(&cid)
+            .chain(
+                doc.chapters
+                    .iter()
+                    .flat_map(|c| &c.elements)
+                    .flat_map(|e| e.content_hash.iter().chain(e.plugin_config_cid.iter())),
+            )
+            .filter_map(|h| crate::content_store::content::parse_hash(h).ok())
+            .collect();
+        state.discovery.announce(hashes, endpoint.addr()).await?;
+        let guard = state.p2p_node.lock().await;
+        let Some(node) = guard.as_ref() else { break };
+        let _ = node.publish_signed(&envelope).await;
+    }
+    Ok(())
+}
+
 pub(crate) async fn profile_transport_identity(
     state: &AppState,
 ) -> Result<libp2p::identity::Keypair, String> {
@@ -135,6 +233,7 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
     let peer_id_for_return = peer_id.clone();
     let app_for_events = app.clone();
     let operations = state.profile_operations.clone();
+    let discovery = state.discovery.clone();
     let review_content = state.content_node.clone();
     let sync_keystore = state.keystore.clone();
     let sync_classrooms = state.classroom.clone();
@@ -160,6 +259,21 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
             // below only queues it (bounded, dropping when full), so a slow
             // database never backs up the swarm's event channel. UI events
             // are emitted after the message's job has committed.
+            let (subscribed, mut subscriptions) = tokio::sync::mpsc::channel::<()>(1);
+            let publisher = app_for_events.clone();
+            let catalog_db = inbound_db.clone();
+            operations
+                .spawn_job(async move {
+                    while subscriptions.recv().await.is_some() {
+                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                        let _ = subscriptions.try_recv();
+                        if announce_releases(&publisher, &catalog_db).await.is_err() {
+                            log::debug!("could not reannounce public course releases");
+                        }
+                        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+                    }
+                })
+                .await;
             let app_events = app_for_events.clone();
             let (mut gossip, gossip_dispatcher) =
                 inbound::gossip_ingest(inbound_db.clone(), move |event, session| {
@@ -174,6 +288,9 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
                 .spawn_job(async move {
                     while let Some(event) = event_rx.recv().await {
                         match event {
+                            crate::p2p::types::P2pEvent::CatalogSubscriber => {
+                                let _ = subscribed.try_send(());
+                            }
                             crate::p2p::types::P2pEvent::PeerConnected { peer_id } => {
                                 diag::log(&format!("P2P event: peer connected — {peer_id}"));
                             }
@@ -410,6 +527,9 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
             .await
             {
                 Ok(node) => {
+                    if let Some(link) = discovery.link().await {
+                        node.enable_content(link).await;
+                    }
                     *node_slot = Some(node);
                     diag::log(&format!("p2p_bg: node started with PeerId: {peer_id}"));
                     operations

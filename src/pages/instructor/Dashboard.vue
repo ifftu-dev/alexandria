@@ -2,6 +2,7 @@
 // Instructor-mode home: per-course aggregates + inbox shortcut + instructor-scoped
 // dashboard preferences. Aggregates cover what this node knows (local-first) —
 // see commands/instructor.rs for the scope caveat.
+import { formatDateTime } from '@/utils/formatDateTime'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -131,7 +132,7 @@ function score(c: CourseOverview): string {
   <div class="space-y-6">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold text-foreground">{{ $t('instructor.dashboard.title') }}</h1>
+        <h1 class="page-title">{{ $t('instructor.dashboard.title') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">
           {{ $t('instructor.dashboard.subtitle') }}
         </p>
@@ -357,7 +358,7 @@ function score(c: CourseOverview): string {
       />
 
       <!-- Phone: one row per course, cover first -->
-      <ul v-if="visibleCourses.length" class="space-y-2 sm:hidden" data-testid="instructor-course-list">
+      <ul v-if="visibleCourses.length" class="space-y-2 lg:hidden" data-testid="instructor-course-list">
         <li
           v-for="c in visibleCourses"
           :key="c.course_id"
@@ -381,7 +382,7 @@ function score(c: CourseOverview): string {
           </div>
         </li>
       </ul>
-      <div v-if="visibleCourses.length" class="hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
+      <div v-if="visibleCourses.length" class="hidden overflow-x-auto rounded-xl border border-border bg-card lg:block">
         <table class="w-full text-sm" :data-density="densityPref.value.value">
           <thead>
             <tr class="border-b border-border text-start text-xs text-muted-foreground">
@@ -424,7 +425,7 @@ function score(c: CourseOverview): string {
                 </span>
                 <span v-else class="text-muted-foreground">—</span>
               </td>
-              <td :class="cellPadding" class="text-xs text-muted-foreground">{{ c.last_activity?.slice(0, 16) ?? '—' }}</td>
+              <td :class="cellPadding" class="text-xs text-muted-foreground">{{ formatDateTime(c.last_activity, $i18n.locale) || '—' }}</td>
             </tr>
           </tbody>
         </table>

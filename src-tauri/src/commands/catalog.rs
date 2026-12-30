@@ -596,6 +596,31 @@ mod tests {
         }
     }
 
+    #[test]
+    fn arrival_rechecks_local_drafts_and_versions_before_writing() {
+        let db = test_db();
+        let (row, doc) = hydrate_fixture();
+        insert_catalog_entry(&db, &row.course_id, "Public", &row.author_address, "[]");
+        let pending = || super::pending_courses(&db, Some(&row.course_id), 1).unwrap();
+        assert_eq!(pending().len(), 1);
+        hydrate_catalog_course_db(db.conn(), &row, &doc).unwrap();
+        db.conn()
+            .execute("UPDATE catalog SET version = 5", [])
+            .unwrap();
+        db.conn()
+            .execute("UPDATE courses SET version = 4, status = 'draft'", [])
+            .unwrap();
+        assert!(pending().is_empty());
+        db.conn()
+            .execute("UPDATE courses SET status = 'published'", [])
+            .unwrap();
+        assert_eq!(pending().len(), 1);
+        db.conn()
+            .execute("UPDATE courses SET version = 6", [])
+            .unwrap();
+        assert!(pending().is_empty());
+    }
+
     /// The signed roster's names reach the course row and the catalog entry
     /// cards and search read from.
     #[test]
@@ -768,12 +793,43 @@ fn map_catalog_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<CatalogEntry> {
     })
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub(crate) struct CatalogHydrateRow {
     pub(crate) course_id: String,
     pub(crate) author_address: String,
     pub(crate) content_cid: String,
     pub(crate) version: i64,
+}
+
+fn pending_courses(
+    db: &crate::db::Database,
+    course_id: Option<&str>,
+    max: usize,
+) -> Result<Vec<CatalogHydrateRow>, String> {
+    let mut stmt = db
+                    .conn()
+                    .prepare(
+                        "SELECT course_id, author_address, content_cid, version \
+                         FROM catalog WHERE (?2 IS NULL OR course_id = ?2) \
+                         AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.id = catalog.course_id \
+                            AND (c.author_address <> catalog.author_address OR c.status = 'draft' \
+                            OR c.version > catalog.version OR (c.content_cid = catalog.content_cid AND c.version = catalog.version))) \
+                         ORDER BY version DESC, published_at DESC LIMIT ?1",
+                    )
+                    .map_err(|e| e.to_string())?;
+    let mapped = stmt
+        .query_map(params![max as i64, course_id], |row| {
+            Ok(CatalogHydrateRow {
+                course_id: row.get(0)?,
+                author_address: row.get(1)?,
+                content_cid: row.get(2)?,
+                version: row.get(3)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    mapped
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())
 }
 
 /// Hydrate local course/chapter/element tables from catalog announcements.
@@ -787,7 +843,9 @@ pub(crate) struct CatalogHydrateRow {
 pub async fn hydrate_catalog_courses(
     state: State<'_, AppState>,
     limit: Option<u32>,
+    course_id: Option<String>,
 ) -> Result<u32, String> {
+    let targeted = course_id.is_some();
     let max = limit.unwrap_or(200).min(500) as usize;
     let rows: Vec<CatalogHydrateRow> = state
         .db_executor
@@ -795,28 +853,7 @@ pub async fn hydrate_catalog_courses(
             DatabaseWorkload::Background,
             state.profile_lease(),
             "catalog.hydrate-list",
-            move |db| {
-                let mut stmt = db
-                    .conn()
-                    .prepare(
-                        "SELECT course_id, author_address, content_cid, version \
-                         FROM catalog ORDER BY version DESC, published_at DESC LIMIT ?1",
-                    )
-                    .map_err(|e| e.to_string())?;
-                let mapped = stmt
-                    .query_map(params![max as i64], |row| {
-                        Ok(CatalogHydrateRow {
-                            course_id: row.get(0)?,
-                            author_address: row.get(1)?,
-                            content_cid: row.get(2)?,
-                            version: row.get(3)?,
-                        })
-                    })
-                    .map_err(|e| e.to_string())?;
-                mapped
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(|e| e.to_string())
-            },
+            move |db| pending_courses(db, course_id.as_deref(), max),
         )
         .await?;
 
@@ -834,37 +871,59 @@ pub async fn hydrate_catalog_courses(
     let mut hydrated = 0u32;
 
     for row in rows {
-        let resolved = resolver
-            .resolve(&row.content_cid)
-            .await
-            .map_err(|e| format!("resolve {}: {e}", row.content_cid))?;
-        let signed_doc: SignedCourseDocument = serde_json::from_slice(&resolved.bytes)
-            .map_err(|e| format!("invalid course document for {}: {e}", row.content_cid))?;
-        content_course::verify_course_document(&signed_doc)
-            .map_err(|e| format!("invalid signature for {}: {e}", row.content_cid))?;
-        if signed_doc.author_address != row.author_address {
-            return Err(format!(
-                "hydrated course document author mismatch for {}",
-                row.content_cid
-            ));
+        let Ok(hash) = crate::content_store::content::parse_hash(&row.content_cid) else {
+            continue;
+        };
+        if targeted {
+            for _ in 0..24 {
+                if !state.profile_lease().is_current() {
+                    return Err("profile changed".into());
+                }
+                if !state.discovery.find_providers(hash).await.is_empty() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            }
         }
-        if signed_doc.course_id != row.course_id {
-            return Err(format!(
-                "hydrated course document course_id mismatch for {}",
-                row.content_cid
-            ));
+        let resolved = match resolver
+            .resolve_with_stated_size(
+                &row.content_cid,
+                Some(content_course::COURSE_DOCUMENT_JSON_LIMITS.max_bytes as u64),
+            )
+            .await
+        {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let Ok(signed_doc) = content_course::decode_course_document(&resolved.bytes) else {
+            continue;
+        };
+        if signed_doc.author_address != row.author_address
+            || signed_doc.course_id != row.course_id
+            || content_course::verify_course_document(&signed_doc).is_err()
+        {
+            log::warn!("ignoring an invalid catalog document");
+            continue;
         }
 
-        state
+        if state
             .db_executor
             .execute(
                 DatabaseWorkload::Background,
                 state.profile_lease(),
                 "catalog.hydrate-course",
-                move |db| hydrate_catalog_course_db(db.conn(), &row, &signed_doc),
+                move |db| {
+                    if pending_courses(db, Some(&row.course_id), 1)?.first() != Some(&row) {
+                        return Ok(false);
+                    }
+                    hydrate_catalog_course_db(db.conn(), &row, &signed_doc)?;
+                    Ok(true)
+                },
             )
-            .await?;
-        hydrated += 1;
+            .await?
+        {
+            hydrated += 1;
+        }
     }
 
     Ok(hydrated)

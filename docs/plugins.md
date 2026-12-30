@@ -1,7 +1,7 @@
 # Community Plugin System
 
 Status: live
-Updated: 2026-12-12
+Updated: 2026-12-26
 
 Phase 1–2 implemented (iframe-sandboxed interactive plugins,
 WASM graders, capability consent, management UI). Built-in plugin screens
@@ -103,7 +103,9 @@ A course-scoped plugin installs, with its dependencies, when:
 - a hosted assessment attempt needs it.
 
 Profile setup and the example courses install no plugins. Graders are
-compiled off the database lock during install. At startup every built-in is
+compiled off the database lock during install. Installing again reuses the
+profile's compiled grader when it passes the checks grading applies, and
+otherwise compiles and replaces it. At startup every built-in is
 announced to the catalog.
 
 Built-in graders run from the bytes embedded in the binary; only the
@@ -132,9 +134,13 @@ read-only, and hard-linked into each profile that uses them
 
 What the learner sees:
 
-- **Enrolling** shows each activity's download size, "On this device" for
-  plugins already here, and the total. Enrolment never waits on a download:
-  offline or short of space, each activity says so instead.
+- **Enrolling** shows each activity's download size and the total. A plugin
+  already installed reads "On this device", one that only needs setting up "No
+  download needed", and one this version of the app cannot run "Not available in
+  this version", with the choice to enrol anyway. When nothing downloads and
+  every plugin is available there is no dialog: the Enroll button sets the
+  plugins up, and the dialog opens only if that fails. Enrolment never waits on
+  a download: offline or short of space, each activity says so instead.
 - **On mobile data** a download over 20 MB waits for Wi-Fi, at enrolment
   for the whole course and in an activity for that activity's own size. The
   learner can choose **Download now**; otherwise it starts by itself once the

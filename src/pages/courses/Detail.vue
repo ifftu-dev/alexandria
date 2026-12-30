@@ -3,7 +3,6 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { listen } from '@tauri-apps/api/event'
-import type { UnlistenFn } from '@tauri-apps/api/event'
 import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
@@ -19,6 +18,7 @@ import EnrollPluginDialog, {
 } from '@/components/course/EnrollPluginDialog.vue'
 import LeaveCourseDialog from '@/components/course/LeaveCourseDialog.vue'
 import { useNetwork } from '@/composables/useNetwork'
+import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useCourseDownloads } from '@/composables/useCourseDownloads'
 import { parseDownloadError } from '@/utils/pluginDownload'
 import { sanitizeSvg } from '@/utils/sanitize'
@@ -48,8 +48,9 @@ const { invoke } = useLocalApi()
 const route = useRoute()
 const router = useRouter()
 const { stakeAddress } = useProfiles()
+const { staffCourses } = useAccountStatus()
 const { metered, refresh: refreshNetwork } = useNetwork()
-const { deferUntilWifi } = useCourseDownloads()
+const { deferUntilWifi, installCoursePlugins } = useCourseDownloads()
 
 const course = ref<Course | null>(null)
 usePhoneTopBar(() => ({
@@ -82,6 +83,9 @@ const loading = ref(true)
 const enrolling = ref(false)
 const enrollmentError = ref('')
 const needsDocument = computed(() => !!course.value && !course.value.content_cid)
+/** Only the author, or a teacher they let edit it, can change a course. */
+const canEdit = computed(() => !!course.value && (course.value.author_address === stakeAddress.value
+  || staffCourses.value.some(c => c.course_id === course.value?.id && c.capabilities.can_edit_course)))
 const ownDraft = computed(() => course.value?.status === 'draft' && course.value.author_address === stakeAddress.value)
 
 const orderedElements = computed<Element[]>(() => {
@@ -283,7 +287,17 @@ const requiredPlugins = ref<RequiredPlugin[]>([])
 const installing = ref(false)
 const installProgress = ref<Record<string, PluginProgress>>({})
 const installError = ref<string | null>(null)
-let unlistenProgress: UnlistenFn | null = null
+
+/** List again what the course needs, on the page and in the dialog. */
+async function refreshPlugins(courseId: string) {
+  try {
+    const plugins = await invoke<RequiredPlugin[]>('course_required_plugins', { courseId })
+    previewPlugins.value = plugins
+    requiredPlugins.value = plugins
+  } catch (e) {
+    console.warn('Could not refresh the course plugins:', e)
+  }
+}
 
 /** A first enrolment, or starting a finished run again. */
 async function startRun(): Promise<Enrollment> {
@@ -307,6 +321,7 @@ async function enroll() {
     const plugins = await invoke<RequiredPlugin[]>('course_required_plugins', {
       courseId: course.value.id,
     })
+    previewPlugins.value = plugins
 
     // No plugins, or all already installed → enroll directly, no dialog.
     if (plugins.length === 0 || plugins.every(p => p.installed)) {
@@ -315,12 +330,20 @@ async function enroll() {
       return
     }
 
-    // Otherwise show the pre-flight dialog: what downloads, and on mobile
-    // data whether it waits for Wi-Fi.
-    await refreshNetwork()
     requiredPlugins.value = plugins
     installProgress.value = {}
     installError.value = null
+
+    // Nothing to download or warn about → nothing to ask: set the plugins up
+    // behind the button. A failure opens the dialog with it and a retry.
+    if (plugins.every(p => p.available && (p.installed || p.size_bytes === 0))) {
+      await confirmEnrollWithPlugins()
+      if (!installError.value) return
+    }
+
+    // Otherwise show the pre-flight dialog: what downloads, and on mobile
+    // data whether it waits for Wi-Fi.
+    await refreshNetwork()
     pluginDialogOpen.value = true
   } catch (e) {
     enrollmentError.value = String(e)
@@ -332,23 +355,30 @@ async function enroll() {
 
 async function confirmEnrollWithPlugins() {
   if (!course.value || installing.value) return
+  const courseId = course.value.id
   installing.value = true
   installError.value = null
+  // A retry is a new batch, without what the last one finished.
+  installProgress.value = {}
 
-  unlistenProgress = await listen<{ plugin_id: string } & PluginProgress>(
-    'plugin-install-progress',
-    (event) => {
-      const { plugin_id, step, index, total } = event.payload
-      installProgress.value = {
-        ...installProgress.value,
-        [plugin_id]: { step, index, total },
-      }
-    },
-  )
-
+  // Owned by this run alone, so closing the page meanwhile neither leaks the
+  // listener nor stops it twice.
+  let stopListening: (() => void) | null = null
   try {
+    stopListening = await listen<{ course_id: string; plugin_id: string } & PluginProgress>(
+      'plugin-install-progress',
+      (event) => {
+        const { course_id, plugin_id, step, index, total } = event.payload
+        // A deferred download can be installing another course's plugins.
+        if (course_id !== courseId) return
+        installProgress.value = {
+          ...installProgress.value,
+          [plugin_id]: { step, index, total },
+        }
+      },
+    )
     try {
-      await invoke('install_course_plugins', { courseId: course.value.id })
+      await installCoursePlugins(courseId)
     } catch (e) {
       // Enrolment never waits on a download: offline or short of space, each
       // activity says so and downloads once it can.
@@ -361,11 +391,10 @@ async function confirmEnrollWithPlugins() {
     installError.value = String(e)
     console.error('Failed to install course plugins:', e)
   } finally {
+    stopListening?.()
+    // Also after a failure: some may have installed before it.
+    await refreshPlugins(courseId)
     installing.value = false
-    if (unlistenProgress) {
-      unlistenProgress()
-      unlistenProgress = null
-    }
   }
 }
 
@@ -411,6 +440,8 @@ async function confirmLeave() {
   try {
     enrollment.value = await invoke<Enrollment>('leave_course', { enrollmentId: enrollment.value.id })
     leaveDialogOpen.value = false
+    // Leaving removes the plugins only this course used.
+    if (course.value) await refreshPlugins(course.value.id)
   } catch (e) {
     leaveError.value = String(e)
   } finally {
@@ -425,7 +456,6 @@ function cancelEnroll() {
 
 onUnmounted(() => {
   disposed = true
-  if (unlistenProgress) unlistenProgress()
   if (copyTimer) clearTimeout(copyTimer)
   if (thumbnailUrl.value) URL.revokeObjectURL(thumbnailUrl.value)
 })
@@ -645,6 +675,7 @@ function elementTypeLabel(elementType: string): string {
           </AppButton>
 
           <AppButton
+            v-if="canEdit"
             variant="secondary"
             class="shrink-0 whitespace-nowrap lg:order-1"
             @click="router.push({ name: 'composer', params: { id: course.id } })"
@@ -1000,7 +1031,13 @@ function elementTypeLabel(elementType: string): string {
                   class="badge shrink-0 text-[10px]"
                   :class="plugin.installed ? 'badge-success' : 'badge-secondary'"
                 >
-                  {{ plugin.installed ? $t('courses.detail.pluginInstalled') : $t('courses.detail.pluginDownloadNeeded') }}
+                  {{ plugin.installed
+                    ? $t('courses.detail.pluginInstalled')
+                    : !plugin.available
+                      ? $t('courses.enrollPlugins.status.unavailable')
+                      : plugin.size_bytes > 0
+                        ? $t('courses.detail.pluginDownloadNeeded')
+                        : $t('courses.enrollPlugins.status.noDownload') }}
                 </span>
               </div>
             </div>

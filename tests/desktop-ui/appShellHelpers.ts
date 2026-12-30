@@ -68,6 +68,12 @@ export async function navigateShell(page: Page, path: string) {
   await expectShellPath(page, path)
 }
 
+/** Pick an option of a drawn radio group by its picture or label, as a pointer does. */
+export async function pickOption(option: Locator) {
+  await option.locator('xpath=ancestor::label').click()
+  await expect(option).toBeChecked()
+}
+
 /** The app top bar: the shell's banner landmark. */
 export const appTopBar = (page: Page) => page.getByRole('banner')
 
@@ -76,6 +82,12 @@ export const desktopSidebar = (page: Page) => page.locator('aside').filter({ has
 
 /** The phone tab bar: the navigation landmark that always ends with the More tab. */
 export const tabBar = (page: Page) => page.getByRole('navigation').filter({ has: page.getByRole('button', { name: 'More', exact: true }) })
+
+// Content meets the dock. The visible bar floats inside it, with room above
+// for Ask and a minimum gap below when the OS supplies no gesture inset.
+export const phoneDock = (page: Page) => page.locator('.mobile-dock')
+export const PHONE_BAR_HEIGHT = 55
+export const PHONE_DOCK_HEIGHT = 14 + PHONE_BAR_HEIGHT + 10
 
 /** The routed page's root element, inside the shell's content area. */
 export const routeRoot = (page: Page) => page.locator('main > div > :first-child')

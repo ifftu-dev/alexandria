@@ -357,6 +357,17 @@ pub mod keys {
         default: || "comfortable".to_string(),
     };
 
+    pub const UI_DARK_DEPTH: SettingKey<String> = SettingKey {
+        key: "ui.dark_depth",
+        scope: Scope::Device,
+        allowed_values: Some(&["pitch", "black"]),
+        category: "Appearance",
+        label: "Dark style",
+        description:
+            "Pitch keeps cards near-black; Full black puts everything on black, on this device.",
+        default: || "pitch".to_string(),
+    };
+
     pub const UI_FONT_SCALE: SettingKey<String> = SettingKey {
         key: "ui.font_scale",
         scope: Scope::Device,
@@ -1432,6 +1443,7 @@ pub fn all_entries(
         entry!(UI_SIDEBAR_SECTIONS),
         entry!(UI_ACCENT),
         entry!(UI_DENSITY),
+        entry!(UI_DARK_DEPTH),
         entry!(UI_FONT_SCALE),
         entry!(UI_HIGH_CONTRAST),
         entry!(UI_REDUCE_TRANSPARENCY),
@@ -1603,6 +1615,7 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(UI_SIDEBAR_SECTIONS);
     check!(UI_ACCENT);
     check!(UI_DENSITY);
+    check!(UI_DARK_DEPTH);
     check!(UI_FONT_SCALE);
     check!(UI_HIGH_CONTRAST);
     check!(UI_REDUCE_TRANSPARENCY);
@@ -1829,6 +1842,7 @@ mod tests {
         let expected = [
             ("ui.accent", Scope::Sync, "string"),
             ("ui.density", Scope::Device, "string"),
+            ("ui.dark_depth", Scope::Device, "string"),
             ("ui.font_scale", Scope::Device, "string"),
             ("ui.high_contrast", Scope::Device, "bool"),
             ("ui.reduce_transparency", Scope::Device, "bool"),
