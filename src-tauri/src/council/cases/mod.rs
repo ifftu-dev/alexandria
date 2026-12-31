@@ -20,7 +20,7 @@ pub use evidence::{lesson, text_lessons};
 pub use state::{reply_secs, Case};
 pub use view::view;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use alexandria_verify::vc::sign::HybridSigningKey;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -32,7 +32,6 @@ use crate::domain::council::*;
 use crate::domain::council_case::*;
 use crate::domain::people::own_snapshot;
 use crate::notifications::{NewNotification, NotificationKind};
-use state::PANEL;
 
 /// Limits on what a device keeps for people it cannot check: anyone can start
 /// a case, and only those it concerns can read it.
@@ -92,16 +91,58 @@ fn learn_key(conn: &Connection, council_id: &str, case_id: &str, key: &CaseKey) 
     if key_of(conn, case_id)?.is_some() {
         return Ok(());
     }
+    let mut held = Vec::new();
     for record in records(conn, council_id, case_id)? {
-        if key.check(&record).is_err() {
-            conn.execute("DELETE FROM council_records WHERE id = ?1", [record.id()?])?;
+        match key.check(&record) {
+            Ok((id, entry)) => held.push((record.id()?, id, entry)),
+            Err(_) => drop_record(conn, &record.id()?)?,
         }
+    }
+    let charter = super::Council::load(conn, council_id)?.charter;
+    for surplus in surplus(&charter, held) {
+        drop_record(conn, &surplus)?;
     }
     conn.execute(
         "UPDATE council_cases SET case_key = ?2 WHERE case_id = ?1",
         params![case_id, key.to_hex()],
     )?;
     Ok(())
+}
+
+fn drop_record(conn: &Connection, id: &str) -> Result<()> {
+    conn.execute("DELETE FROM council_records WHERE id = ?1", [id])?;
+    Ok(())
+}
+
+/// Which of these records, given with the id of the statement inside, a case
+/// does not keep: a statement it has twice, one from someone with no part in
+/// it, and all but the earliest few of each person. The same on every device,
+/// whatever order they came in.
+fn surplus(charter: &Charter, mut held: Vec<(String, String, CaseEntry)>) -> Vec<String> {
+    held.sort_by(|a, b| (a.2.at, &a.1, &a.0).cmp(&(b.2.at, &b.1, &b.0)));
+    let authors = held.iter().find_map(|(_, _, e)| match &e.body {
+        CaseBody::Report { report } => Some([e.actor.clone(), report.author.clone()]),
+        _ => None,
+    });
+    let mut seen = BTreeSet::new();
+    let mut said: BTreeMap<String, usize> = BTreeMap::new();
+    let mut surplus = Vec::new();
+    for (record, id, entry) in held {
+        let most = if charter.members.iter().any(|m| m.did == entry.actor) {
+            MAX_MEMBER_ENTRIES
+        } else if authors.as_ref().is_none_or(|a| a.contains(&entry.actor)) {
+            MAX_AUTHOR_ENTRIES
+        } else {
+            0
+        };
+        let count = said.entry(entry.actor).or_default();
+        if *count < most && seen.insert(id) {
+            *count += 1;
+        } else {
+            surplus.push(record);
+        }
+    }
+    surplus
 }
 
 /// Everything readable in a case, earliest first, each statement once.
@@ -142,6 +183,11 @@ pub(super) fn admit(conn: &Connection, charter: &Charter, record: &CouncilRecord
             if is_public(conn, case_id)? {
                 return Ok(false);
             }
+            // A case already held here can always become public; its key is
+            // small. An unknown one has to fit like anything else.
+            if count == 0 && all >= MAX_COUNCIL_BYTES {
+                return Err(CouncilError::Full);
+            }
             let key = CaseKey::parse(key).ok_or(CouncilError::BadRecord)?;
             conn.execute(
                 "INSERT INTO council_cases (case_id, council_id, public) VALUES (?1, ?2, 1)
@@ -161,18 +207,22 @@ pub(super) fn admit(conn: &Connection, charter: &Charter, record: &CouncilRecord
         // Not `BadRecord`: a profile without the key must keep passing it on,
         // so the shared copy stays.
         let (id, entry) = key.check(record).map_err(|_| CouncilError::Invalid)?;
-        let held = entries(conn, council_id, case_id, &key)?;
-        if held.iter().any(|(known, _)| *known == id) {
-            return Ok(false);
+        let mut held = vec![(record.id()?, id, entry)];
+        for known in records(conn, council_id, case_id)? {
+            if let Ok((id, entry)) = key.open(&known) {
+                if id == held[0].1 {
+                    return Ok(false);
+                }
+                held.push((known.id()?, id, entry));
+            }
         }
-        let member = charter.members.iter().any(|m| m.did == entry.actor);
-        let most = if member {
-            MAX_MEMBER_ENTRIES
-        } else {
-            MAX_AUTHOR_ENTRIES
-        };
-        if held.iter().filter(|(_, e)| e.actor == entry.actor).count() >= most {
+        let new = held[0].0.clone();
+        let surplus = surplus(charter, held);
+        if surplus.contains(&new) {
             return Err(CouncilError::Full);
+        }
+        for known in surplus {
+            drop_record(conn, &known)?;
         }
     }
     conn.execute(
@@ -396,6 +446,7 @@ pub fn act(
     let charter = super::Council::load(conn, council_id)?.charter;
     let key = key_of(conn, case_id)?.ok_or(CouncilError::NotFound)?;
     let case = load(conn, &charter, council_id, case_id)?.ok_or(CouncilError::NotFound)?;
+    let now = case.after_all(now);
     let you = sign.short_did().as_str();
     let can = can(conn, &case, you, now)?;
     let need = |what: CaseCan| {
@@ -489,13 +540,13 @@ pub fn act(
             need(CaseCan::Decide)?;
             writer.add(CaseBody::Decide { overturn })?;
         }
-        CaseAction::Check { ok } => {
+        CaseAction::Check { fix_id, ok } => {
             need(CaseCan::Check)?;
-            let fix = case.fixes.last().ok_or(CouncilError::Closed)?;
-            writer.add(CaseBody::Check {
-                fix_id: fix.id.clone(),
-                ok,
-            })?;
+            // The author may have sent another version meanwhile.
+            if case.fix().is_none_or(|fix| fix.id != fix_id) {
+                return Err(CouncilError::Closed);
+            }
+            writer.add(CaseBody::Check { fix_id, ok })?;
         }
     }
     Ok(())
@@ -541,18 +592,19 @@ fn with_own_review(conn: &Connection) -> Result<Vec<(String, String)>> {
 }
 
 /// The three signed reviews, once they are all in and this person's is among
-/// them and still sealed.
+/// them and still sealed, with the time to open it at.
 fn ready_to_open(
     conn: &Connection,
     council_id: &str,
     case_id: &str,
     you: &str,
     now: i64,
-) -> Result<Option<Vec<String>>> {
+) -> Result<Option<(i64, Vec<String>)>> {
     let charter = super::Council::load(conn, council_id)?.charter;
-    let case = load(conn, &charter, council_id, case_id)?;
-    let ask = case.as_ref().and_then(|c| c.ask.as_ref());
-    Ok(ask.and_then(|ask| ask.to_open(you, now)))
+    Ok(load(conn, &charter, council_id, case_id)?.and_then(|case| {
+        let now = case.after_all(now);
+        Some((now, case.ask.as_ref()?.to_open(you, now)?))
+    }))
 }
 
 /// This device's part in its cases: read the ones it was given a key to, open
@@ -570,7 +622,7 @@ pub fn attend(
     };
     let you = sign.short_did().as_str();
     for (council_id, case_id) in with_own_review(conn)? {
-        let Some(commits) = ready_to_open(conn, &council_id, &case_id, you, now)? else {
+        let Some((at, commits)) = ready_to_open(conn, &council_id, &case_id, you, now)? else {
             continue;
         };
         let json: String = conn.query_row(
@@ -584,7 +636,7 @@ pub fn attend(
             sign,
             council_id: &council_id,
             key: key_of(conn, &case_id)?.ok_or(CouncilError::NotFound)?,
-            now,
+            now: at,
         }
         .add(CaseBody::Open {
             commits,

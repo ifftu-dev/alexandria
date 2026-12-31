@@ -308,6 +308,7 @@ async fn citable(state: &AppState, cid: &str) -> Result<CitableCourse, String> {
     lessons.retain(|lesson| !lesson.paragraphs.is_empty());
     Ok(CitableCourse {
         id: document.course_id,
+        cid: cid.to_owned(),
         title: document.title,
         published_at: document.updated_at,
         lessons,
@@ -396,11 +397,11 @@ fn copying(conn: &Connection, course_id: &str, now: i64) -> Result<CourseCopying
                     report_id: case.id.clone(),
                 });
             }
-            let upheld = case.standing() == Some(Finding::Copied);
-            let current = listed(conn, course_id)?
-                .is_some_and(|c| !case.cleared() || c.cid == case.report.course_cid);
-            if let (true, true, Some(ruling)) = (council.following, upheld && current, &case.ruling)
-            {
+            let current = listed(conn, course_id)?.is_some_and(|c| {
+                let mut versions = case.stopped().into_iter();
+                versions.any(|version| version.is_none_or(|cid| cid == c.cid))
+            });
+            if let (true, true, Some(ruling)) = (council.following, current, &case.ruling) {
                 found.ruling = Some(CourseRuling {
                     council_id: council_id.clone(),
                     report_id: case.id.clone(),
@@ -492,36 +493,29 @@ pub async fn council_report_options(
     })
 }
 
-/// Send a copying report to the course's author, in private. Returns its id.
+/// Send a copying report to the course's author, in private. Takes the versions
+/// the form showed, so it cites what the reader chose. Returns its id.
 #[tauri::command]
 pub async fn council_report(
     state: State<'_, AppState>,
     council_id: String,
-    course_id: String,
-    source_id: String,
+    course_cid: String,
+    source_cid: String,
     matches: Vec<Match>,
     statement: String,
 ) -> Result<String, String> {
     if matches.is_empty() || matches.len() > cases::MAX_MATCHES {
         return Err(CouncilError::Invalid.to_string());
     }
-    let (course, source) = run(&state, "council.report_courses", move |conn, _| {
-        if is_own(conn, &course_id)? || !is_own(conn, &source_id)? {
-            return Err(CouncilError::Invalid);
-        }
-        let cid = |id: &str| listed(conn, id)?.ok_or(CouncilError::NotFound);
-        Ok((cid(&course_id)?.cid, cid(&source_id)?.cid))
-    })
-    .await?;
     let lessons = matches.iter().map(|m| m.lesson_id.clone()).collect();
-    let mut evidence = cited(&state, &course, &lessons).await?;
+    let mut evidence = cited(&state, &course_cid, &lessons).await?;
     let lessons = matches.iter().map(|m| m.source_lesson_id.clone()).collect();
-    evidence.extend(cited(&state, &source, &lessons).await?);
+    evidence.extend(cited(&state, &source_cid, &lessons).await?);
     evidence.sort();
     evidence.dedup();
     let report = NewReport {
-        course_cid: course,
-        source_cid: source,
+        course_cid,
+        source_cid,
         matches,
         statement,
         evidence,

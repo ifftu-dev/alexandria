@@ -12,7 +12,6 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use super::{cases, record, Council, CouncilError, Result};
 use crate::domain::council::*;
-use crate::domain::council_case::Finding;
 
 /// The id a council's addition gets on every device.
 fn item_id(kind: &str, council_id: &str, parent_id: &str, name: &str) -> String {
@@ -104,16 +103,10 @@ pub fn rebuild(conn: &Connection) -> Result<()> {
 
 fn stop_courses(conn: &Connection, charter: &Charter, council_id: &str) -> Result<()> {
     for case in cases::all(conn, charter, council_id)? {
-        if case.standing() == Some(Finding::Copied) {
+        for version in case.stopped() {
             conn.execute(
-                "INSERT INTO council_course_stops (case_id, course_id, cited_cid, cleared)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![
-                    case.id,
-                    case.course.course_id,
-                    case.report.course_cid,
-                    case.cleared()
-                ],
+                "INSERT INTO council_course_stops (course_id, cid) VALUES (?1, ?2)",
+                params![case.course.course_id, version],
             )?;
         }
     }

@@ -43,7 +43,7 @@ fn search_catalog_db(
     limit: Option<u32>,
 ) -> Result<Vec<CatalogEntry>, String> {
     let max = limit.unwrap_or(50).min(200) as usize;
-    let mut conditions: Vec<String> = Vec::new();
+    let mut conditions = vec![NOT_STOPPED.to_owned()];
     let mut param_values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
     let mut idx = 1;
 
@@ -58,12 +58,10 @@ fn search_catalog_db(
         conditions.push(format!("k.author_address = ?{idx}"));
         param_values.push(Box::new(a.clone()));
     }
-    let where_clause = if conditions.is_empty() {
-        String::new()
-    } else {
-        format!("WHERE {}", conditions.join(" AND "))
-    };
-    let sql = format!("{CATALOG_SELECT} {where_clause} ORDER BY k.published_at DESC LIMIT {max}");
+    let sql = format!(
+        "{CATALOG_SELECT} WHERE {} ORDER BY k.published_at DESC LIMIT {max}",
+        conditions.join(" AND ")
+    );
     let params_ref: Vec<&dyn rusqlite::types::ToSql> =
         param_values.iter().map(|value| value.as_ref()).collect();
     let mut stmt = db.conn().prepare(&sql).map_err(|error| error.to_string())?;
@@ -72,11 +70,7 @@ fn search_catalog_db(
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
-    let stopped = crate::council::effects::stopped_courses(db.conn()).map_err(|e| e.to_string())?;
-    Ok(entries
-        .into_iter()
-        .filter(|entry| !stopped.contains(&entry.course_id))
-        .collect())
+    Ok(entries)
 }
 
 #[derive(serde::Serialize)]
@@ -233,7 +227,7 @@ fn instructor_course_candidates(
 ) -> Result<Vec<CatalogEntry>, String> {
     let sql = format!(
         "{CATALOG_SELECT}
-         WHERE c.status = 'published' AND c.content_cid = k.content_cid
+         WHERE {NOT_STOPPED} AND c.status = 'published' AND c.content_cid = k.content_cid
            AND (c.creator_did = ?1 OR EXISTS (
                SELECT 1 FROM course_staff_lists AS staff WHERE staff.course_id = c.id
            ) OR EXISTS (
@@ -275,6 +269,24 @@ mod tests {
                 params![course_id, title, author, tags],
             )
             .unwrap();
+    }
+
+    #[test]
+    fn a_stopped_course_takes_no_place_in_the_results() {
+        let db = test_db();
+        insert_catalog_entry(&db, "c1", "Sorting one", "author", "[]");
+        insert_catalog_entry(&db, "c2", "Sorting two", "author", "[]");
+        for stopped in ["c1", "c2"] {
+            db.conn()
+                .execute_batch(&format!(
+                    "DELETE FROM council_course_stops;
+                     INSERT INTO council_course_stops (course_id) VALUES ('{stopped}');"
+                ))
+                .unwrap();
+            let found = search_catalog_db(&db, Some("Sorting".into()), None, Some(1)).unwrap();
+            assert_eq!(found.len(), 1);
+            assert_ne!(found[0].course_id, stopped);
+        }
     }
 
     #[test]
@@ -763,6 +775,9 @@ fn get_catalog_entry_db(
 
 /// Catalog rows with the team named by the course document, once this device
 /// has verified and stored it.
+/// Courses a followed council ruled were copied are left out.
+const NOT_STOPPED: &str = "k.course_id NOT IN (SELECT course_id FROM council_stopped_courses)";
+
 const CATALOG_SELECT: &str = "SELECT k.course_id, k.title, k.description, k.author_address, \
      k.content_cid, k.thumbnail_cid, k.tags, k.skill_ids, k.version, k.published_at, \
      k.received_at, k.pinned, k.on_chain_tx, k.kind, c.creator_did, c.author_name, \

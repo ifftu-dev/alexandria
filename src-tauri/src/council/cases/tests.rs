@@ -619,15 +619,48 @@ fn a_reviewer_lets_a_fixed_version_back() {
     device.install(0, "copy", &fixed.cid);
     device.visit(0, NOW + 8);
     assert!(device.stopped(0));
+    let first = reviewer.fix_id.unwrap();
+    let check = |fix_id: &str, ok| CaseAction::Check {
+        fix_id: fix_id.to_owned(),
+        ok,
+    };
     device
-        .act(drawn[0], &id, CaseAction::Check { ok: true }, NOW + 9)
+        .act(drawn[0], &id, check(&first, false), NOW + 9)
         .unwrap();
-    device.settle_all(NOW + 10);
+    // The author tries again, this time without the lesson.
+    let second = course(
+        &device.people[LEO].sign,
+        "copy",
+        &[("c", "<p>My own words.</p>")],
+        None,
+    );
+    device.install(LEO, "copy", &second.cid);
+    device
+        .act_with(LEO, &id, CaseAction::Fix, &second.evidence, NOW + 10)
+        .unwrap();
+    // A reviewer cannot settle it by judging the one from before.
+    let stale = device.act(drawn[1], &id, check(&first, true), NOW + 11);
+    assert_eq!(stale, Err(CouncilError::Closed));
+    let reviewer = device.see(drawn[1], NOW + 11);
+    assert!(reviewer.fixed_lessons.is_empty());
+    assert_eq!(reviewer.removed_lessons, ["Lesson a"]);
+    device.install(0, "copy", &second.cid);
+    device
+        .act(
+            drawn[1],
+            &id,
+            check(&reviewer.fix_id.unwrap(), true),
+            NOW + 12,
+        )
+        .unwrap();
+    device.settle_all(NOW + 13);
     assert!(!device.stopped(0));
-    assert_eq!(device.see(LEO, NOW + 11).fix_accepted, Some(true));
-    // The version the ruling was about never comes back.
-    device.install(0, "copy", &copy.cid);
-    assert!(device.stopped(0));
+    assert_eq!(device.see(LEO, NOW + 14).fix_accepted, Some(true));
+    // Neither the version ruled on nor the refused one comes back.
+    for cid in [&copy.cid, &fixed.cid] {
+        device.install(0, "copy", cid);
+        assert!(device.stopped(0));
+    }
 }
 
 #[test]
@@ -832,6 +865,21 @@ fn only_the_case_key_can_add_to_a_case_or_publish_it() {
     let own = CouncilRecord::sign_for_case(&stranger.signing(), &device.council, NOW, body);
     let own = own.unwrap();
     assert!(check(&own).is_ok());
+    // When a council has no room left, no new case fits, published or not,
+    // but one already here can still become public.
+    let _ = super::super::ingest(conn, record, NOW);
+    let fill = "INSERT INTO council_records (id, council_id, actor, at, record_json)
+         SELECT 'full', ?1, 'case:full', 0, '\"' || hex(zeroblob(?2)) || '\"'";
+    conn.execute(fill, params![device.council, MAX_COUNCIL_BYTES / 2])
+        .unwrap();
+    assert_eq!(
+        super::super::ingest(conn, &own, NOW),
+        Err(CouncilError::Full)
+    );
+    let key = key_of(device.conn(SANA), &id).unwrap().unwrap();
+    let body = Body::Reveal { key: key.to_hex() };
+    let known = CouncilRecord::sign_for_case(&key.signing(), &device.council, NOW, body);
+    assert_eq!(super::super::ingest(conn, &known.unwrap(), NOW), Ok(true));
     let mut forged = own.clone();
     forged.actor = id.clone();
     assert!(check(&forged).is_err());
@@ -943,4 +991,174 @@ fn a_case_that_ran_out_stays_closed() {
     open = device.see(LEO, NOW + DAY + 5);
     assert_eq!((open.stage, open.split), (CaseStage::NoRuling, false));
     assert!(open.ruling.is_none());
+}
+
+/// Sign and open a review without the checks of the screens.
+fn commit(device: &Device, id: &str, who: usize, finding: Finding, at: i64) -> String {
+    let ask_id = device.case(who, id).ask.unwrap().id;
+    let hash = entry::review_hash(id, &ask_id, &device.did(who), finding, "So.", "s").unwrap();
+    device
+        .write(who, id, CaseBody::Commit { ask_id, hash }, at)
+        .unwrap()
+}
+
+fn open(finding: Finding, commits: &[&String]) -> CaseBody {
+    CaseBody::Open {
+        commits: commits.iter().map(|c| c.to_string()).collect(),
+        finding,
+        reason: "So.".into(),
+        salt: "s".into(),
+    }
+}
+
+#[test]
+fn reviews_opened_against_different_panels_do_not_add_up() {
+    let device = Device::new(true);
+    let (id, drawn) = device.asked(NOW);
+    device.settle_all(NOW + 3);
+    let late = NOW + DAY + 10;
+    let signed: Vec<_> = drawn[..4]
+        .iter()
+        .map(|who| {
+            let commit = commit(&device, &id, *who, Finding::Copied, late);
+            device.settle_all(late);
+            commit
+        })
+        .collect();
+    let [a, b, c, d] = &signed[..] else { panic!() };
+    device
+        .write(drawn[0], &id, open(Finding::Copied, &[a, b, c]), late + 1)
+        .unwrap();
+    device
+        .write(drawn[1], &id, open(Finding::Copied, &[a, b, d]), late + 1)
+        .unwrap();
+    device.settle_all(late + 2);
+    assert!(device.case(LEO, &id).ruling.is_none());
+    // Nor does one dated before the reviews it names.
+    device
+        .write(drawn[2], &id, open(Finding::Copied, &[a, b, c]), late - 1)
+        .unwrap();
+    device.settle_all(late + 3);
+    assert!(device.case(LEO, &id).ruling.is_none());
+    assert!(!device.see(LEO, late + 3).public);
+}
+
+#[test]
+fn a_place_counts_from_when_it_was_free() {
+    let device = Device::new(true);
+    let (id, drawn) = device.asked(NOW);
+    device.settle_all(NOW + 3);
+    // Neither an outsider nor the early review of a spare member moves things
+    // along, even once someone ahead steps aside.
+    commit(&device, &id, drawn[3], Finding::Copied, NOW + 4);
+    device
+        .act(drawn[0], &id, CaseAction::StepAside, NOW + 5)
+        .unwrap();
+    commit(&device, &id, drawn[0], Finding::Copied, NOW + 6);
+    device.settle_all(NOW + 7);
+    assert!(device.case(LEO, &id).ask.unwrap().reviews.is_empty());
+    assert!(device
+        .case(LEO, &id)
+        .invited(&device.did(drawn[3]), NOW + 7));
+}
+
+#[test]
+fn a_new_version_waits_for_its_lessons() {
+    let device = Device::new(true);
+    let (id, drawn) = device.ruled([Finding::Copied; 3], NOW);
+    let lessons = [("a", "<p>With thanks to Sana.</p>")];
+    let fixed = course(&device.people[LEO].sign, "copy", &lessons, None);
+    let cite = |bytes: &[u8]| CaseBody::Evidence {
+        data: evidence::pack(bytes).unwrap(),
+    };
+    let sent = CaseBody::Fixed {
+        course_cid: fixed.cid.clone(),
+    };
+    device
+        .write(LEO, &id, cite(&fixed.evidence[0]), NOW + 5)
+        .unwrap();
+    device.write(LEO, &id, sent, NOW + 5).unwrap();
+    device.settle_all(NOW + 6);
+    let reviewer = device.see(drawn[0], NOW + 7);
+    assert!(reviewer.fix_id.is_none() && !reviewer.can.contains(&CaseCan::Check));
+    device
+        .write(LEO, &id, cite(&fixed.evidence[1]), NOW + 8)
+        .unwrap();
+    device.settle_all(NOW + 9);
+    let reviewer = device.see(drawn[0], NOW + 10);
+    assert!(reviewer.can.contains(&CaseCan::Check));
+}
+
+#[test]
+fn every_device_keeps_the_same_statements() {
+    let device = Device::new(true);
+    let (id, drawn) = device.ruled([Finding::Copied; 3], NOW);
+    let conn = device.conn(drawn[0]);
+    let charter = super::super::Council::load(conn, &device.council)
+        .unwrap()
+        .charter;
+    let key = key_of(conn, &id).unwrap().unwrap();
+    // One member says far too much, and someone with no part in it speaks.
+    let say = |who: usize, at| {
+        let sign = &device.people[who].sign;
+        let name = NameSnapshot::default();
+        let entry = CaseEntry::sign(sign, &key, name, at, CaseBody::MoveOn).unwrap();
+        key.seal(&device.council, &entry, &[]).unwrap()
+    };
+    let mut said: Vec<_> = (0..30).map(|n| say(drawn[4], NOW + 10 + n)).collect();
+    said.push(say(NIA, NOW + 10));
+    let now = NOW + 60;
+    let ids = |who: usize| -> Vec<String> {
+        let conn = device.conn(who);
+        let held = entries(conn, &device.council, &id, &key).unwrap();
+        held.into_iter().map(|(id, _)| id).collect()
+    };
+    for record in &said {
+        let _ = super::super::ingest(device.conn(LEO), record, now);
+    }
+    for record in said.iter().rev() {
+        let _ = super::super::ingest(device.conn(SANA), record, now);
+    }
+    assert_eq!(ids(LEO), ids(SANA));
+    let mine = |who| {
+        let case = entries(device.conn(who), &device.council, &id, &key).unwrap();
+        let from = |did: String| case.iter().filter(|(_, e)| e.actor == did).count();
+        (from(device.did(drawn[4])), from(device.did(NIA)))
+    };
+    assert_eq!(mine(LEO), (MAX_MEMBER_ENTRIES, 0));
+
+    // The same goes for a device that gets the key after the statements.
+    let held = records(device.conn(LEO), &device.council, &id).unwrap();
+    let all = held.iter().chain(&said).filter_map(|record| {
+        let (statement, entry) = key.open(record).ok()?;
+        Some((record.id().unwrap(), statement, entry))
+    });
+    let all: Vec<_> = all.collect();
+    let total = all.len();
+    let kept = total - surplus(&charter, all).len();
+    assert_eq!(kept, ids(LEO).len());
+}
+
+#[test]
+fn a_clock_that_is_behind_does_not_lose_a_review() {
+    let device = Device::new(true);
+    let (id, drawn) = device.asked(NOW);
+    for who in &drawn[..3] {
+        // Two minutes before the request they answer.
+        device.settle_all(NOW + 3);
+        device
+            .act(
+                *who,
+                &id,
+                CaseAction::Review {
+                    finding: Finding::Credit,
+                    reason: "So.".into(),
+                },
+                NOW - 120,
+            )
+            .unwrap();
+    }
+    device.settle_all(NOW + 4);
+    let ruling = device.case(LEO, &id).ruling.unwrap();
+    assert_eq!((ruling.finding, ruling.agreed), (Finding::Credit, 3));
 }

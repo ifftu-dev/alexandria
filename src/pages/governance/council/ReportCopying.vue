@@ -60,7 +60,7 @@ async function send() {
   if (!options.value || !own.value) return
   const matches = pairs.value.map(p => ({ lesson_id: text('theirs', p.theirs)!.id, paragraph: p.theirs.paragraph, source_lesson_id: text('mine', p.mine)!.id, source_paragraph: p.mine.paragraph }))
   try {
-    const id = await report(options.value.council_id, courseId.value, own.value.id, matches, statement.value)
+    const id = await report(options.value.council_id, options.value.course.cid, own.value.cid, matches, statement.value)
     void router.replace(`/community/reports/${id}`)
   } catch { /* failure is shown */ }
 }

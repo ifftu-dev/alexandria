@@ -104,9 +104,14 @@ async fn run(
                 );
                 let stopped = crate::council::effects::stopped_courses(db.conn())
                     .map_err(|e| e.to_string())?;
+                let found = results.hits.len();
                 results
                     .hits
                     .retain(|hit| !super::keyword_search::is_stopped(&stopped, &hit.entry));
+                if results.hits.len() < found {
+                    // The correction may be a word only that course has.
+                    results.corrected_query = None;
+                }
                 Ok(results)
             },
         )

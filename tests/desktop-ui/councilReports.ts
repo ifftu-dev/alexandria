@@ -18,8 +18,8 @@ const REPLY = 'I worked from old class notes and did not realise where these pas
 export function reportBackend(you: string) {
   const now = Math.floor(Date.now() / 1000)
   const lessons = (text: string[][]) => text.map((paragraphs, i) => ({ id: `lesson-${i}`, title: ['Insertion sort', 'Merge sort'][i]!, paragraphs }))
-  const theirs: CouncilCitableCourse = { id: 'course-graphs', title: 'Sorting for Beginners', published_at: now - 19 * 24 * H, lessons: lessons(THEIRS) }
-  const mine: CouncilCitableCourse = { id: 'course-sorting', title: 'Algorithms, Step by Step', published_at: now - 58 * 24 * H, lessons: lessons(MINE) }
+  const theirs: CouncilCitableCourse = { id: 'course-graphs', cid: 'cid-graphs', title: 'Sorting for Beginners', published_at: now - 19 * 24 * H, lessons: lessons(THEIRS) }
+  const mine: CouncilCitableCourse = { id: 'course-sorting', cid: 'cid-sorting', title: 'Algorithms, Step by Step', published_at: now - 58 * 24 * H, lessons: lessons(MINE) }
   const match = (p: CouncilReportPair) => {
     const [a, b] = [theirs.lessons.find(l => l.id === p.lesson_id)!, mine.lessons.find(l => l.id === p.source_lesson_id)!]
     return { lesson: a.title, paragraph: p.paragraph + 1, text: a.paragraphs[p.paragraph]!, source_lesson: b.title, source_paragraph: p.source_paragraph + 1, source_text: b.paragraphs[p.source_paragraph]! }
@@ -29,8 +29,8 @@ export function reportBackend(you: string) {
     id, stage: 'review', deadline: now + 48 * H, created_at: now - H, public: false,
     course: { id: theirs.id, title: theirs.title, author_id: 'leo', published_at: theirs.published_at },
     source: { id: mine.id, title: mine.title, author_id: 'sana', published_at: mine.published_at },
-    matches: [pair(0, 0, 1), pair(1, 0, 0), pair(0, 2, 2)].map(match), statement: STATEMENT, reply: REPLY, fixed_at: null,
-    reviews: [], own_review: null, ruling: null, split: false, appeal: null, appeal_until: null, fix_accepted: null, fixed_lessons: [], can: [], ...extra,
+    matches: [pair(0, 0, 1), pair(1, 0, 0), pair(0, 2, 2)].map(match), statement: STATEMENT, reply: REPLY, fix_id: null, fixed_at: null,
+    reviews: [], own_review: null, ruling: null, split: false, appeal: null, appeal_until: null, fix_accepted: null, fixed_lessons: [], removed_lessons: [], can: [], ...extra,
   })
   const signed = (...who: string[]) => ['amara', 'mei', 'ravi'].map(person_id => ({ person_id, signed: who.includes(person_id), finding: null, reason: null }))
   const reviews: CouncilReport['reviews'] = [
@@ -50,7 +50,7 @@ export function reportBackend(you: string) {
     report('r-appeal', { ...ruled, stage: 'appeal', deadline: now + 20 * H, can: as({ ravi: ['decide', 'step_aside', 'move_on'] }),
       appeal: { reason: 'My 2019 class notes have the same sentences.', at: now - H, panel: ['mateo', 'ravi'].map(person_id => ({ person_id, signed: false })), overturned: null } }),
     report('r-ruled', { ...ruled, stage: 'ruled', can: as({ leo: ['appeal'] }) }),
-    report('r-check', { ...ruled, stage: 'ruled', reviews: reviews.map(r => (r.person_id === 'priya' ? { ...r, person_id: 'ravi' } : r)), fixed_at: now - 600, can: as({ ravi: ['check'] }),
+    report('r-check', { ...ruled, stage: 'ruled', reviews: reviews.map(r => (r.person_id === 'priya' ? { ...r, person_id: 'ravi' } : r)), fix_id: 'fix-1', fixed_at: now - 600, removed_lessons: ['Merging two piles'], can: as({ ravi: ['check'] }),
       fixed_lessons: lessons([['We sort a hand of cards one card at a time. (Adapted from “Algorithms, Step by Step” by Sana Malik.)', ...THEIRS[0]!.slice(1)]]) }),
     report('r-split', { stage: 'no_ruling', deadline: null, split: true, reviews: reviews.map((r, i) => ({ ...r, finding: (['copied', 'credit', 'not_copied'] as const)[i]! })) }),
   ]

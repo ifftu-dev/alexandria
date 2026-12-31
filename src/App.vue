@@ -323,7 +323,7 @@ onUnmounted(() => {
     @retry="runStartup"
   />
   <component v-else :is="layout">
-    <router-view :key="route.name === 'guardian-child-detail' || route.name === 'interview-room' || route.name === 'interview-session' || route.name === 'panel-session' ? route.path : undefined" />
+    <router-view :key="route.name === 'course-detail' || route.name === 'guardian-child-detail' || route.name === 'interview-room' || route.name === 'interview-session' || route.name === 'panel-session' ? route.path : undefined" />
   </component>
 
   <!-- Signed-update prompt; self-hides until a check finds an update. -->

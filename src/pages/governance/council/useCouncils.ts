@@ -106,7 +106,7 @@ export function useCouncils() {
     propose: (councilId: string, draft: CouncilProposalDraft, summary: string) => run(() => invoke<string>('council_propose', { councilId, draft, summary })),
     openVoting: (councilId: string, proposalId: string) => run(() => invoke<string>('council_open_voting', { councilId, proposalId })),
     reportOptions: (courseId: string) => invoke<CouncilReportOptions>('council_report_options', { courseId }),
-    report: (councilId: string, courseId: string, sourceId: string, matches: CouncilReportPair[], statement: string) => run(() => invoke<string>('council_report', { councilId, courseId, sourceId, matches, statement })),
+    report: (councilId: string, courseCid: string, sourceCid: string, matches: CouncilReportPair[], statement: string) => run(() => invoke<string>('council_report', { councilId, courseCid, sourceCid, matches, statement })),
     act: (councilId: string, reportId: string, action: CouncilReportAction) => run(() => invoke<void>('council_report_act', { councilId, reportId, action })),
     assessments: (councilId: string) => invoke<CouncilAssessment[]>('council_assessments', { councilId }),
   }
@@ -155,7 +155,7 @@ export function tally(proposal: CouncilProposal): Tally {
 }
 
 const CLOSED_STAGES = ['ruled', 'no_ruling', 'withdrawn']
-export const reportClosed = (report: CouncilReport) => CLOSED_STAGES.includes(report.stage)
+export const reportClosed = (report: CouncilReport) => CLOSED_STAGES.includes(report.stage) && !report.can.includes('check')
 /** Whether the council's "copied" or "needs credit" ruling still counts. */
 export const reportUpheld = (report: CouncilReport) => report.stage === 'ruled' && report.ruling?.finding !== 'not_copied' && !report.appeal?.overturned
 /** The one thing a report asks of the reader, if any. */

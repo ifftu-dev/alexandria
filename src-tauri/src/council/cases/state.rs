@@ -59,7 +59,10 @@ pub struct Case {
     review_secs: i64,
     withdrawn: bool,
     moves: Vec<i64>,
-    aside: BTreeSet<String>,
+    /// Members who stepped aside, and when.
+    aside: BTreeMap<String, i64>,
+    /// When the last statement was signed.
+    latest: i64,
 }
 
 pub struct Response {
@@ -159,16 +162,9 @@ impl Case {
             reply_until: at + reply_secs(charter),
             review_secs: charter.voting_secs,
             short: charter.short,
-            moves: entries
-                .iter()
-                .filter(|(_, e)| charter.short && e.body == CaseBody::MoveOn)
-                .map(|(_, e)| e.at)
-                .collect(),
-            aside: entries
-                .iter()
-                .filter(|(_, e)| e.body == CaseBody::StepAside)
-                .map(|(_, e)| e.actor.clone())
-                .collect(),
+            moves: Vec::new(),
+            aside: BTreeMap::new(),
+            latest: entries.last().map_or(at, |(_, e)| e.at),
             withdrawn: from(&reporter)
                 .iter()
                 .any(|(_, e)| e.body == CaseBody::Withdraw),
@@ -197,6 +193,22 @@ impl Case {
         if !cited {
             return None;
         }
+        for (_, entry) in entries {
+            let who = &entry.actor;
+            let member = charter.members.iter().any(|m| m.did == *who) && !case.linked(who);
+            match entry.body {
+                CaseBody::MoveOn
+                    if case.short
+                        && (member || *who == case.reporter || *who == case.report.author) =>
+                {
+                    case.moves.push(entry.at);
+                }
+                CaseBody::StepAside if member => {
+                    case.aside.entry(who.clone()).or_insert(entry.at);
+                }
+                _ => {}
+            }
+        }
 
         for (id, entry) in from(&case.report.author) {
             let response = |text: &str| Response {
@@ -216,6 +228,13 @@ impl Case {
                         .filter(|d| {
                             d.course_id == case.course.course_id
                                 && d.author_did == case.course.author_did
+                        })
+                        // Nobody can judge a version before its lessons arrive.
+                        .filter(|d| {
+                            case.cited_lessons().iter().all(|id| {
+                                case.lesson(d, id).is_some()
+                                    || evidence::text_lessons(d).all(|e| e.id != **id)
+                            })
                         });
                     if let Some(document) = document {
                         case.responses.push(response(""));
@@ -284,10 +303,12 @@ impl Case {
                 .iter()
                 .position(|did| *did == commit.actor)
                 .is_some_and(|place| {
-                    place < self.places(&order, place) || commit.at >= opens_to_all
+                    place < self.places(&order, place, commit.at) || commit.at >= opens_to_all
                 });
+            let aside = self.aside.get(&commit.actor);
             if ask_id != id
                 || !invited
+                || aside.is_some_and(|at| *at <= commit.at)
                 || !(entry.at..closes).contains(&commit.at)
                 || reviews.iter().any(|r| r.who == commit.actor)
             {
@@ -323,8 +344,17 @@ impl Case {
         let ends = reviews
             .get(PANEL - 1)
             .map_or(closes, |last| last.at + self.review_secs);
+        // An opening has to name three signed reviews, its own among them.
+        let signed: BTreeMap<_, _> = reviews.iter().map(|r| (r.id.clone(), r.at)).collect();
         for review in &mut reviews {
-            review.opened = review.opened.take().filter(|o| o.at < ends);
+            review.opened = review.opened.take().filter(|o| {
+                o.at < ends
+                    && o.commits.len() == PANEL
+                    && o.commits.contains(&review.id)
+                    && o.commits
+                        .iter()
+                        .all(|id| signed.get(id).is_some_and(|at| *at <= o.at))
+            });
         }
         let mut ask = Ask {
             id: id.clone(),
@@ -334,18 +364,16 @@ impl Case {
             opens_to_all,
             ends,
         };
-        let panel = ask.panel();
-        ask.split = panel.len() == PANEL
-            && panel.iter().all(|r| r.opened.is_some())
-            && majority(panel.into_iter()).is_none();
+        let answers = ask.answers();
+        ask.split = answers.len() == PANEL && majority(&answers).is_none();
         Some(ask)
     }
 
     /// How many of the drawn members may review from the start, seen from
-    /// `place`: three, and one more for each person ahead who stepped aside.
-    fn places(&self, order: &[String], place: usize) -> usize {
-        let ahead = order[..place].iter().filter(|d| self.aside.contains(*d));
-        PANEL + ahead.count()
+    /// `place`: three, and one more for each person ahead who had stepped aside.
+    fn places(&self, order: &[String], place: usize, now: i64) -> usize {
+        let left = |did: &&String| self.aside.get(*did).is_some_and(|at| *at <= now);
+        PANEL + order[..place].iter().filter(left).count()
     }
 
     /// Whether someone wrote or helped teach one of the two courses.
@@ -371,21 +399,30 @@ impl Case {
             }
             _ => None,
         })?;
-        let panel: Vec<_> = ask
-            .order
-            .iter()
-            .filter(|did| !ruling.reviewers.contains(did) && !self.aside.contains(*did))
-            .cloned()
-            .collect();
         let ends = self.wait_from(at, self.review_secs);
         let mut votes = BTreeMap::new();
         for (_, entry) in entries {
             if let CaseBody::Decide { overturn } = entry.body {
-                if panel.contains(&entry.actor) && (at..=ends).contains(&entry.at) {
-                    votes.entry(entry.actor.clone()).or_insert(overturn);
+                let who = &entry.actor;
+                if ask.order.contains(who)
+                    && !ruling.reviewers.contains(who)
+                    && self.aside.get(who).is_none_or(|aside| *aside > entry.at)
+                    && (at..=ends).contains(&entry.at)
+                {
+                    votes.entry(who.clone()).or_insert(overturn);
                 }
             }
         }
+        // Whoever stepped aside is out, unless they had decided by then.
+        let panel: Vec<_> = ask
+            .order
+            .iter()
+            .filter(|did| {
+                !ruling.reviewers.contains(did)
+                    && (!self.aside.contains_key(*did) || votes.contains_key(*did))
+            })
+            .cloned()
+            .collect();
         Some(Appeal {
             reason,
             at,
@@ -411,6 +448,11 @@ impl Case {
         }
     }
 
+    /// The reported lessons, each once.
+    pub fn cited_lessons(&self) -> BTreeSet<&String> {
+        self.report.matches.iter().map(|m| &m.lesson_id).collect()
+    }
+
     /// The text of a cited lesson, if this case holds it.
     pub fn lesson(&self, document: &SignedCourseDocument, id: &str) -> Option<LessonText> {
         let element = evidence::text_lessons(document).find(|e| e.id == id)?;
@@ -432,6 +474,34 @@ impl Case {
         self.fixes.iter().any(|f| f.accepted == Some(true))
     }
 
+    /// The new version that matters: the accepted one, or else the last.
+    pub fn fix(&self) -> Option<&Fix> {
+        let accepted = self.fixes.iter().find(|f| f.accepted == Some(true));
+        accepted.or(self.fixes.last())
+    }
+
+    /// The versions of the course a ruling keeps out of search. `None` stands
+    /// for all of them. Once one is accepted, the earlier ones stay out.
+    pub fn stopped(&self) -> Vec<Option<&str>> {
+        if self.standing() != Some(Finding::Copied) {
+            return Vec::new();
+        }
+        if !self.cleared() {
+            return vec![None];
+        }
+        let refused = self.fixes.iter().filter(|f| f.accepted != Some(true));
+        std::iter::once(self.report.course_cid.as_str())
+            .chain(refused.map(|f| f.cid.as_str()))
+            .map(Some)
+            .collect()
+    }
+
+    /// `now`, unless this device's clock is behind the last statement. What it
+    /// signs next must not be dated before what it answers.
+    pub fn after_all(&self, now: i64) -> i64 {
+        now.max(self.latest)
+    }
+
     pub fn stage(&self, now: i64) -> CaseStage {
         if self.ruling.is_some() {
             return match &self.appeal {
@@ -447,7 +517,7 @@ impl Case {
             };
         };
         let willing = |did: &&String| {
-            !self.aside.contains(*did) || ask.reviews.iter().any(|r| r.who == **did)
+            !self.aside.contains_key(*did) || ask.reviews.iter().any(|r| r.who == **did)
         };
         if ask.split || now >= ask.ends || ask.order.iter().filter(willing).count() < PANEL {
             CaseStage::NoRuling
@@ -486,9 +556,9 @@ impl Case {
                 .iter()
                 .position(|d| d == did)
                 .is_some_and(|place| {
-                    place < self.places(&ask.order, place) || now >= ask.opens_to_all
+                    place < self.places(&ask.order, place, now) || now >= ask.opens_to_all
                 })
-                && !self.aside.contains(did)
+                && !self.aside.contains_key(did)
                 && ask.reviews.iter().all(|r| r.who != did)
         })
     }
@@ -542,11 +612,8 @@ impl Case {
             .ruling
             .as_ref()
             .is_some_and(|r| r.reviewers.iter().any(|did| did == you));
-        let waiting = self.fixes.last().is_some_and(|f| f.accepted.is_none());
-        allow(
-            upheld && checks && waiting && !self.cleared(),
-            CaseCan::Check,
-        );
+        let waiting = self.fix().is_some_and(|f| f.accepted.is_none());
+        allow(upheld && checks && waiting, CaseCan::Check);
         let waits = match stage {
             CaseStage::Reply => reporter && !ready,
             CaseStage::Review | CaseStage::Appeal => author || reporter || member,
@@ -558,11 +625,11 @@ impl Case {
 }
 
 impl Ask {
-    /// The three reviews that count. Every opened review names the three signed
-    /// ones it was opened against, and the first set two reviewers opened is
-    /// final: a review signed after reading those changes nothing. Until then,
-    /// the first three signed.
-    fn panel(&self) -> Vec<&Review> {
+    /// The reviews that count, three once enough are signed. Every opened
+    /// review names the three signed ones it was opened against, and the first
+    /// set two reviewers opened is final: a review signed after reading those
+    /// changes nothing. Until then, the first three signed.
+    pub fn panel(&self) -> Vec<&Review> {
         let mut named: BTreeMap<&BTreeSet<String>, Vec<i64>> = BTreeMap::new();
         for opened in self.reviews.iter().filter_map(|r| r.opened.as_ref()) {
             named.entry(&opened.commits).or_default().push(opened.at);
@@ -576,14 +643,21 @@ impl Ask {
                     .iter()
                     .filter(|r| commits.contains(&r.id))
                     .collect();
-                let valid = panel.len() == PANEL && commits.len() == PANEL;
-                Some((*at.get(MAJORITY - 1)?, panel)).filter(|_| valid)
+                Some((*at.get(MAJORITY - 1)?, panel))
             })
             .min_by_key(|(at, _)| *at);
         match first {
             Some((_, panel)) => panel,
             None => self.reviews.iter().take(PANEL).collect(),
         }
+    }
+
+    /// What the panel's reviews say: only those opened against each other.
+    fn answers(&self) -> Vec<&Opened> {
+        let panel = self.panel();
+        let ids: BTreeSet<_> = panel.iter().map(|r| r.id.clone()).collect();
+        let opened = panel.into_iter().filter_map(|r| r.opened.as_ref());
+        opened.filter(|o| o.commits == ids).collect()
     }
 
     /// The reviews `you` open yours against, if it is time to.
@@ -598,25 +672,21 @@ impl Ask {
 
     /// The ruling two agreeing reviewers opened.
     fn ruling(&self, charter: &Charter) -> Option<Ruling> {
-        let panel = self.panel();
-        if panel.len() < PANEL {
-            return None;
-        }
-        let (finding, at) = majority(panel.iter().copied())?;
-        let agrees = |r: &&&Review| r.opened.as_ref().is_some_and(|o| o.finding == finding);
+        let answers = self.answers();
+        let (finding, at) = majority(&answers)?;
         Some(Ruling {
             finding,
             at,
-            agreed: panel.iter().filter(agrees).count(),
-            reviewers: panel.iter().map(|r| r.who.clone()).collect(),
+            agreed: answers.iter().filter(|o| o.finding == finding).count(),
+            reviewers: self.panel().iter().map(|r| r.who.clone()).collect(),
             appeal_until: at + appeal_secs(charter),
         })
     }
 }
 
 /// What two of these reviews agree on, and when the second was opened.
-fn majority<'a>(reviews: impl Iterator<Item = &'a Review>) -> Option<(Finding, i64)> {
-    let mut opened: Vec<_> = reviews.filter_map(|r| r.opened.as_ref()).collect();
+fn majority(answers: &[&Opened]) -> Option<(Finding, i64)> {
+    let mut opened = answers.to_vec();
     opened.sort_by_key(|o| (o.at, o.finding));
     let mut seen: BTreeMap<Finding, usize> = BTreeMap::new();
     opened.into_iter().find_map(|o| {

@@ -1587,10 +1587,8 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 
 #### `council_course_stops`
 
-- `case_id` TEXT PK
 - `course_id` TEXT NOT NULL
-- `cited_cid` TEXT NOT NULL — the version the ruling is about
-- `cleared` INTEGER NOT NULL — 1 when only that version is stopped
+- `cid` TEXT — the version; NULL for every one
 
 #### `council_pass_marks`
 
@@ -2889,9 +2887,9 @@ WHERE d.kind <> 'classroom' OR (r.status = 'active' AND EXISTS (
 ```sql
 CREATE VIEW council_stopped_courses AS
 SELECT s.course_id FROM council_course_stops s
- WHERE (s.cleared = 0
-    OR s.cited_cid = (SELECT content_cid FROM courses WHERE id = s.course_id)
-    OR s.cited_cid = (SELECT content_cid FROM catalog WHERE course_id = s.course_id))
+ WHERE (s.cid IS NULL
+    OR s.cid = (SELECT content_cid FROM courses WHERE id = s.course_id)
+    OR s.cid = (SELECT content_cid FROM catalog WHERE course_id = s.course_id))
    AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id = s.course_id)
    AND NOT EXISTS (SELECT 1 FROM courses c JOIN local_identity i ON i.stake_address = c.author_address
                     WHERE i.id = 1 AND c.id = s.course_id);

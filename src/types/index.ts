@@ -4910,7 +4910,7 @@ export type CouncilReportAction =
   | { type: 'review'; finding: CouncilFinding; reason: string }
   | { type: 'appeal'; reason: string }
   | { type: 'decide'; overturn: boolean }
-  | { type: 'check'; ok: boolean }
+  | { type: 'check'; fix_id: string; ok: boolean }
   | { type: 'fix' | 'withdraw' | 'ask' | 'step_aside' | 'move_on' }
 
 export interface CouncilReport {
@@ -4924,6 +4924,7 @@ export interface CouncilReport {
   matches: CouncilReportMatch[]
   statement: string
   reply: string | null
+  fix_id: string | null
   fixed_at: number | null
   reviews: CouncilReview[]
   own_review: { finding: CouncilFinding; reason: string } | null
@@ -4933,6 +4934,7 @@ export interface CouncilReport {
   appeal_until: number | null
   fix_accepted: boolean | null
   fixed_lessons: CouncilLessonText[]
+  removed_lessons: string[]
   can: CouncilReportCan[]
 }
 
@@ -4983,6 +4985,7 @@ export interface CouncilReportOptions {
 
 export interface CouncilCitableCourse {
   id: string
+  cid: string
   title: string
   published_at: number
   lessons: CouncilLessonText[]

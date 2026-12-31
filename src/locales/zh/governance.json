@@ -356,24 +356,25 @@
       "versionHint": "举报之后你发布了新版本。发送后，{name} 就可以关闭举报。",
       "public": "如果理事会支持该举报，你的回复将公开。",
       "sent": "你已回复",
-      "sentBody": "{name} 可以关闭举报，或请理事会裁定。"
+      "sentBody": "{name} 可以关闭举报，或请理事会裁定。",
+      "late": "回复时间已过，{name} 现在可以请理事会裁定。在此之前你仍可回复。"
     },
     "answer": {
       "replied": "{name} 已回复",
       "fixed": "{name} 发布了新版本",
       "late": "{name} 没有按时回复",
       "waiting": "等待 {name}",
-      "unchanged": "课程没有变化。就此结束可以吗？",
+      "unchanged": "没有提交新版本。就此结束可以吗？",
       "changed": "改动后的课时就在本页。就此结束可以吗？",
       "lateBody": "你可以请理事会裁定。",
       "waitingBody": "还有{left}可以回复。之后你可以请理事会裁定。",
       "council": "请理事会裁定",
       "close": "关闭举报",
-      "who": "{council}理事会的三位成员会评审。他们会看到你们的名字、相关段落和双方陈述。"
+      "who": "{council}理事会中与你们双方都没有关联的成员会评审。整个理事会都会看到你们的名字、相关段落和双方所写的内容。"
     },
     "review": {
       "title": "你的评审",
-      "signedAs": "以 {name} 的身份签名。{left}后结束。签名后不能更改。",
+      "signedAs": "以 {name} 的身份签名。请在{left}内签名。签名后不能更改。",
       "reason": "你的理由",
       "sign": "签署评审",
       "know": "我认识其中一位作者。",
@@ -381,9 +382,9 @@
       "said": "你的结论：“{finding}”",
       "sealed": "现在还没有人能读到。三份评审都签名后会同时公开。",
       "reviewing": "理事会正在评审",
-      "reviewingBody": "{left}后结束。三位成员签名后，评审会同时公开。",
+      "reviewingBody": "已请三位成员在{left}内签名，之后评审会同时公开。",
       "opening": "正在公开评审",
-      "openingBody": "三份都已签名。每份会在评审人下次使用应用时公开。"
+      "openingBody": "三份都已签名。每份会在评审人下次使用应用时公开，期限还有{left}。"
     },
     "ruling": {
       "agreed": "3 位评审人中有 {count} 位认为“{finding}” · {date}",
@@ -397,9 +398,9 @@
       "appealReason": "这个裁定错在哪里？",
       "appealSend": "发送申诉",
       "kept": "申诉后，裁定维持不变。",
-      "unheard": "没有人能审理申诉，因此裁定维持不变。",
+      "unheard": "能审理申诉的成员不足两位，因此裁定维持不变。",
       "overturned": "申诉后推翻",
-      "cleared": "一位评审人接受了新版本。课程已回到搜索中。",
+      "cleared": "一位评审人接受了新版本。此裁定不再让课程从搜索中消失。",
       "checking": "评审人会检查新版本。",
       "refused": "一位评审人认为新版本没有解决问题。"
     },
@@ -420,7 +421,9 @@
       "accept": "已修正",
       "refuse": "没有修正",
       "refuseHint": "课程仍不出现在搜索中"
-    }
+    },
+    "unopened": "三位成员签署了评审，但未能及时公开足够的份数。课程不受影响。",
+    "removedLessons": "已不在课程中：{lessons}"
   },
   "courseRuling": {
     "title": "这门课程有部分内容抄袭且未注明来源",

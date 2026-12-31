@@ -356,24 +356,25 @@
       "versionHint": "Vous avez publié une nouvelle version depuis le signalement. {name} pourra le clore quand vous l'aurez envoyée.",
       "public": "Si le conseil retient le signalement, votre réponse devient publique.",
       "sent": "Vous avez répondu",
-      "sentBody": "{name} peut clore le signalement ou demander au conseil de décider."
+      "sentBody": "{name} peut clore le signalement ou demander au conseil de décider.",
+      "late": "Le délai de réponse est passé : {name} peut saisir le conseil. D'ici là, vous pouvez encore répondre."
     },
     "answer": {
       "replied": "{name} a répondu",
       "fixed": "{name} a publié une nouvelle version",
       "late": "{name} n'a pas répondu à temps",
       "waiting": "En attente de {name}",
-      "unchanged": "Le cours n'a pas changé. Cela vous convient-il ?",
+      "unchanged": "Aucune nouvelle version n'a été envoyée. Cela vous convient-il ?",
       "changed": "Les leçons modifiées sont sur cette page. Cela vous convient-il ?",
       "lateBody": "Vous pouvez demander au conseil de décider.",
       "waitingBody": "Encore {left} pour répondre. Ensuite, vous pourrez demander au conseil de décider.",
       "council": "Demander au conseil de décider",
       "close": "Clore le signalement",
-      "who": "Trois membres du conseil {council} l'examineront. Ils verront vos noms, les passages et les deux déclarations."
+      "who": "Des membres du conseil {council} sans lien avec vous deux l'examineront. Tout le conseil verra vos noms, les passages et ce que vous avez écrit."
     },
     "review": {
       "title": "Votre avis",
-      "signedAs": "Signé en tant que {name}. Clôture dans {left}. Non modifiable après signature.",
+      "signedAs": "Signé en tant que {name}. Signez d'ici {left}. Non modifiable après signature.",
       "reason": "Votre motif",
       "sign": "Signer l'avis",
       "know": "Je connais l'un des auteurs.",
@@ -381,9 +382,9 @@
       "said": "Vous avez répondu « {finding} »",
       "sealed": "Personne ne peut encore le lire. Les trois avis s'ouvrent ensemble, une fois tous signés.",
       "reviewing": "Le conseil examine le signalement",
-      "reviewingBody": "Clôture dans {left}. Les avis s'ouvrent ensemble quand trois membres ont signé.",
+      "reviewingBody": "Trois membres sont invités à signer d'ici {left}. Les avis s'ouvrent ensuite ensemble.",
       "opening": "Ouverture des avis",
-      "openingBody": "Les trois sont signés. Chacun s'ouvre à la prochaine utilisation de l'application par son auteur."
+      "openingBody": "Les trois sont signés. Chacun s'ouvre à la prochaine utilisation de l'application par son auteur, d'ici {left}."
     },
     "ruling": {
       "agreed": "{count} examinateurs sur 3 ont répondu « {finding} » · {date}",
@@ -397,9 +398,9 @@
       "appealReason": "Pourquoi la décision est-elle erronée ?",
       "appealSend": "Envoyer le recours",
       "kept": "La décision est maintenue après un recours.",
-      "unheard": "Personne n'était disponible pour le recours, la décision est donc maintenue.",
+      "unheard": "Moins de deux membres pouvaient examiner le recours, la décision est donc maintenue.",
       "overturned": "Annulé après un recours",
-      "cleared": "Un examinateur a accepté la nouvelle version. Le cours est de retour dans la recherche.",
+      "cleared": "Un examinateur a accepté la nouvelle version. Cette décision n'exclut plus le cours de la recherche.",
       "checking": "Un examinateur vérifiera la nouvelle version.",
       "refused": "Un examinateur a jugé que la nouvelle version ne corrige pas le problème."
     },
@@ -420,7 +421,9 @@
       "accept": "C'est corrigé",
       "refuse": "Ce n'est pas corrigé",
       "refuseHint": "Le cours reste hors de la recherche"
-    }
+    },
+    "unopened": "Trois membres ont signé un avis, mais trop peu ont été ouverts à temps. Rien ne change pour le cours.",
+    "removedLessons": "Ne sont plus dans le cours : {lessons}"
   },
   "courseRuling": {
     "title": "Des parties de ce cours ont été copiées sans citer la source",

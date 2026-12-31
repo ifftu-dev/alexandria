@@ -4,6 +4,7 @@ use rusqlite::Connection;
 
 use super::super::Result;
 use super::state::{Case, PANEL};
+use super::text_lessons;
 use super::{can, is_public, own_review};
 use crate::domain::council_case::*;
 use crate::domain::course_document::SignedCourseDocument;
@@ -50,16 +51,16 @@ pub fn view(conn: &Connection, case: &Case, you: &str, now: i64) -> Result<CaseV
             })
         })
         .collect();
-    let fix = case.fixes.last();
-    let fixed_lessons = fix
-        .map(|fix| {
-            let mut ids: Vec<_> = case.report.matches.iter().map(|m| &m.lesson_id).collect();
-            ids.dedup();
-            ids.into_iter()
-                .filter_map(|id| case.lesson(&fix.document, id))
-                .collect()
-        })
-        .unwrap_or_default();
+    let fix = case.fix();
+    let (mut fixed_lessons, mut removed_lessons) = (Vec::new(), Vec::new());
+    if let Some(fix) = fix {
+        for old in text_lessons(&case.course).filter(|e| case.cited_lessons().contains(&e.id)) {
+            match case.lesson(&fix.document, &old.id) {
+                Some(lesson) => fixed_lessons.push(lesson),
+                None => removed_lessons.push(old.title.clone()),
+            }
+        }
+    }
     let appeal = case.appeal.as_ref().map(|appeal| AppealView {
         reason: appeal.reason.clone(),
         at: appeal.at,
@@ -85,6 +86,7 @@ pub fn view(conn: &Connection, case: &Case, you: &str, now: i64) -> Result<CaseV
         matches,
         statement: case.report.statement.clone(),
         reply: case.reply.as_ref().map(|r| r.text.clone()),
+        fix_id: fix.map(|f| f.id.clone()),
         fixed_at: fix.map(|f| f.at),
         reviews: reviews(case, now),
         own_review,
@@ -98,6 +100,7 @@ pub fn view(conn: &Connection, case: &Case, you: &str, now: i64) -> Result<CaseV
         appeal_until: case.ruling.as_ref().map(|r| r.appeal_until),
         fix_accepted: fix.and_then(|f| f.accepted),
         fixed_lessons,
+        removed_lessons,
         can: can(conn, case, you, now)?,
     })
 }
@@ -108,14 +111,10 @@ fn reviews(case: &Case, now: i64) -> Vec<ReviewView> {
     let Some(ask) = &case.ask else {
         return Vec::new();
     };
-    let ruled = case.ruling.as_ref().map(|r| &r.reviewers);
-    let signed = ask
-        .reviews
-        .iter()
-        .filter(|r| ruled.is_none_or(|panel| panel.contains(&r.who)))
-        .take(PANEL);
-    let all_in = ask.reviews.len() >= PANEL;
-    let mut views: Vec<_> = signed
+    let panel = ask.panel();
+    let all_in = panel.len() >= PANEL;
+    let mut views: Vec<_> = panel
+        .into_iter()
         .map(|r| {
             let opened = r.opened.as_ref().filter(|_| all_in);
             ReviewView {

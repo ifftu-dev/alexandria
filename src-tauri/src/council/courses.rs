@@ -207,7 +207,7 @@ mod tests {
             kind: "course".into(),
         };
         let payload = serde_json::to_vec(&announced).unwrap();
-        sign_gossip_message(&topic_catalog(), payload, key, "stake_author")
+        sign_gossip_message(topic_catalog(), payload, key, "stake_author")
     }
 
     #[tokio::test]

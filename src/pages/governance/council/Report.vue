@@ -44,7 +44,7 @@ const said = computed(() => [
   { person: author.value, role: t('governance.case.author'), body: r.value?.reply },
 ].filter(s => s.body))
 /** The new version matters while someone still has to judge it. */
-const showsFix = computed(() => !!r.value?.fixed_at && r.value.fixed_lessons.length > 0 && !r.value.fix_accepted && r.value.stage !== 'withdrawn')
+const showsFix = computed(() => !!r.value?.fixed_at && !r.value.fix_accepted && r.value.stage !== 'withdrawn')
 async function run(action: CouncilReportAction) {
   if (!council.value || !r.value) return
   try { await act(council.value.id, r.value.id, action) } catch { /* failure is shown */ }
@@ -75,6 +75,7 @@ async function run(action: CouncilReportAction) {
           <section v-if="showsFix" class="order-3 rounded-xl bg-card p-4 shadow-sm sm:p-6">
             <h2 class="text-sm font-semibold">{{ $t('governance.case.newVersion') }} <span class="font-normal text-muted-foreground">· {{ day(r.fixed_at!) }}</span></h2>
             <div v-for="l in r.fixed_lessons" :key="l.id" class="mt-3 max-h-96 overflow-y-auto rounded-lg bg-muted/40 p-3"><p class="text-xs font-semibold">{{ l.title }}</p><p v-for="(p, i) in l.paragraphs" :key="i" class="mt-1.5 break-words text-sm leading-6">{{ p }}</p></div>
+            <p v-if="r.removed_lessons.length" class="mt-3 break-words text-sm text-muted-foreground">{{ $t('governance.case.removedLessons', { lessons: r.removed_lessons.join(', ') }) }}</p>
           </section>
 
           <section class="order-3 rounded-xl bg-card p-4 shadow-sm sm:p-6">

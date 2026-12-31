@@ -83,7 +83,7 @@ test('a member signs a sealed review, and may step aside first', async ({ page }
   const main = page.getByRole('main')
   await expect(main.getByText('Your review is needed')).toBeVisible()
   await main.getByRole('link', { name: /Copying report.*In review/ }).click()
-  await expect(main.getByText('Signed as Ravi Kumar. Closes in 2 days.', { exact: false })).toBeVisible()
+  await expect(main.getByText('Signed as Ravi Kumar. Please sign within 2 days.', { exact: false })).toBeVisible()
   await expect(main.getByRole('button', { name: 'Step aside' })).toBeVisible()
   await expect(main.getByText('Matching passages')).toBeVisible()
   await main.getByRole('button', { name: 'Show 1 more' }).click()
@@ -122,9 +122,10 @@ test('a reviewer checks the new version before the course returns', async ({ pag
   await open(page, '/community/reports/r-check', 'member')
   const main = page.getByRole('main')
   await expect(main.getByText('Adapted from “Algorithms, Step by Step”', { exact: false })).toBeVisible()
+  await expect(main.getByText('No longer in the course: Merging two piles')).toBeVisible()
   await main.getByRole('radio', { name: /It is fixed/ }).click()
   await main.getByRole('button', { name: 'Sign decision' }).click()
-  await expect(main.getByText('The course is back in search.', { exact: false })).toBeVisible()
+  await expect(main.getByText('This ruling no longer keeps the course out of search.', { exact: false })).toBeVisible()
 })
 
 test('followers see why a course takes no new learners, and read the ruling', async ({ page }) => {

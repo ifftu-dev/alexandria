@@ -117,15 +117,28 @@ pub struct CaseEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CaseAction {
-    Reply { text: String },
+    Reply {
+        text: String,
+    },
     Fix,
     Withdraw,
     Ask,
     StepAside,
-    Review { finding: Finding, reason: String },
-    Appeal { reason: String },
-    Decide { overturn: bool },
-    Check { ok: bool },
+    Review {
+        finding: Finding,
+        reason: String,
+    },
+    Appeal {
+        reason: String,
+    },
+    Decide {
+        overturn: bool,
+    },
+    /// Names the version that was on screen.
+    Check {
+        fix_id: String,
+        ok: bool,
+    },
     MoveOn,
 }
 
@@ -173,7 +186,9 @@ pub struct CaseView {
     pub matches: Vec<MatchView>,
     pub statement: String,
     pub reply: Option<String>,
-    /// When the author last published a new version, before or after the ruling.
+    /// The new version that matters: the accepted one, or else the last.
+    pub fix_id: Option<String>,
+    /// When it was sent, before or after the ruling.
     pub fixed_at: Option<i64>,
     pub reviews: Vec<ReviewView>,
     /// This reader's own review while it is still sealed.
@@ -188,6 +203,8 @@ pub struct CaseView {
     pub fix_accepted: Option<bool>,
     /// The reported lessons as they read in the new version.
     pub fixed_lessons: Vec<LessonText>,
+    /// Titles of the reported lessons it no longer has.
+    pub removed_lessons: Vec<String>,
     pub can: Vec<CaseCan>,
 }
 
@@ -273,6 +290,8 @@ pub struct ReportOptions {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CitableCourse {
     pub id: String,
+    /// The version these lessons are from.
+    pub cid: String,
     pub title: String,
     pub published_at: i64,
     pub lessons: Vec<LessonText>,

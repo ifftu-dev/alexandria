@@ -23,6 +23,7 @@ const reporter = computed(() => name(props.report.source.author_id))
 const isAuthor = computed(() => isYou(props.report.course.author_id))
 const until = (at: number | null) => spanLength(t, (at ?? props.now) - props.now)
 const left = computed(() => until(props.report.deadline))
+const late = computed(() => props.now >= (props.report.deadline ?? Infinity))
 const day = (at: number) => new Date(at * 1000).toLocaleDateString(locale.value, { month: 'short', day: 'numeric' })
 
 /** Which of the panel's faces this reader sees. */
@@ -71,6 +72,8 @@ const after = computed(() => {
   }
   return notes
 })
+/** Three signed, but too few came back to open theirs. */
+const unopened = computed(() => props.report.reviews.filter(r => r.signed).length >= 3)
 const editCourse = () => router.push(`/instructor/composer/${props.report.course.id}`)
 const fixing = computed(() => isAuthor.value && reportUpheld(props.report) && props.report.ruling?.finding === 'copied' && !props.report.fix_accepted)
 </script>
@@ -79,7 +82,7 @@ const fixing = computed(() => isAuthor.value && reportUpheld(props.report) && pr
     <template v-if="face === 'reply' || face === 'replied'">
       <template v-if="face === 'reply'">
         <h2 class="text-sm font-semibold">{{ $t('governance.case.reply.title') }}</h2>
-        <p class="mt-1 text-xs text-muted-foreground">{{ $t('governance.case.reply.left', { left }) }}</p>
+        <p class="mt-1 text-xs text-muted-foreground">{{ late ? $t('governance.case.reply.late', { name: reporter }) : $t('governance.case.reply.left', { left }) }}</p>
         <textarea v-model="text" rows="5" maxlength="2000" class="input mt-3 w-full resize-y" style="font-size:.875rem;padding:.5rem .75rem" :aria-label="$t('governance.case.reply.title')" />
         <AppButton class="mt-2 w-full" :disabled="busy || !text.trim()" @click="emit('act', { type: 'reply', text })">{{ $t('governance.case.reply.send') }}</AppButton>
       </template>
@@ -111,7 +114,7 @@ const fixing = computed(() => isAuthor.value && reportUpheld(props.report) && pr
 
     <template v-else-if="face === 'sealed' && report.own_review">
       <SignedNote :title="$t('governance.case.review.said', { finding: $t(`governance.finding.${report.own_review.finding}`) })" />
-      <p class="mt-3 text-xs text-muted-foreground">{{ $t(report.stage === 'opening' ? 'governance.case.review.openingBody' : 'governance.case.review.sealed') }}</p>
+      <p class="mt-3 text-xs text-muted-foreground">{{ $t(report.stage === 'opening' ? 'governance.case.review.openingBody' : 'governance.case.review.sealed', { left }) }}</p>
     </template>
 
     <template v-else-if="face === 'reviewing' || face === 'opening'">
@@ -138,7 +141,7 @@ const fixing = computed(() => isAuthor.value && reportUpheld(props.report) && pr
       <h2 class="text-sm font-semibold">{{ $t('governance.case.answer.fixed', { name: author }) }}</h2>
       <p class="mt-1 text-xs text-muted-foreground">{{ $t('governance.case.check.body', { name: you }) }}</p>
       <ChoiceCards v-model="check" :options="checks" :label="$t('governance.case.check.label')" />
-      <AppButton class="mt-3 w-full" :disabled="busy || !check" @click="emit('act', { type: 'check', ok: check === 'accept' })">{{ $t('governance.case.appeal.sign') }}</AppButton>
+      <AppButton class="mt-3 w-full" :disabled="busy || !check" @click="report.fix_id && emit('act', { type: 'check', fix_id: report.fix_id, ok: check === 'accept' })">{{ $t('governance.case.appeal.sign') }}</AppButton>
     </template>
 
     <template v-else-if="report.ruling">
@@ -162,7 +165,7 @@ const fixing = computed(() => isAuthor.value && reportUpheld(props.report) && pr
 
     <template v-else>
       <h2 class="text-sm font-semibold">{{ $t(`governance.report.status.${report.stage}`) }}</h2>
-      <p class="mt-1 text-xs text-muted-foreground">{{ report.stage === 'withdrawn' ? $t('governance.case.withdrawnBody', { name: reporter }) : $t(report.split ? 'governance.case.split' : 'governance.case.tooFew') }}</p>
+      <p class="mt-1 text-xs text-muted-foreground">{{ report.stage === 'withdrawn' ? $t('governance.case.withdrawnBody', { name: reporter }) : $t(`governance.case.${report.split ? 'split' : unopened ? 'unopened' : 'tooFew'}`) }}</p>
     </template>
 
     <p v-if="can('step_aside')" class="mt-3 text-xs text-muted-foreground">{{ $t('governance.case.review.know') }} <button type="button" :disabled="busy" class="font-medium text-primary hover:underline disabled:opacity-50" @click="emit('act', { type: 'step_aside' })">{{ $t('governance.case.review.stepAside') }}</button></p>
