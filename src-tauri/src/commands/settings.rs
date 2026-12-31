@@ -104,6 +104,7 @@ pub async fn set_setting(
             lease.clone(),
             "settings.set",
             move |db| {
+                crate::profile::scope::setting_allowed(db.conn(), &key)?;
                 SettingsStore::set_raw_checked(db.conn(), &key, &value, raw_editor, confirmed)
                     .map_err(map_settings_error)
             },

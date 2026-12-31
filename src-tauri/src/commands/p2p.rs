@@ -16,6 +16,9 @@ use crate::p2p::network::{self, derive_libp2p_keypair};
 use crate::p2p::types::NetworkStatus;
 use crate::AppState;
 
+/// How often content exchange follows whether the profile is active.
+const CONTENT_RECHECK: std::time::Duration = std::time::Duration::from_secs(30);
+
 async fn announce_releases(app: &AppHandle, database: &InboundDatabase) -> Result<(), String> {
     let releases = database
         .run_active("p2p.public-releases", |db| {
@@ -526,7 +529,13 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
             {
                 Ok(node) => {
                     if let Some(link) = discovery.link().await {
-                        node.enable_content(link).await;
+                        operations
+                            .spawn_job(node.content_while_active(
+                                inbound_db.clone(),
+                                link,
+                                CONTENT_RECHECK,
+                            ))
+                            .await;
                     }
                     *node_slot = Some(node);
                     diag::log(&format!("p2p_bg: node started with PeerId: {peer_id}"));

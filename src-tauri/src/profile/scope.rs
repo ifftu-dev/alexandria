@@ -45,9 +45,6 @@ struct AdmissionState {
     session: ProfileSession,
     accepting: bool,
     readers: usize,
-    /// This session's profile has been seen in use, not waiting for its
-    /// guardian. Activation is never undone, so it is read until then only.
-    activated: bool,
 }
 
 #[derive(Default)]
@@ -76,7 +73,6 @@ impl Admission {
             return None;
         }
         state.accepting = false;
-        state.activated = false;
         state.session = ProfileSession::fresh();
         let session = state.session.clone();
         drop(state);
@@ -87,7 +83,6 @@ impl Admission {
     pub(crate) fn close(&self) -> ProfileSession {
         let mut state = self.0.state.lock().expect("profile admission poisoned");
         state.accepting = false;
-        state.activated = false;
         state.session = ProfileSession::fresh();
         let session = state.session.clone();
         drop(state);
@@ -205,28 +200,6 @@ impl ProfileLease {
         state.accepting && state.session == self.inner.session
     }
 
-    fn seen_activated(&self) -> bool {
-        let state = self
-            .inner
-            .admission
-            .state
-            .lock()
-            .expect("profile admission poisoned");
-        state.activated && state.session == self.inner.session
-    }
-
-    fn mark_activated(&self) {
-        let mut state = self
-            .inner
-            .admission
-            .state
-            .lock()
-            .expect("profile admission poisoned");
-        if state.session == self.inner.session {
-            state.activated = true;
-        }
-    }
-
     async fn closed(&self) {
         loop {
             let notice = self.inner.admission.closed.notified();
@@ -279,7 +252,8 @@ const WHILE_WAITING: &[&str] = &[
     "get_profile",
     "get_wallet_info",
     "get_local_did",
-    // Language and look, read at startup and chosen in onboarding.
+    // Language and look, read at startup and chosen in onboarding. Only the
+    // keys in `SETTINGS_WHILE_WAITING` can be set.
     "list_settings",
     "set_setting",
     // The guardian link: the invite, its progress, and the answer to it.
@@ -318,13 +292,45 @@ const WHILE_WAITING: &[&str] = &[
     "bootstrap_confirm",
 ];
 
+/// The settings a waiting profile can change, which its holding screens and
+/// onboarding write: its language, how the app looks and moves, whether its
+/// recovery phrase was written down, and the goals picked at the start.
+const SETTINGS_WHILE_WAITING: &[&str] = &[
+    "user.language",
+    "ui.dismissed_locale_notices",
+    "ui.theme",
+    "ui.accent",
+    "ui.density",
+    "ui.dark_depth",
+    "ui.font_scale",
+    "ui.high_contrast",
+    "ui.reduce_transparency",
+    "ui.motion",
+    "ui.haptics",
+    "security.recovery_phrase_backed_up",
+    "learner.targets",
+];
+
+/// Refuse to change setting `key` on a profile that waits for its guardian,
+/// unless it is one of those.
+pub(crate) fn setting_allowed(conn: &rusqlite::Connection, key: &str) -> Result<(), String> {
+    if SETTINGS_WHILE_WAITING.contains(&key) || crate::outbound::active(conn)? {
+        Ok(())
+    } else {
+        Err(WAITING.into())
+    }
+}
+
+const WAITING: &str = "This feature requires guardian activation.";
+
 fn available_while_waiting(command: &str) -> bool {
     WHILE_WAITING.contains(&command)
 }
 
 /// Refuse `command` on a profile that waits for its guardian, or whose state
-/// cannot be read.
-fn require_activated(state: &AppState, lease: &ProfileLease, command: &str) -> Result<(), String> {
+/// cannot be read. Read for each command, because a profile waits again when
+/// its last guardian link ends.
+fn require_activated(state: &AppState, command: &str) -> Result<(), String> {
     if available_while_waiting(command) {
         return Ok(());
     }
@@ -338,16 +344,11 @@ fn require_activated(state: &AppState, lease: &ProfileLease, command: &str) -> R
     {
         return Err("Unlock the activated notebook before using this feature.".into());
     }
-    if lease.seen_activated() {
-        return Ok(());
-    }
     let guard = state.db.lock().map_err(|_| "database unavailable")?;
     let db = guard.as_ref().ok_or("notebook locked")?;
     if !crate::outbound::active(db.conn())? {
-        return Err("This feature requires guardian activation.".into());
+        return Err(WAITING.into());
     }
-    drop(guard);
-    lease.mark_activated();
     Ok(())
 }
 
@@ -368,7 +369,7 @@ impl<'de, R: tauri::Runtime> CommandArg<'de, R> for ProfileLease {
             .profile_operations
             .admit(&ProfileSession::from_webview(session))
             .map_err(InvokeError::from)?;
-        require_activated(&state, &lease, command.name).map_err(InvokeError::from)?;
+        require_activated(&state, command.name).map_err(InvokeError::from)?;
         Ok(lease)
     }
 }
@@ -433,23 +434,19 @@ pub(crate) mod tests {
         db
     }
 
-    fn waiting_app() -> (tempfile::TempDir, AppState, ProfileLease) {
+    fn waiting_app() -> (tempfile::TempDir, AppState) {
         let directory = tempfile::TempDir::new().unwrap();
         let state = super::super::lifecycle_tests::state_in(directory.path());
         let state = Arc::try_unwrap(state).unwrap_or_else(|_| panic!("unique app state"));
         *state.db.lock().unwrap() = Some(profile("pending_guardian"));
-        let admission = Admission::default();
-        let session = admission.close();
-        assert!(admission.open(&session));
-        let lease = admission.admit(&session).unwrap();
-        (directory, state, lease)
+        (directory, state)
     }
 
     #[test]
     fn a_waiting_profile_can_link_seek_help_and_set_up_but_not_share_or_reach_a_service() {
-        let (_directory, state, lease) = waiting_app();
+        let (_directory, state) = waiting_app();
         for command in WHILE_WAITING {
-            require_activated(&state, &lease, command).unwrap();
+            require_activated(&state, command).unwrap();
         }
         for command in [
             "guardian_accept_invite",
@@ -478,7 +475,7 @@ pub(crate) mod tests {
             "exchange_send",
         ] {
             assert_eq!(
-                require_activated(&state, &lease, command).unwrap_err(),
+                require_activated(&state, command).unwrap_err(),
                 "This feature requires guardian activation.",
                 "{command}"
             );
@@ -487,8 +484,8 @@ pub(crate) mod tests {
 
     #[test]
     fn every_command_opens_once_the_guardian_has_activated_the_profile() {
-        let (_directory, state, lease) = waiting_app();
-        assert!(require_activated(&state, &lease, "application_submit").is_err());
+        let (_directory, state) = waiting_app();
+        assert!(require_activated(&state, "application_submit").is_err());
         state
             .db
             .lock()
@@ -498,12 +495,65 @@ pub(crate) mod tests {
             .conn()
             .execute("UPDATE local_identity SET activation_state = 'active'", [])
             .unwrap();
-        require_activated(&state, &lease, "application_submit").unwrap();
+        require_activated(&state, "application_submit").unwrap();
+    }
+
+    #[test]
+    fn commands_close_again_when_the_profile_waits_again() {
+        let (_directory, state) = waiting_app();
+        let set = |activation: &str| {
+            state
+                .db
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .conn()
+                .execute(
+                    "UPDATE local_identity SET activation_state = ?1",
+                    [activation],
+                )
+                .unwrap();
+        };
+        for _ in 0..2 {
+            set("active");
+            require_activated(&state, "chat_start_run").unwrap();
+            set("pending_guardian");
+            assert!(require_activated(&state, "chat_start_run").is_err());
+            require_activated(&state, "guardian_list_links").unwrap();
+        }
+    }
+
+    #[test]
+    fn a_waiting_profile_changes_only_what_onboarding_writes() {
+        let waiting = profile("pending_guardian");
+        let known = crate::settings::SettingsStore::list_all(waiting.conn()).unwrap();
+        for key in SETTINGS_WHILE_WAITING {
+            assert!(known.iter().any(|entry| entry.key == *key), "{key}");
+            setting_allowed(waiting.conn(), key).unwrap();
+        }
+        let others = [
+            "cardano.chain_endpoint",
+            "cloud.origin",
+            "p2p.extra_relays",
+            "p2p.dht_server",
+            "organisations.enabled",
+            "talent_index.sync",
+            "presence.audience",
+            "ai.local_only",
+            "sync.auto",
+            "notifications.push_enabled",
+        ];
+        let active = profile("active");
+        for key in others {
+            assert_eq!(setting_allowed(waiting.conn(), key).unwrap_err(), WAITING);
+            setting_allowed(active.conn(), key).unwrap();
+        }
     }
 
     #[test]
     fn a_profile_that_cannot_be_read_is_refused() {
-        let (_directory, state, lease) = waiting_app();
+        let (_directory, state) = waiting_app();
         state
             .db
             .lock()
@@ -513,9 +563,9 @@ pub(crate) mod tests {
             .conn()
             .execute("DELETE FROM local_identity", [])
             .unwrap();
-        assert!(require_activated(&state, &lease, "application_submit").is_err());
+        assert!(require_activated(&state, "application_submit").is_err());
         *state.db.lock().unwrap() = None;
-        assert!(require_activated(&state, &lease, "application_submit").is_err());
+        assert!(require_activated(&state, "application_submit").is_err());
     }
 
     #[derive(Default)]
