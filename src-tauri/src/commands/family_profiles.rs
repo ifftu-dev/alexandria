@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::crypto::{family_unlock, keystore::Keystore, wallet};
 use crate::db::Database;
-use crate::domain::identity::{is_minor, roles_from_json, validate_birthdate};
+use crate::domain::identity::{is_minor, validate_birthdate};
 use crate::settings::{registry::keys::IDENTITY_LOCAL_DID, SettingsStore};
 use rusqlite::{params, Connection};
 
@@ -32,18 +32,7 @@ fn create_child(
     password: &str,
 ) -> Result<ProfileSummary, String> {
     let today = chrono::Utc::now().date_naive();
-    let (roles, parent_birthdate, activation): (String, String, String) = adult
-        .query_row(
-            "SELECT account_roles, birthdate, activation_state FROM local_identity WHERE id=1",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .map_err(|e| e.to_string())?;
-    let parent_birthdate = validate_birthdate(&parent_birthdate, today)?;
-    if activation != "active"
-        || is_minor(&parent_birthdate, today)
-        || !roles_from_json(&roles).iter().any(|r| r == "parent")
-    {
+    if !crate::outbound::adult_parent(adult, today)? {
         return Err("Open an adult parent profile to create a local child notebook.".into());
     }
     let birthdate = validate_birthdate(birthdate, today)?;
