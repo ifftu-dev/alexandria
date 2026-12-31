@@ -352,7 +352,7 @@ const router = createRouter({
       path: '/interview-room/:id',
       name: 'interview-room',
       component: () => import('@/pages/interviews/CandidateRoom.vue'),
-      meta: { layout: 'app' },
+      meta: { layout: 'app', openings: true },
     },
 
     // Skills & Taxonomy

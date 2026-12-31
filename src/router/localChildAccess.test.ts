@@ -61,9 +61,15 @@ it('admits the offline notebook, handover and ordinary help while gating network
   expect(router.currentRoute.value.name).toBe('local-child-notebook')
 })
 
+it('keeps a panel seat open on a profile without Opportunities', async () => {
+  openings.value = false
+  await router.push('/panel/seat-1')
+  expect(router.currentRoute.value.name).toBe('panel-session')
+})
+
 it('leads every opening to one page on a profile without Opportunities', async () => {
   openings.value = false
-  for (const path of ['/opportunities', '/opportunities/open', '/opportunities/opp-1', '/opportunities/opp-1/gap', '/applications/app-1', '/my-interviews', '/settings/organisations/org-1/openings']) {
+  for (const path of ['/opportunities', '/opportunities/open', '/opportunities/opp-1', '/opportunities/opp-1/gap', '/applications/app-1', '/my-interviews', '/interview-room/int-1', '/settings/organisations/org-1/openings']) {
     await router.push('/home')
     await router.push(path)
     expect(router.currentRoute.value.name, path).toBe('openings-unavailable')
