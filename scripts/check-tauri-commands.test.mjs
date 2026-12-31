@@ -247,3 +247,136 @@ test("strings, raw strings, chars and nested comments may name the commands laye
   });
   assert.equal(result.exitCode, 0, result.output);
 });
+
+const lib = "src-tauri/src/lib.rs";
+const manifest = "src-tauri/permissions/app-commands.toml";
+const capability = "src-tauri/capabilities/default.json";
+
+test("the permission manifest lists exactly the registered commands", () => {
+  const names = file => [...fs.readFileSync(path.join(root, file), "utf8").matchAll(/^  "(\w+)",$/gm)].map(m => m[1]);
+  assert.ok(names(manifest).length > 300);
+  assert.deepEqual(names(manifest), names("src/generated/tauri-commands.ts"));
+
+  const added = runGuard({
+    [lib]: source => source.replace("commands::health::check_health,", "$&\n            commands::health::check_new_thing,"),
+  });
+  assert.equal(added.exitCode, 1);
+  assert.match(added.output, /permission manifest is stale/);
+
+  const removed = runGuard({ [manifest]: source => source.replace('  "check_health",\n', "") });
+  assert.equal(removed.exitCode, 1);
+  assert.match(removed.output, /permission manifest is stale/);
+});
+
+test("only the main window's own page is granted a capability", () => {
+  const change = edit => runGuard({
+    [capability]: source => {
+      const value = JSON.parse(source);
+      edit(value);
+      return JSON.stringify(value);
+    },
+  });
+  for (const edit of [
+    c => { c.windows = ["main", "cmi5-unit-*"]; },
+    c => { c.windows = ["*"]; },
+    c => { c.webviews = ["*"]; },
+    c => { c.remote = { urls: ["https://example.org"] }; },
+  ]) {
+    const result = change(edit);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.output, /for the main window's own page only/);
+  }
+  const ungranted = change(c => { c.permissions = c.permissions.filter(p => p !== "allow-app-commands"); });
+  assert.equal(ungranted.exitCode, 1);
+  assert.match(ungranted.output, /no capability grants allow-app-commands/);
+});
+
+test("wry must be built from the patched copy", () => {
+  const result = runGuard({
+    "Cargo.lock": source => source.replace(
+      /^(name = "wry"\nversion = "[^"]+"\n)/m,
+      '$1source = "registry+https://github.com/rust-lang/crates.io-index"\n',
+    ),
+  });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.output, /wry is not built from patches\/wry/);
+});
+
+// --- the command bridge ---------------------------------------------------
+
+// A document with Tauri's own globals already in place, as its scripts leave
+// them before the bridge runs.
+function openDocument(address, { frame = false, os = "macos" } = {}) {
+  const url = new URL(address);
+  const sent = [];
+  const window = {
+    location: { protocol: url.protocol, host: url.host },
+    ipc: { postMessage: data => sent.push(JSON.parse(data)) },
+    __TAURI_INTERNALS__: { convertFileSrc: cmd => `ipc://localhost/${cmd}`, runCallback() {} },
+  };
+  window.top = frame ? {} : window;
+  const context = {
+    window,
+    Headers,
+    console,
+    fetch: async (target, request) => {
+      sent.push({ target, key: request.headers.get("Tauri-Invoke-Key") });
+      return new Response("null", { headers: { "content-type": "application/json", "Tauri-Response": "ok" } });
+    },
+  };
+  return { window, context, sent, os };
+}
+
+function runBridge(document) {
+  const source = fs.readFileSync(path.join(root, "src-tauri/src/command_bridge.js"), "utf8")
+    .replace("__APP_ADDRESSES__", JSON.stringify(["tauri://localhost", "http://localhost:5173"]))
+    .replace("__OS_NAME__", JSON.stringify(document.os))
+    .replace("__INVOKE_KEY__", '"key"');
+  vm.runInNewContext(source, document.context);
+  return document.window.__TAURI_INTERNALS__.postMessage;
+}
+
+const message = { cmd: "check_health", callback: 1, error: 2, payload: {} };
+
+test("the app page gets the command bridge, embedded or from the dev server", () => {
+  for (const address of ["tauri://localhost/home", "http://localhost:5173/"]) {
+    const page = openDocument(address);
+    runBridge(page)(message);
+    assert.deepEqual(page.sent, [{ target: "ipc://localhost/check_health", key: "key" }]);
+  }
+  const android = openDocument("tauri://localhost/", { os: "android" });
+  runBridge(android)(message);
+  assert.equal(android.sent[0].cmd, "check_health");
+  assert.equal(android.sent[0].__TAURI_INVOKE_KEY__, "key");
+});
+
+test("frames and pages that are not the app get no command bridge", () => {
+  for (const [address, options] of [
+    ["plugin://bafyplugin/ui/index.html", { frame: true }],
+    ["http://plugin.localhost/bafyplugin/ui/index.html", { frame: true }],
+    ["package://localhost/launch/index.html", { frame: true }],
+    ["tauri://localhost/", { frame: true }],
+    ["package://localhost/launch/index.html", {}],
+    ["http://package.localhost/launch/index.html", {}],
+    ["http://localhost:5174/", {}],
+  ]) {
+    assert.equal(runBridge(openDocument(address, options)), undefined, address);
+  }
+});
+
+test("on Windows and Android main-frame scripts run in the main frame only", () => {
+  const wry = file => fs.readFileSync(path.join(root, "patches/wry/src", file), "utf8");
+  const [, format] = wry("lib.rs").match(/format!\("(if \(window[^"]*)", self\.script\)/);
+  const script = format.replaceAll("\\n", "\n").replaceAll("{{", "{").replaceAll("}}", "}").replace("{}", "window.ran = true // note");
+  const [, ipc] = wry("webview2/mod.rs").match(/r#"(.*Object\.defineProperty\(window, 'ipc'.*)"#/);
+  for (const frame of [false, true]) {
+    const window = {};
+    window.top = frame ? {} : window;
+    vm.runInNewContext(`${script}\n${ipc}`, { window });
+    assert.equal(window.ran, frame ? undefined : true);
+    assert.equal("ipc" in window, !frame);
+  }
+  assert.match(wry("webview2/mod.rs"), /init_script\.into_document_start_script\(\)/);
+  assert.match(wry("android/main_pipe.rs"), /init_script\.into_document_start_script\(\)/);
+  assert.match(wry("android/kotlin/RustWebViewClient.kt"), /isDocumentStartScriptEnabled \|\| !request\.isForMainFrame/);
+});

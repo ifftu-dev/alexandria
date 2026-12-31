@@ -3,7 +3,10 @@
 //! [`crate::packages::attempts::cmi5`].
 //!
 //! A unit that asks for its own window gets a separate webview window on
-//! desktop. Its label is listed in no capability, so it reaches no command;
+//! desktop. It reaches no command: the bridge script sets nothing up on a
+//! package page, no capability names the window, and the gate answers the main
+//! window only (`command_gate`). The unit reports progress over its own
+//! loopback endpoint, and the window is watched and closed from here;
 //! closing it ends the session (abandoned unless the unit terminated), and
 //! the app closes it when the unit returns to its return page.
 

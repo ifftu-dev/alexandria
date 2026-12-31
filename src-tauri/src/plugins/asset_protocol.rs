@@ -16,8 +16,8 @@
 //!   bundle ship external CSS, e.g. CodeMirror)
 //!
 //! HTML responses additionally have a small bootstrap script injected that
-//! removes `window.__TAURI__` (defense in depth — the sandbox should already
-//! block this) and exposes `window.alex` for the host↔plugin postMessage
+//! removes any Tauri globals (defense in depth — see `command_gate`) and
+//! exposes `window.alex` for the host↔plugin postMessage
 //! protocol v1 (see `PluginIframe.vue`).
 
 use std::path::Path;
@@ -44,6 +44,10 @@ const PLUGIN_CSP_TEMPLATE: &str = "default-src 'self' plugin://{cid}; \
     object-src 'none'; \
     base-uri 'none'; \
     form-action 'self'";
+
+/// The policy of a response that is not a plugin file: it loads nothing, runs
+/// nothing and embeds nothing.
+const ERROR_CSP: &str = "default-src 'none'; base-uri 'none'; form-action 'none'";
 
 /// Synchronous handler for the `plugin://` scheme. Wired in via Tauri's
 /// builder (`.register_uri_scheme_protocol`) and called on every request
@@ -173,10 +177,16 @@ fn max_asset_bytes(plugin_cid: &str) -> u64 {
     }
 }
 
-fn error_response(status: StatusCode, msg: &'static str) -> Response<Vec<u8>> {
+/// Every answer of the scheme that is not a plugin file, including the one
+/// for no open profile.
+pub(crate) fn error_response(status: StatusCode, msg: &'static str) -> Response<Vec<u8>> {
     Response::builder()
         .status(status)
         .header("Content-Type", "text/plain; charset=utf-8")
+        .header("Content-Security-Policy", ERROR_CSP)
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Referrer-Policy", "no-referrer")
+        .header("Cache-Control", "no-store")
         .body(msg.as_bytes().to_vec())
         .expect("static error response must build")
 }
@@ -336,6 +346,35 @@ mod tests {
             get(dir.path(), &community, "ui/model.js").status(),
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[test]
+    fn every_error_response_carries_a_policy_that_loads_nothing() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let cid = "b".repeat(64);
+        let no_host = Request::builder().uri("/ui/index.html");
+        let responses = [
+            handle(dir.path(), no_host.body(Vec::new()).unwrap()),
+            get(dir.path(), "not-a-cid", "ui/index.html"),
+            get(dir.path(), "localhost", "not-a-cid/ui/index.html"),
+            get(dir.path(), &cid, "bad%ZZ"),
+            get(dir.path(), &cid, "ui/missing.html"),
+            get(dir.path(), "localhost", &format!("{cid}/ui/missing.html")),
+            // What the scheme answers while no profile is open.
+            error_response(StatusCode::NOT_FOUND, "no active profile"),
+        ];
+        for response in responses {
+            assert!(response.status().is_client_error());
+            let policy = response
+                .headers()
+                .get("Content-Security-Policy")
+                .unwrap_or_else(|| panic!("no policy on {:?}", response.body()));
+            assert_eq!(
+                policy,
+                "default-src 'none'; base-uri 'none'; form-action 'none'"
+            );
+            assert_eq!(response.headers()["X-Content-Type-Options"], "nosniff");
+        }
     }
 
     #[test]
