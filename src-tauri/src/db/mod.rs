@@ -62,6 +62,8 @@ impl Database {
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
             | OpenFlags::SQLITE_OPEN_CREATE
             | OpenFlags::SQLITE_OPEN_FULL_MUTEX;
+        // SQLite gives the WAL and shared-memory files the database's mode.
+        alexandria_local::private_files::ensure_file(path)?;
         let conn = Connection::open_with_flags(path, flags)?;
 
         // Set the encryption key — MUST be the first PRAGMA after open.

@@ -19,6 +19,9 @@ pub use alexandria_local::profile::paths::{
     InvalidProfileId, ProfileId, ProfilePaths, PROFILES_DIRNAME,
 };
 
+/// Start of the name of a folder holding profile data moved aside.
+pub(super) const INCOMPATIBLE_DATA_PREFIX: &str = "incompatible-profile-data-";
+
 #[derive(Error, Debug)]
 pub enum ProfileError {
     #[error("profile not found: {0}")]
@@ -107,7 +110,7 @@ impl ProfileManager {
     /// Open the manager rooted at `app_data_dir`. Loads (or initializes)
     /// the sidecar index.
     pub fn open(app_data_dir: &Path) -> Result<Self, ProfileError> {
-        std::fs::create_dir_all(app_data_dir.join(PROFILES_DIRNAME))?;
+        alexandria_local::private_files::create_dir(&app_data_dir.join(PROFILES_DIRNAME))?;
         let index = load_network_index(app_data_dir)?;
         Ok(Self {
             app_data_dir: app_data_dir.to_path_buf(),
@@ -157,7 +160,7 @@ impl ProfileManager {
         let mut guard = self.index.lock().expect("profile index mutex poisoned");
 
         let backup = self.app_data_dir.join(format!(
-            "incompatible-profile-data-{}",
+            "{INCOMPATIBLE_DATA_PREFIX}{}",
             Utc::now().format("%Y%m%dT%H%M%S%.3fZ")
         ));
         // Not create_dir_all: an existing directory must never be merged into.

@@ -1067,7 +1067,7 @@ pub fn run() {
                     .app_data_dir()
                     .expect("failed to resolve app data directory"),
             };
-            std::fs::create_dir_all(&app_dir).expect("failed to create app data directory");
+            profile::at_rest::prepare(&app_dir).expect("failed to create app data directory");
 
             diag::init(&app_dir);
             diag::install_panic_hook();

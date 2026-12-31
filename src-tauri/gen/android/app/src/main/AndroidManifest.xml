@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets hickory-resolver read the device's real DNS config via
          ConnectivityManager; without it the P2P DNS read throws and iroh
@@ -34,7 +35,14 @@
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- App data stays on this device. allowBackup covers every backup and
+         transfer up to Android 11; from Android 12 a transfer to another
+         device follows dataExtractionRules instead. The biometry plugin
+         brings rules of its own, which only cover its own store. -->
     <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        tools:replace="android:dataExtractionRules"
         android:icon="@mipmap/ic_launcher"
         android:label="${appLabel}"
         android:theme="@style/Theme.alexandria_node"
