@@ -11,7 +11,9 @@ import PersonAvatar from './PersonAvatar.vue'
 import VoteTally from './VoteTally.vue'
 import StatusPill from './StatusPill.vue'
 import KindIcon from './KindIcon.vue'
-import { changeTitle, decided as isDecided, kindOf, members as membersOf, myVote, personById, personName, tally, useCouncils } from './useCouncils'
+import ReportCard from './ReportCard.vue'
+import ReportPill from './ReportPill.vue'
+import { changeTitle, decided as isDecided, kindOf, members as membersOf, myVote, personById, personName, reportClosed, reportUpheld, tally, useCouncils } from './useCouncils'
 import type { CouncilProposal } from '@/types'
 
 type Tab = 'open' | 'passed' | 'rejected'
@@ -34,11 +36,21 @@ const groups = computed(() => {
     rejected: all.filter(p => p.status === 'rejected'),
   }
 })
-const tabs = computed(() => (['open', 'passed', 'rejected'] as const).map(key => ({ key, label: t(`governance.list.tabs.${key}`), count: groups.value[key].length })))
+/** Copying reports sit with the proposals: open, then passed if the council upheld them. */
+const reports = computed(() => {
+  const all = council.value?.reports ?? []
+  return {
+    open: all.filter(r => !reportClosed(r)),
+    passed: all.filter(r => reportClosed(r) && reportUpheld(r)),
+    rejected: all.filter(r => reportClosed(r) && !reportUpheld(r)),
+  }
+})
+const tabs = computed(() => (['open', 'passed', 'rejected'] as const).map(key => ({ key, label: t(`governance.list.tabs.${key}`), count: groups.value[key].length + reports.value[key].length })))
 const list = computed(() => groups.value[tab.value])
 const decided = computed(() => [...groups.value.passed, ...groups.value.rejected].sort((a, b) => (b.closed_at ?? 0) - (a.closed_at ?? 0)).slice(0, 3))
+const settled = computed(() => [...reports.value.passed, ...reports.value.rejected].slice(0, 3))
 const members = computed(() => (council.value ? membersOf(council.value) : []))
-const empty = computed(() => !council.value?.proposals.length)
+const empty = computed(() => !council.value?.proposals.length && !council.value?.reports.length)
 const needsMe = (p: CouncilProposal) => !!council.value && p.status === 'voting' && myVote(council.value, p)?.ballot === null
 const title = (p: CouncilProposal) => (council.value ? changeTitle(t, p.change, council.value) : '')
 const proposer = (p: CouncilProposal) => personName(t, council.value ? personById(council.value, p.proposer_id) : undefined)
@@ -87,6 +99,7 @@ const steps = ['discuss', 'vote', 'result'] as const
           <template v-else>
             <AppTabs v-model="tab" :tabs="tabs" class="mb-4" />
             <div class="space-y-3">
+              <ReportCard v-for="r in reports[tab]" :key="r.id" :report="r" :council="council" :now="now" />
               <router-link v-for="p in list" :key="p.id" :to="`/community/proposals/${p.id}`" class="group block rounded-xl bg-card p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5">
                 <div class="flex items-start gap-3">
                   <KindIcon :kind="kindOf(p.change)" class="hidden sm:flex" />
@@ -104,13 +117,16 @@ const steps = ['discuss', 'vote', 'result'] as const
                   </div>
                 </div>
               </router-link>
-              <template v-if="tab === 'open' && list.length && decided.length">
+              <template v-if="tab === 'open' && (list.length || reports.open.length) && (decided.length || settled.length)">
                 <h2 class="pt-4 text-sm font-semibold text-muted-foreground">{{ $t('governance.list.recent') }}</h2>
+                <router-link v-for="r in settled" :key="r.id" :to="`/community/reports/${r.id}`" class="flex items-center gap-3 rounded-xl bg-card px-4 py-3 shadow-sm hover:shadow-md">
+                  <KindIcon kind="report" size="sm" /><span class="min-w-0 flex-1"><span class="line-clamp-2 text-sm font-medium">{{ $t('governance.case.question', { course: r.course.title, source: r.source.title }) }}</span><span class="block text-xs text-muted-foreground">{{ $t('governance.kind.report') }}</span></span><ReportPill :report="r" :now="now" />
+                </router-link>
                 <router-link v-for="p in decided" :key="p.id" :to="`/community/proposals/${p.id}`" class="flex items-center gap-3 rounded-xl bg-card px-4 py-3 shadow-sm hover:shadow-md">
                   <KindIcon :kind="kindOf(p.change)" size="sm" /><span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">{{ title(p) }}</span><span class="block text-xs text-muted-foreground">{{ $t('governance.list.closedShort', { date: closedOn(p) }) }}</span></span><StatusPill :proposal="p" :now="now" />
                 </router-link>
               </template>
-              <EmptyState v-if="!list.length" illustration="vote" compact :title="$t(`governance.list.tabEmpty.${tab}`)" :description="$t(tab === 'open' ? 'governance.list.tabEmptyOpen' : 'governance.list.tabEmptyClosed')" />
+              <EmptyState v-if="!list.length && !reports[tab].length" illustration="vote" compact :title="$t(`governance.list.tabEmpty.${tab}`)" :description="$t(tab === 'open' ? 'governance.list.tabEmptyOpen' : 'governance.list.tabEmptyClosed')" />
             </div>
             <p v-if="!council.member" class="mt-5 text-center text-xs text-muted-foreground">{{ $t('governance.list.learnerNote') }}</p>
           </template>

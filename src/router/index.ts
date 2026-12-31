@@ -84,6 +84,12 @@ const router = createRouter({
       component: () => import('@/pages/courses/Detail.vue'),
       meta: { layout: 'app' },
     },
+    {
+      path: '/courses/:id/report',
+      name: 'course-report',
+      component: () => import('@/pages/governance/council/ReportCopying.vue'),
+      meta: { layout: 'app' },
+    },
 
     // Guardian (parent role) — children oversight
     {
@@ -452,6 +458,12 @@ const router = createRouter({
       path: '/community/proposals/:id',
       name: 'community-proposal',
       component: () => import('@/pages/governance/council/Proposal.vue'),
+      meta: { layout: 'app' },
+    },
+    {
+      path: '/community/reports/:id',
+      name: 'community-report',
+      component: () => import('@/pages/governance/council/Report.vue'),
       meta: { layout: 'app' },
     },
     {

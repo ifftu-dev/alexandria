@@ -17,7 +17,8 @@
     "taxonomy": "Carte des compétences",
     "pass_mark": "Seuil de réussite",
     "taxonomyProposal": "Proposition sur la carte des compétences",
-    "pass_markProposal": "Proposition sur le seuil de réussite"
+    "pass_markProposal": "Proposition sur le seuil de réussite",
+    "report": "Signalement de copie"
   },
   "title": {
     "addSkill": "Ajouter « {name} » à {subject}",
@@ -57,7 +58,7 @@
     "none": "N'a pas voté"
   },
   "list": {
-    "intro": "Chaque conseil décide des compétences et des seuils de réussite de sa matière.",
+    "intro": "Chaque conseil décide des compétences, des seuils de réussite et des signalements de copie de sa matière.",
     "newProposal": "Nouvelle proposition",
     "new": "Nouvelle",
     "tabs": {
@@ -226,20 +227,23 @@
   "errors": {
     "inactive": "Les conseils ne fonctionnent que sur les réseaux de test.",
     "notMember": "Seuls les membres du conseil peuvent faire cela.",
-    "notFound": "Cette proposition n'est pas sur cet appareil.",
+    "notFound": "Cela n'est pas sur cet appareil.",
     "notVoting": "Le vote n'est pas ouvert pour cette proposition.",
     "alreadyVoted": "Vous avez déjà voté sur cette proposition.",
-    "closed": "Cette proposition est clôturée.",
-    "invalid": "Il manque quelque chose dans la proposition, ou une valeur est hors limites.",
+    "closed": "Ce n'est plus ouvert.",
+    "invalid": "Il manque quelque chose, ou une valeur est hors limites.",
     "nameTaken": "Ce nom figure déjà dans la carte des compétences ici.",
     "generic": "Cela n'a pas fonctionné. Réessayez.",
-    "full": "Ce conseil contient trop d'enregistrements."
+    "full": "Ce conseil contient trop d'enregistrements.",
+    "tooLarge": "C'est trop de texte pour un seul signalement.",
+    "paused": "Vous ne pouvez pas signaler de copie pour le moment.",
+    "alreadyReported": "Vous avez déjà un signalement ouvert sur ce cours."
   },
   "follow": {
     "on": "Suivi",
     "off": "Non suivi",
-    "onBody": "Ses décisions changent votre carte des compétences et vos seuils de réussite.",
-    "offBody": "Suivez ce conseil pour appliquer ses décisions à votre carte des compétences et à vos seuils de réussite.",
+    "onBody": "Ses décisions changent votre carte des compétences, vos seuils de réussite et les cours que vous pouvez trouver.",
+    "offBody": "Suivez ce conseil pour appliquer ses décisions à votre carte des compétences, à vos seuils de réussite et aux cours que vous pouvez trouver.",
     "start": "Suivre le conseil",
     "stop": "Ne plus suivre"
   },
@@ -256,8 +260,172 @@
     "create": "Créer les profils et les conseils",
     "creating": "Création de sept profils. Cela peut prendre une minute.",
     "doneTitle": "Les sept profils sont prêts",
-    "doneBody": "Verrouillez ce profil, puis ouvrez n'importe lequel avec le mot de passe choisi. Commencez par un membre du conseil pour proposer une modification.",
+    "doneBody": "Verrouillez ce profil, puis ouvrez l'un d'eux avec le mot de passe choisi. Les membres du conseil proposent des changements. Sana et Leo ont chacun un brouillon de cours à publier, pour essayer aussi un signalement de copie.",
     "choose": "Choisir un profil",
     "unavailable": "Impossible de créer des conseils de test ici"
+  },
+  "finding": {
+    "copied": "Copié sans citer la source",
+    "copiedHint": "Quitte la recherche et n'accepte plus de nouveaux apprenants avant correction",
+    "credit": "Il manque seulement la source",
+    "creditHint": "On demande d'ajouter la source",
+    "not_copied": "Pas une copie",
+    "not_copiedHint": "Le signalement est clos"
+  },
+  "report": {
+    "title": "Signaler une copie",
+    "ask": "Contient-il votre travail ?",
+    "open": "Ouvrir le signalement de copie",
+    "intro": "{name} le voit en premier, en privé, et a {left} pour répondre. Vous pouvez le retirer tant que vous n'avez pas demandé au conseil de décider.",
+    "choose": "Choisissez un passage de chaque côté",
+    "theirs": "{name} · publié le {date}",
+    "yours": "Votre cours · publié le {date}",
+    "yourCourse": "Votre cours",
+    "lessonIn": "Leçon de {course}",
+    "passageIn": "Passage de {course}",
+    "add": "Ajouter cette correspondance",
+    "limit": "Un signalement contient jusqu'à {count} correspondances.",
+    "matches": "Aucune correspondance | {count} correspondance | {count} correspondances",
+    "pair": "{lesson}, paragraphe {paragraph} correspond au vôtre dans {source}, paragraphe {own}",
+    "remove": "Retirer",
+    "what": "Que s'est-il passé ?",
+    "becomesPublic": "Si le conseil retient le signalement, ce texte et votre nom deviennent publics.",
+    "send": "Envoyer à {name}",
+    "noneTitle": "Il vous faut un cours publié",
+    "noneBody": "Seul l'auteur du cours copié peut signaler une copie.",
+    "noText": "Ce cours n'a pas de leçon écrite à comparer",
+    "pausedTitle": "Les signalements sont en pause",
+    "pausedBody": "Le conseil a jugé que trois de vos signalements récents n'étaient pas des copies. Vous pourrez signaler à nouveau le {date}.",
+    "passageCount": "Aucun passage correspondant. | {count} passage correspondant. | {count} passages correspondants.",
+    "privateAuthors": "Pour l'instant, seuls les deux auteurs le voient.",
+    "privateCouncil": "Pour l'instant, seuls le conseil et les deux auteurs le voient.",
+    "status": {
+      "reply": "En attente de réponse",
+      "replied": "Réponse reçue",
+      "review": "En examen · {count} sur 3 signés",
+      "opening": "Ouverture des avis",
+      "appeal": "Recours · encore {left}",
+      "fixed": "Corrigé",
+      "overturned": "Annulé",
+      "no_ruling": "Pas de décision",
+      "withdrawn": "Signalement clos"
+    },
+    "needs": {
+      "reply": "Vous pouvez répondre",
+      "ask": "Votre réponse est attendue",
+      "review": "Votre avis est attendu",
+      "decide": "Votre décision est attendue",
+      "check": "Votre vérification est attendue"
+    }
+  },
+  "case": {
+    "question": "« {course} » a-t-il copié « {source} » ?",
+    "about": "Cours de {author}, signalé par {reporter}.",
+    "notFound": "Ce signalement n'est pas sur cet appareil",
+    "privateTwo": "Privé. Seuls vous et {name} le voyez.",
+    "privateCouncil": "Seuls le conseil et les deux auteurs le voient jusqu'à la décision.",
+    "privateClosed": "Seuls le conseil et les deux auteurs le voient.",
+    "step": {
+      "report": "Signalement",
+      "reply": "Réponse",
+      "review": "Examen",
+      "ruling": "Décision"
+    },
+    "passages": "Passages correspondants",
+    "where": "{lesson}, paragraphe {paragraph} · {date}",
+    "showMore": "Afficher {count} de plus",
+    "newVersion": "La nouvelle version",
+    "bothSides": "Les deux parties",
+    "says": "Ce que dit {name}",
+    "reportedIt": "À l'origine du signalement",
+    "author": "Auteur",
+    "reviewers": "Examinateurs",
+    "signed": "Signé",
+    "moveOn": "Passer à la suite",
+    "backInSearch": "Le cours revient dans la recherche",
+    "withdrawnBody": "{name} l'a clos. Rien ne change pour le cours.",
+    "split": "Les trois avis donnent trois réponses différentes. Rien ne change pour le cours.",
+    "tooFew": "Moins de trois membres du conseil l'ont examiné. Rien ne change pour le cours.",
+    "reply": {
+      "title": "Votre réponse",
+      "left": "Encore {left}. Rien ne change pour votre cours avant une décision.",
+      "send": "Envoyer la réponse",
+      "edit": "Modifier le cours",
+      "editHint": "Si vous citez la source ou réécrivez les passages, publiez la nouvelle version et envoyez-la ici. {name} pourra alors clore le signalement.",
+      "sendVersion": "Envoyer la nouvelle version",
+      "versionHint": "Vous avez publié une nouvelle version depuis le signalement. {name} pourra le clore quand vous l'aurez envoyée.",
+      "public": "Si le conseil retient le signalement, votre réponse devient publique.",
+      "sent": "Vous avez répondu",
+      "sentBody": "{name} peut clore le signalement ou demander au conseil de décider."
+    },
+    "answer": {
+      "replied": "{name} a répondu",
+      "fixed": "{name} a publié une nouvelle version",
+      "late": "{name} n'a pas répondu à temps",
+      "waiting": "En attente de {name}",
+      "unchanged": "Le cours n'a pas changé. Cela vous convient-il ?",
+      "changed": "Les leçons modifiées sont sur cette page. Cela vous convient-il ?",
+      "lateBody": "Vous pouvez demander au conseil de décider.",
+      "waitingBody": "Encore {left} pour répondre. Ensuite, vous pourrez demander au conseil de décider.",
+      "council": "Demander au conseil de décider",
+      "close": "Clore le signalement",
+      "who": "Trois membres du conseil {council} l'examineront. Ils verront vos noms, les passages et les deux déclarations."
+    },
+    "review": {
+      "title": "Votre avis",
+      "signedAs": "Signé en tant que {name}. Clôture dans {left}. Non modifiable après signature.",
+      "reason": "Votre motif",
+      "sign": "Signer l'avis",
+      "know": "Je connais l'un des auteurs.",
+      "stepAside": "Me retirer",
+      "said": "Vous avez répondu « {finding} »",
+      "sealed": "Personne ne peut encore le lire. Les trois avis s'ouvrent ensemble, une fois tous signés.",
+      "reviewing": "Le conseil examine le signalement",
+      "reviewingBody": "Clôture dans {left}. Les avis s'ouvrent ensemble quand trois membres ont signé.",
+      "opening": "Ouverture des avis",
+      "openingBody": "Les trois sont signés. Chacun s'ouvre à la prochaine utilisation de l'application par son auteur."
+    },
+    "ruling": {
+      "agreed": "{count} examinateurs sur 3 ont répondu « {finding} » · {date}",
+      "copied": "Pour les personnes qui suivent ce conseil, le cours quitte la recherche et n'accepte plus de nouveaux apprenants avant correction. Les apprenants actuels gardent le cours, leur progression et leurs attestations.",
+      "credit": "On demande à l'auteur d'ajouter la source. Le cours reste dans la recherche.",
+      "not_copied": "Rien ne change pour le cours.",
+      "fix": "Corriger le cours",
+      "send": "Envoyer la nouvelle version à vérifier",
+      "appeal": "Faire un recours",
+      "appealNote": "Un seul recours possible, sous {left}. Les membres qui ne l'ont pas examiné décident.",
+      "appealReason": "Pourquoi la décision est-elle erronée ?",
+      "appealSend": "Envoyer le recours",
+      "kept": "La décision est maintenue après un recours.",
+      "unheard": "Personne n'était disponible pour le recours, la décision est donc maintenue.",
+      "overturned": "Annulé après un recours",
+      "cleared": "Un examinateur a accepté la nouvelle version. Le cours est de retour dans la recherche.",
+      "checking": "Un examinateur vérifiera la nouvelle version.",
+      "refused": "Un examinateur a jugé que la nouvelle version ne corrige pas le problème."
+    },
+    "appeal": {
+      "title": "{name} a fait un recours",
+      "signedAs": "Signé en tant que {name}. Vous et {other} n'avez pas examiné ce signalement. La décision ne change que si vous êtes d'accord tous les deux.",
+      "decision": "Votre décision",
+      "keep": "Maintenir la décision",
+      "keepHint": "« {finding} » est maintenu",
+      "overturn": "L'annuler",
+      "sign": "Signer la décision",
+      "decided": "Vous avez décidé",
+      "waiting": "Encore {left}. Les membres qui n'ont pas examiné le signalement décident."
+    },
+    "check": {
+      "label": "Votre vérification",
+      "body": "Signé en tant que {name}. Les passages citent-ils la source, ou ont-ils disparu ?",
+      "accept": "C'est corrigé",
+      "refuse": "Ce n'est pas corrigé",
+      "refuseHint": "Le cours reste hors de la recherche"
+    }
+  },
+  "courseRuling": {
+    "title": "Des parties de ce cours ont été copiées sans citer la source",
+    "body": "Le conseil {council}, que vous suivez, l'a décidé le {date}. Le cours n'accepte plus de nouveaux apprenants avant correction. Les passages viennent de {source}, de {author}.",
+    "see": "Voir la décision",
+    "closed": "N'accepte plus de nouveaux apprenants"
   }
 }
