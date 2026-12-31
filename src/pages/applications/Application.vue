@@ -16,10 +16,12 @@ import { AppAlert, AppButton, AppSpinner, ConfirmDialog, EmptyState } from '@/co
 import OrgMark from '@/components/interviews/OrgMark.vue'
 import InterviewRoundCard from '@/components/interviews/InterviewRoundCard.vue'
 import FeedbackCard from '@/components/applications/FeedbackCard.vue'
+import GuardianAnswer from '@/components/applications/GuardianAnswer.vue'
 import HiringTimeline from '@/components/applications/HiringTimeline.vue'
 import LearningPlanSheet from '@/components/applications/LearningPlanSheet.vue'
 import { credentialSummary } from '@/components/credential/credentialSummary'
 import { applicationError, useApplications, type ApplicationError } from '@/composables/useApplications'
+import { useGuardianApprovals } from '@/composables/useGuardianApprovals'
 import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useSkillPortfolio } from '@/composables/useSkillPortfolio'
 import { extractSkillClaim, type ApplicationDetail, type ApplicationShare, type InterviewRound } from '@/types'
@@ -29,6 +31,7 @@ const route = useRoute()
 const router = useRouter()
 const api = useApplications()
 const portfolio = useSkillPortfolio()
+const approvals = useGuardianApprovals()
 
 const detail = ref<ApplicationDetail | null>(null)
 const missing = ref(false)
@@ -74,6 +77,7 @@ const stages = computed(() => {
 
 const BADGE: Record<string, string> = {
   draft: 'badge-secondary',
+  awaiting_guardian: 'badge-warning',
   submitted: 'badge-primary',
   withdraw_pending: 'badge-warning',
   withdrawn: 'badge-secondary',
@@ -168,7 +172,15 @@ function stopShare() {
   })
 }
 
+/** Re-read this device's copy; nothing is contacted. */
+async function reread() {
+  const current = id.value
+  const fresh = await api.get(current).catch(() => null)
+  if (fresh && current === id.value) detail.value = fresh
+}
+
 onMounted(() => { void portfolio.refresh() })
+watch([() => approvals.mine.value, () => approvals.applicationsSent.value], () => { void reread() })
 watch(id, () => { void load() }, { immediate: true })
 </script>
 
@@ -197,6 +209,11 @@ watch(id, () => { void load() }, { immediate: true })
         </div>
       </header>
 
+      <GuardianAnswer :application="app" @cancelled="reread" />
+      <AppButton v-if="state === 'draft' && app.opportunity_id" class="max-md:min-h-11" size="sm" data-testid="continue-draft"
+        @click="router.push({ path: `/opportunities/${encodeURIComponent(app.opportunity_id)}`, query: { sheet: 'apply' } })">
+        {{ t('applications.apply.titles.apply', { org }) }}
+      </AppButton>
       <AppAlert v-if="pending" variant="warning" data-testid="withdraw-pending">{{ t('applications.page.pendingAlert', { org }) }}</AppAlert>
       <AppAlert v-if="withdrawn" variant="info">{{ t('applications.page.withdrawnAlert', { org }) }}</AppAlert>
       <p v-if="failure" role="alert" class="text-sm text-error">{{ t(`applications.errors.${failure}`) }}</p>

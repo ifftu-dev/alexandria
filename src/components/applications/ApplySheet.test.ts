@@ -8,6 +8,9 @@ const state = vi.hoisted(() => ({
   push: vi.fn(),
   backedUp: null as unknown as { value: boolean | null },
   held: null as unknown as { value: unknown[] },
+  minor: null as unknown as { value: boolean },
+  mine: null as unknown as { value: unknown[] },
+  cancel: vi.fn(),
 }))
 
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: state.invoke }) }))
@@ -34,6 +37,22 @@ vi.mock('@/composables/useSkillPortfolio', async () => {
 vi.mock('@/composables/useProfiles', async () => {
   const { ref } = await import('vue')
   return { useProfiles: () => ({ activeProfile: ref({ display_name: 'Asha' }) }) }
+})
+vi.mock('@/composables/useAccountStatus', async () => {
+  const { ref } = await import('vue')
+  state.minor = ref(false)
+  return { useAccountStatus: () => ({ isMinor: state.minor }) }
+})
+vi.mock('@/composables/useGuardianApprovals', async () => {
+  const { ref } = await import('vue')
+  state.mine = ref<unknown[]>([])
+  return {
+    useGuardianApprovals: () => ({
+      mine: state.mine, applicationsSent: ref(0), refreshMine: vi.fn(), cancel: state.cancel,
+      latestFor: () => state.mine.value[0] ?? null,
+    }),
+    useSupervision: () => ({ severalGuardians: ref(false), guardianName: ref('Jo') }),
+  }
 })
 vi.mock('@/components/skills/BloomSteps.vue', () => ({
   default: { props: ['earned', 'aim', 'size'], template: '<i class="bloom" :data-earned="earned" :data-aim="aim" />' },
@@ -70,6 +89,9 @@ function detail(shares: unknown[] = []) {
 beforeEach(() => {
   state.invoke.mockReset()
   state.push.mockReset()
+  state.minor.value = false
+  state.mine.value = []
+  state.cancel.mockReset()
   state.backedUp.value = true
   state.held.value = [vc('cred-rust', { skillId: 'rust', level: 3 }), vc('cred-other', { skillId: 'go', level: 2 })]
   state.invoke.mockImplementation(async (command: string) => {
@@ -161,4 +183,77 @@ it('notes an existing grant only when it names the listing\'s checked domain, ne
   expect(await run(verified, [grant('Example Org', 'other.example')])).toBe(false)
   expect(await run({ ...verified, verification_level: 'unverified' } as Opportunity, [grant('Example Org', 'example.org')])).toBe(false)
   expect(await run(opportunity, [grant('Example Org', 'example.org')])).toBe(false)
+})
+
+/** Walks a draft without credentials to its last step, with `submitted` as the backend's answer. */
+async function toSend(submittedState: string) {
+  let current = 'draft'
+  const now = () => ({ ...detail(), application: { ...detail().application, organisation: 'Example Org', opportunity_id: 'opp-1', receipt_id: current === 'submitted' ? 'R-1' : null, state: current } })
+  state.invoke.mockImplementation(async (command: string) => {
+    if (command === 'org_grants') return { grants: [] }
+    if (command === 'application_list') return []
+    if (command === 'application_employer_view') return { display_name: 'Asha', email: 'asha@example.org', summary: '', answers: [], shares: [], share_days: 30 }
+    if (command === 'application_submit') {
+      current = submittedState
+      return now().application
+    }
+    return now()
+  })
+  const wrapper = create()
+  await flushPromises()
+  await wrapper.get('input[aria-label="applications.apply.email"]').setValue('asha@example.org')
+  for (const step of ['applications.apply.next', 'applications.apply.applyWithout']) {
+    await wrapper.findAll('button').find((b) => b.text() === step)!.trigger('click')
+    await flushPromises()
+  }
+  return { wrapper, become: (next: string) => { current = next } }
+}
+
+it('sends directly for an adult', async () => {
+  const { wrapper } = await toSend('submitted')
+  await wrapper.findAll('button').find((b) => b.text() === 'applications.apply.send')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[data-testid=apply-receipt]').exists()).toBe(true)
+  expect(wrapper.find('[data-testid=application-waiting]').exists()).toBe(false)
+})
+
+it('asks the guardian of a learner under 18, waits, and shows the receipt once it was sent', async () => {
+  state.minor.value = true
+  const { wrapper, become } = await toSend('awaiting_guardian')
+  expect(wrapper.text()).not.toContain('applications.apply.send')
+  await wrapper.findAll('button').find((b) => b.text() === 'organisations.requests.access.ask')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[data-testid=application-waiting]').text()).toContain('organisations.requests.guardian.waiting')
+  expect(wrapper.emitted('submitted')).toBeUndefined()
+
+  become('submitted')
+  state.mine.value = [{ id: 'req-1', status: 'approved' }]
+  await flushPromises()
+  expect(wrapper.find('[data-testid=apply-receipt]').exists()).toBe(true)
+  expect(wrapper.emitted('submitted')).toHaveLength(1)
+})
+
+it('returns to the editable draft, saying so, when the guardian does not allow it', async () => {
+  state.minor.value = true
+  const { wrapper, become } = await toSend('awaiting_guardian')
+  await wrapper.findAll('button').find((b) => b.text() === 'organisations.requests.access.ask')!.trigger('click')
+  await flushPromises()
+  become('draft')
+  state.mine.value = [{ id: 'req-1', status: 'declined', dismissed: false, decided_by_name: 'Jo' }]
+  await flushPromises()
+  expect(wrapper.find('[data-testid=apply-questions]').exists()).toBe(true)
+  expect(wrapper.get('[data-testid=application-not-allowed]').text()).toBe('organisations.requests.guardian.declined')
+})
+
+it('takes back an unanswered request', async () => {
+  state.minor.value = true
+  const { wrapper, become } = await toSend('awaiting_guardian')
+  state.mine.value = [{ id: 'req-1', status: 'pending' }]
+  await wrapper.findAll('button').find((b) => b.text() === 'organisations.requests.access.ask')!.trigger('click')
+  await flushPromises()
+  state.cancel.mockImplementation(async () => { become('draft') })
+  await wrapper.get('[data-testid=application-cancel-request]').trigger('click')
+  await flushPromises()
+  expect(state.cancel).toHaveBeenCalledWith('req-1')
+  expect(wrapper.find('[data-testid=apply-questions]').exists()).toBe(true)
 })

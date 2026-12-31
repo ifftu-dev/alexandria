@@ -39,7 +39,7 @@
   },
   "requests": {
     "title": "Demandes",
-    "intro": "Quand {ward} demande à utiliser un modèle d'IA distant, à envoyer des enregistrements vers un entrepôt ou à partager avec une organisation, la demande t'attend ici. Rien ne se passe tant que tu ne l'autorises pas, et tu peux retirer tout ce que tu as autorisé. Les modèles sur l'appareil ou le réseau de {ward} n'ont jamais besoin d'autorisation.",
+    "intro": "Quand {ward} demande à utiliser un modèle d'IA distant, à envoyer des enregistrements vers un entrepôt, à partager avec une organisation ou à postuler à une opportunité, la demande t'attend ici. Rien ne se passe tant que tu ne l'autorises pas, et tu peux retirer tout ce que tu as autorisé. Les modèles sur l'appareil ou le réseau de {ward} n'ont jamais besoin d'autorisation.",
     "waiting": "En attente de toi ({count})",
     "answered": "Répondues",
     "none": "Aucune demande.",
@@ -48,12 +48,14 @@
     "ask": {
       "ai_connection": "Utiliser un modèle d'IA distant",
       "record_destination": "Envoyer des enregistrements d'apprentissage vers un entrepôt",
-      "org_grant": "Partager avec {org}"
+      "org_grant": "Partager avec {org}",
+      "application": "Postuler chez {org}"
     },
     "item": {
       "ai_connection": "Utiliser un modèle d'IA distant : {name}",
       "record_destination": "Envoyer des enregistrements d'apprentissage vers {store}",
-      "org_grant": "Partager avec {org}"
+      "org_grant": "Partager avec {org}",
+      "application": "Postuler chez {org} : {title}"
     },
     "ai": {
       "where": "Les messages du chat vont à ce fournisseur, à cette adresse."
@@ -99,12 +101,14 @@
     "withdrawTitle": {
       "org_grant": "Retirer le partage avec {org} ?",
       "record_destination": "Retirer l'envoi d'enregistrements vers {store} ?",
-      "ai_connection": "Retirer {connection} ?"
+      "ai_connection": "Retirer {connection} ?",
+      "application": "Retirer la candidature chez {org} ?"
     },
     "withdrawMessage": {
       "org_grant": "L'appareil de {ward} cesse d'envoyer à {org} et révoque le partage. L'Alexandria Cloud de {org} supprime ce qu'il a reçu dans ce partage. Les enregistrements déjà transmis à ses propres systèmes y restent ; il lui est demandé de les annuler. Cela parvient à {ward} à la prochaine synchronisation.",
       "record_destination": "L'appareil de {ward} cesse d'envoyer et demande à l'entrepôt d'annuler ce qu'il a reçu. Les enregistrements déjà envoyés restent chez celui qui gère l'entrepôt. Cela parvient à {ward} à la prochaine synchronisation.",
-      "ai_connection": "{ward} ne pourra plus envoyer de messages de chat à ce fournisseur. Cela parvient à {ward} à la prochaine synchronisation."
+      "ai_connection": "{ward} ne pourra plus envoyer de messages de chat à ce fournisseur. Cela parvient à {ward} à la prochaine synchronisation.",
+      "application": "L'appareil de {ward} retire la candidature. {org} ne la voit plus, ni tout ce qui a été partagé avec elle. Cela parvient à {ward} à la prochaine synchronisation."
     },
     "withdrawConfirm": "Retirer"
   },

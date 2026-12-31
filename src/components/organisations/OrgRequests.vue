@@ -55,6 +55,7 @@ import RequestPolicy from './RequestPolicy.vue'
 import RecordConsent from '@/components/records/RecordConsent.vue'
 import { isHostedRequest } from '@/utils/hostedAttempt'
 import { bloomName } from '@/utils/bloom'
+import { failureWords } from '@/utils/outboundRefusal'
 import { floorNeedsDevice, type DeviceAbility } from '@/utils/requestPolicy'
 import { needsVerifiedDevice } from '@/utils/verifiedDevice'
 import type {
@@ -216,7 +217,7 @@ function skillDetail(skill: SkillChoice): string {
 
 function setError(key: string, error: unknown) {
   // A supervised profile with no guardian linked has nobody to ask.
-  const message = String(error).startsWith('no_guardian') ? t('organisations.requests.guardian.noGuardian') : String(error)
+  const message = String(error).startsWith('no_guardian') ? t('organisations.requests.guardian.noGuardian') : failureWords(error, t)
   cardError.value = { ...cardError.value, [key]: message }
 }
 

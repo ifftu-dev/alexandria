@@ -1,6 +1,7 @@
 {
   "state": {
     "draft": "草稿",
+    "awaiting_guardian": "正在等待监护人",
     "submitted": "已提交",
     "withdraw_pending": "撤回待确认",
     "withdrawn": "已撤回",
@@ -115,6 +116,7 @@
     "application_unavailable": "无法连接 Cloud。请检查网络后重试。",
     "application_refused": "Cloud 未接受这一步。请检查你的回答后重试。",
     "application_wrong_state": "这份申请已有变化。请关闭后重新打开。",
-    "credential_unavailable": "该凭证已无法从这台设备分享。"
+    "credential_unavailable": "该凭证已无法从这台设备分享。",
+    "no_guardian": "请先在设置中关联一位监护人，然后请对方允许。"
   }
 }

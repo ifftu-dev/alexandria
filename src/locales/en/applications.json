@@ -1,6 +1,7 @@
 {
   "state": {
     "draft": "Draft",
+    "awaiting_guardian": "Waiting for your guardian",
     "submitted": "Submitted",
     "withdraw_pending": "Withdrawal pending",
     "withdrawn": "Withdrawn",
@@ -115,6 +116,7 @@
     "application_unavailable": "Couldn't reach Cloud. Check your connection and try again.",
     "application_refused": "Cloud didn't accept this step. Check your answers and try again.",
     "application_wrong_state": "This application has moved on. Close and open it again.",
-    "credential_unavailable": "That credential can't be shared from this device any more."
+    "credential_unavailable": "That credential can't be shared from this device any more.",
+    "no_guardian": "Link a guardian in Settings first, then ask them to allow this."
   }
 }

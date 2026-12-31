@@ -40,7 +40,7 @@ import { needsVerifiedDevice } from '@/utils/verifiedDevice'
 import { useVerifiedDevice } from '@/composables/useVerifiedDevice'
 import { hostedAttemptError, isDisconnected, isGone } from '@/utils/hostedAttempt'
 import { secondDeviceNote } from '@/utils/sentinel/secondDevice'
-import { errorMessage } from '@/utils/errorMessage'
+import { failureWords } from '@/utils/outboundRefusal'
 import type {
   Element,
   HostedAttemptState,
@@ -161,7 +161,7 @@ const remainingLabel = computed(() => {
 
 function failWith(e: unknown) {
   if (disposed) return
-  error.value = hostedAttemptError(e)?.message ?? errorMessage(e)
+  error.value = hostedAttemptError(e)?.message ?? failureWords(e, t)
   phase.value = 'error'
 }
 
@@ -436,7 +436,7 @@ async function retryClose() {
       })
     if (!disposed) settle(closed)
   } catch (e) {
-    error.value = isDisconnected(e) ? t('learn.hosted.closeRetry') : (hostedAttemptError(e)?.message ?? errorMessage(e))
+    error.value = isDisconnected(e) ? t('learn.hosted.closeRetry') : (hostedAttemptError(e)?.message ?? failureWords(e, t))
   }
 }
 
@@ -451,7 +451,7 @@ async function checkAgain() {
   try {
     settle(await invoke<HostedOutcome>('hosted_attempt_result', { directoryUrl, attemptId: attemptId.value }))
   } catch (e) {
-    error.value = hostedAttemptError(e)?.message ?? errorMessage(e)
+    error.value = hostedAttemptError(e)?.message ?? failureWords(e, t)
   } finally {
     checkingAgain.value = false
   }

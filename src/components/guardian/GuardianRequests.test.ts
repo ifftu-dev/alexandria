@@ -83,6 +83,26 @@ describe('GuardianRequests', () => {
     expect(state.syncNow).toHaveBeenCalled()
   })
 
+  it('shows an application with the opening and everything the employer will receive', async () => {
+    requests.value = [request({
+      id: 'r-app', kind: 'application', expires_at: '2026-12-31T00:00:00Z',
+      payload: {
+        kind: 'application', title: 'Engineer', organisation: 'Example Org', domain: 'example.org', verification_level: 'domain_verified',
+        pay_range: '500 a week', pay_basis: null, opening_version: 'v-1', display_name: 'Arjun', email: 'arjun@example.org', summary: '',
+        answers: [{ label: 'Why this role?', answer: 'Because' }],
+        credentials: [{ credential_id: 'c-1', name: 'Rust', issuer: 'did:key:z', decision: 'accepted' }], share_days: 14, content_digest: 'd',
+      },
+    })]
+    const wrapper = mountIt(); await flushPromises()
+    const text = wrapper.text()
+    for (const part of [
+      'guardian.requests.ask.application{"org":"Example Org"}', 'Engineer', 'example.org', 'opportunities.verification.domain_verified', '500 a week',
+      'arjun@example.org', 'Why this role?', 'Because', 'Rust', 'applications.apply.credentialsHeading{"count":1,"days":14}', 'guardian.requests.grant.expires',
+    ]) expect(text).toContain(part)
+    await wrapper.get('[data-testid=guardian-request-allow]').trigger('click')
+    expect(state.answer).toHaveBeenCalledWith(expect.objectContaining({ id: 'r-app' }), 'allow')
+  })
+
   it('collapses answered requests to one line naming who answered, with Withdraw only on allowed ones', async () => {
     requests.value = [
       request({ id: 'mine', status: 'approved', decided_at: '2026-12-04T11:00:00Z' }),

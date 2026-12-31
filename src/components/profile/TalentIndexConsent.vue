@@ -31,6 +31,7 @@ import { useI18n } from 'vue-i18n'
 
 import { AppButton, AppSwitch } from '@/components/ui'
 import { bloomName } from '@/utils/bloom'
+import { failureWords } from '@/utils/outboundRefusal'
 
 const { invoke } = useLocalApi()
 
@@ -186,7 +187,7 @@ async function save() {
     apply(await invoke<TalentIndexPreview>('set_talent_index_consent', { consent }))
     savedAt.value = Date.now()
   } catch (e) {
-    error.value = String(e)
+    error.value = failureWords(e, t)
   } finally {
     saving.value = false
   }
@@ -202,7 +203,7 @@ async function publish() {
     await invoke('publish_listing')
     published.value = true
   } catch (e) {
-    publishError.value = String(e)
+    publishError.value = failureWords(e, t)
   } finally {
     publishing.value = false
   }
@@ -215,7 +216,7 @@ async function setKeepUpToDate(value: boolean) {
   try {
     await setSetting(SYNC_KEY, value ? 'true' : 'false')
   } catch (e) {
-    publishError.value = String(e)
+    publishError.value = failureWords(e, t)
   } finally {
     switching.value = false
   }

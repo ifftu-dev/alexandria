@@ -335,5 +335,11 @@
     "title": "Ouvrir cet entretien ?",
     "body": "Ce lien ouvre un entretien hébergé sur {host}. Alexandria contactera ce serveur, qui verra votre adresse réseau.",
     "open": "Ouvrir l'entretien"
+  },
+  "refused": {
+    "awaitingGuardian": "Un tuteur doit d'abord activer ce profil.",
+    "listingAdultsOnly": "La fiche publique est disponible à partir de 18 ans.",
+    "guardianNeeded": "L'accord de votre tuteur est d'abord nécessaire.",
+    "unreadable": "Les informations de ce profil n'ont pas pu être lues : rien n'a été envoyé."
   }
 }

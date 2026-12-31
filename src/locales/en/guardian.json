@@ -39,7 +39,7 @@
   },
   "requests": {
     "title": "Requests",
-    "intro": "When {ward} asks to use a remote AI model, send records to a store, or share with an organisation, it waits here for you. Nothing happens until you allow it, and you can withdraw anything you allowed. Models on {ward}'s own device or network never need asking.",
+    "intro": "When {ward} asks to use a remote AI model, send records to a store, share with an organisation, or apply for an opening, it waits here for you. Nothing happens until you allow it, and you can withdraw anything you allowed. Models on {ward}'s own device or network never need asking.",
     "waiting": "Waiting for you ({count})",
     "answered": "Answered",
     "none": "No requests.",
@@ -48,12 +48,14 @@
     "ask": {
       "ai_connection": "Use a remote AI model",
       "record_destination": "Send learning records to a store",
-      "org_grant": "Share with {org}"
+      "org_grant": "Share with {org}",
+      "application": "Apply to {org}"
     },
     "item": {
       "ai_connection": "Use a remote AI model: {name}",
       "record_destination": "Send learning records to {store}",
-      "org_grant": "Share with {org}"
+      "org_grant": "Share with {org}",
+      "application": "Apply to {org}: {title}"
     },
     "ai": {
       "where": "Chat messages go to this provider at this address."
@@ -99,12 +101,14 @@
     "withdrawTitle": {
       "org_grant": "Withdraw sharing with {org}?",
       "record_destination": "Withdraw sending records to {store}?",
-      "ai_connection": "Withdraw {connection}?"
+      "ai_connection": "Withdraw {connection}?",
+      "application": "Withdraw the application to {org}?"
     },
     "withdrawMessage": {
       "org_grant": "{ward}'s device stops sending to {org} and revokes the share. {org}'s Alexandria Cloud deletes what it received under it. Records it already passed on to its own systems stay there; it is asked to void them. This reaches {ward} at the next sync.",
       "record_destination": "{ward}'s device stops sending and asks the store to void what it received. Records already sent stay with whoever runs the store. This reaches {ward} at the next sync.",
-      "ai_connection": "{ward} can no longer send chat messages to this provider. This reaches {ward} at the next sync."
+      "ai_connection": "{ward} can no longer send chat messages to this provider. This reaches {ward} at the next sync.",
+      "application": "{ward}'s device withdraws the application. {org} stops seeing it and everything shared with it. This reaches {ward} at the next sync."
     },
     "withdrawConfirm": "Withdraw"
   },

@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch, type DeepReadonly } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ConfirmDialog } from '@/components/ui'
+import VerificationBadge from '@/components/opportunities/VerificationBadge.vue'
 import { useGuardian } from '@/composables/useGuardian'
 import { useGuardianApprovals } from '@/composables/useGuardianApprovals'
 import { useSettleIn } from '@/composables/useMotion'
@@ -13,7 +14,7 @@ type GuardianWardRequest = DeepReadonly<WardRequest>
 
 /**
  * Everything one child asked this guardian to allow: a remote AI model, a
- * record store, an organisation grant. Waiting requests are cards with
+ * record store, an organisation grant, an application. Waiting requests are cards with
  * Allow and Don't allow; answered ones collapse to one line, and an allowed
  * one keeps a Withdraw link (confirmed first). A decline is final: the
  * child asks again. Answers reach the child's device at the next guardian
@@ -64,13 +65,33 @@ function title(r: GuardianWardRequest): string {
   const p = r.payload
   if (p.kind === 'ai_connection') return t('guardian.requests.item.ai_connection', { name: p.connection_name })
   if (p.kind === 'record_destination') return t('guardian.requests.item.record_destination', { store: p.endpoint })
+  if (p.kind === 'application') return t('guardian.requests.item.application', { org: p.organisation, title: p.title })
   return t('guardian.requests.item.org_grant', { org: p.organisation })
 }
 
 function ask(r: GuardianWardRequest): string {
   const p = r.payload
-  if (p.kind === 'org_grant') return t('guardian.requests.ask.org_grant', { org: p.organisation })
+  if (p.kind === 'org_grant' || p.kind === 'application') return t(`guardian.requests.ask.${p.kind}`, { org: p.organisation })
   return t(`guardian.requests.ask.${p.kind}`)
+}
+
+type ApplicationAsk = Extract<GuardianWardRequest['payload'], { kind: 'application' }>
+
+function pay(p: ApplicationAsk): string {
+  const basis = p.pay_basis ? t(`opportunities.page.payBasis.${p.pay_basis}`) : ''
+  if (basis && p.pay_range) return t('opportunities.page.payWithBasis', { basis, range: p.pay_range })
+  return basis || p.pay_range || t('opportunities.page.payNotStated')
+}
+
+/** What the employer receives, as the learner's own preview shows it. */
+function sent(p: ApplicationAsk) {
+  const words = (answer: string) =>
+    answer === 'yes' ? t('applications.apply.yes') : answer === 'no' ? t('applications.apply.no') : answer
+  return [
+    { label: t('applications.apply.nameLabel'), answer: p.display_name },
+    { label: t('applications.apply.emailLabel'), answer: p.email },
+    ...p.answers.map((a) => ({ label: a.label, answer: words(a.answer) })),
+  ]
 }
 
 function identifierLine(identifier: string, org: string | null, homePage: string | null): string {
@@ -99,12 +120,12 @@ const withdrawTitle = computed(() => {
   if (!p) return ''
   if (p.kind === 'ai_connection') return t('guardian.requests.withdrawTitle.ai_connection', { connection: p.connection_name })
   if (p.kind === 'record_destination') return t('guardian.requests.withdrawTitle.record_destination', { store: p.endpoint })
-  return t('guardian.requests.withdrawTitle.org_grant', { org: p.organisation })
+  return t(`guardian.requests.withdrawTitle.${p.kind}`, { org: p.organisation })
 })
 const withdrawMessage = computed(() => {
   const p = withdrawing.value?.payload
   if (!p) return ''
-  const org = p.kind === 'org_grant' ? p.organisation : ''
+  const org = p.kind === 'org_grant' || p.kind === 'application' ? p.organisation : ''
   return t(`guardian.requests.withdrawMessage.${p.kind}`, { ward: ward.value, org })
 })
 
@@ -195,6 +216,36 @@ onMounted(() => {
                   <li class="text-foreground">{{ t('guardian.requests.dest.cannotRecall') }}</li>
                 </ul>
                 <p class="mt-1.5 text-xs">{{ t('guardian.requests.asked', { date: when(r.requested_at) }) }}</p>
+              </template>
+
+              <template v-else-if="r.payload.kind === 'application'">
+                <p class="act-title" dir="auto">{{ r.payload.title }}</p>
+                <p class="flex flex-wrap items-center gap-1.5">
+                  <bdi>{{ r.payload.organisation }}</bdi>
+                  <VerificationBadge :level="r.payload.verification_level" />
+                  <bdi v-if="r.payload.domain" class="text-xs">{{ r.payload.domain }}</bdi>
+                </p>
+                <p class="mt-1" dir="auto">{{ pay(r.payload) }}</p>
+                <p class="mt-1.5 font-medium text-foreground">{{ t('applications.apply.titles.preview', { org: r.payload.organisation }) }}</p>
+                <dl class="mt-1 grid gap-1" data-testid="guardian-application-answers">
+                  <div v-for="(line, index) in sent(r.payload)" :key="index">
+                    <dt class="text-xs" dir="auto">{{ line.label }}</dt>
+                    <dd class="whitespace-pre-wrap break-words text-foreground" dir="auto">{{ line.answer }}</dd>
+                  </div>
+                </dl>
+                <p class="mt-1.5 font-medium text-foreground">
+                  {{ r.payload.credentials.length
+                    ? t('applications.apply.credentialsHeading', { count: r.payload.credentials.length, days: r.payload.share_days })
+                    : t('applications.apply.noCredentialsHeading') }}
+                </p>
+                <ul v-if="r.payload.credentials.length" class="mt-1 grid gap-0.5">
+                  <li v-for="c in r.payload.credentials" :key="c.credential_id" class="text-foreground" dir="auto">{{ c.name }}</li>
+                </ul>
+                <p class="mt-1.5 text-xs">
+                  {{ r.expires_at
+                    ? t('guardian.requests.grant.expires', { when: when(r.expires_at), date: when(r.requested_at) })
+                    : t('guardian.requests.asked', { date: when(r.requested_at) }) }}
+                </p>
               </template>
 
               <template v-else>

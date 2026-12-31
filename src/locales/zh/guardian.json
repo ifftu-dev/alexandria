@@ -39,7 +39,7 @@
   },
   "requests": {
     "title": "请求",
-    "intro": "当{ward}请求使用远程 AI 模型、把记录发送到记录库或与某个机构共享时，请求会在这里等你处理。在你允许之前什么都不会发生，你也可以撤回任何已允许的事项。{ward}自己设备或网络上的模型从不需要请求。",
+    "intro": "当{ward}请求使用远程 AI 模型、把记录发送到记录库、与某个机构共享或申请某个机会时，请求会在这里等你处理。在你允许之前什么都不会发生，你也可以撤回任何已允许的事项。{ward}自己设备或网络上的模型从不需要请求。",
     "waiting": "等你处理（{count}）",
     "answered": "已答复",
     "none": "没有请求。",
@@ -48,12 +48,14 @@
     "ask": {
       "ai_connection": "使用远程 AI 模型",
       "record_destination": "把学习记录发送到记录库",
-      "org_grant": "与{org}共享"
+      "org_grant": "与{org}共享",
+      "application": "申请{org}"
     },
     "item": {
       "ai_connection": "使用远程 AI 模型：{name}",
       "record_destination": "把学习记录发送到 {store}",
-      "org_grant": "与{org}共享"
+      "org_grant": "与{org}共享",
+      "application": "申请{org}：{title}"
     },
     "ai": {
       "where": "聊天消息会发送到这个地址的这个提供方。"
@@ -99,12 +101,14 @@
     "withdrawTitle": {
       "org_grant": "撤回与{org}的共享？",
       "record_destination": "撤回向 {store} 发送记录？",
-      "ai_connection": "撤回 {connection}？"
+      "ai_connection": "撤回 {connection}？",
+      "application": "撤回对{org}的申请？"
     },
     "withdrawMessage": {
       "org_grant": "{ward}的设备会停止向{org}发送并撤销共享。{org}的 Alexandria Cloud 会删除通过它收到的内容。它已转入自己系统的记录会留在那里；会要求它将其作废。下次同步时送达{ward}。",
       "record_destination": "{ward}的设备会停止发送，并要求记录库作废已收到的内容。已发送的记录会留在记录库运营方那里。下次同步时送达{ward}。",
-      "ai_connection": "{ward}将无法再向这个提供方发送聊天消息。下次同步时送达{ward}。"
+      "ai_connection": "{ward}将无法再向这个提供方发送聊天消息。下次同步时送达{ward}。",
+      "application": "{ward}的设备会撤回申请。{org}将不再看到这份申请以及随之共享的所有内容。下次同步时送达{ward}。"
     },
     "withdrawConfirm": "撤回"
   },

@@ -335,5 +335,11 @@
     "title": "¿Abrir esta entrevista?",
     "body": "Este enlace abre una entrevista alojada en {host}. Alexandria se pondrá en contacto con ese servidor, y este verá tu dirección de red.",
     "open": "Abrir entrevista"
+  },
+  "refused": {
+    "awaitingGuardian": "Primero un tutor tiene que activar este perfil.",
+    "listingAdultsOnly": "La ficha pública está disponible a partir de los 18 años.",
+    "guardianNeeded": "Esto necesita antes la aprobación de tu tutor.",
+    "unreadable": "No se pudieron leer los datos de este perfil, así que no se envió nada."
   }
 }

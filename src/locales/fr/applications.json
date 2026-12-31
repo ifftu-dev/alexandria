@@ -1,6 +1,7 @@
 {
   "state": {
     "draft": "Brouillon",
+    "awaiting_guardian": "En attente de votre tuteur",
     "submitted": "Envoyée",
     "withdraw_pending": "Retrait en attente",
     "withdrawn": "Retirée",
@@ -115,6 +116,7 @@
     "application_unavailable": "Impossible de joindre Cloud. Vérifiez votre connexion et réessayez.",
     "application_refused": "Cloud n’a pas accepté cette étape. Vérifiez vos réponses et réessayez.",
     "application_wrong_state": "Cette candidature a évolué. Fermez-la et rouvrez-la.",
-    "credential_unavailable": "Cette attestation ne peut plus être partagée depuis cet appareil."
+    "credential_unavailable": "Cette attestation ne peut plus être partagée depuis cet appareil.",
+    "no_guardian": "Associez d'abord un tuteur dans les Réglages, puis demandez-lui d'autoriser ce partage."
   }
 }

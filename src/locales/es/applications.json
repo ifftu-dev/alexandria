@@ -1,6 +1,7 @@
 {
   "state": {
     "draft": "Borrador",
+    "awaiting_guardian": "Esperando a tu tutor",
     "submitted": "Enviada",
     "withdraw_pending": "Retirada pendiente",
     "withdrawn": "Retirada",
@@ -115,6 +116,7 @@
     "application_unavailable": "No se pudo conectar con Cloud. Revisa tu conexión e inténtalo de nuevo.",
     "application_refused": "Cloud no aceptó este paso. Revisa tus respuestas e inténtalo de nuevo.",
     "application_wrong_state": "Esta postulación ha cambiado. Ciérrala y vuelve a abrirla.",
-    "credential_unavailable": "Esa credencial ya no se puede compartir desde este dispositivo."
+    "credential_unavailable": "Esa credencial ya no se puede compartir desde este dispositivo.",
+    "no_guardian": "Primero vincula a un tutor en Ajustes y luego pídele que lo permita."
   }
 }
