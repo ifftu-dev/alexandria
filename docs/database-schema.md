@@ -9,7 +9,7 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 95 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Schema**: 96 migrations from a baseline, family `alexandria.profile`, epoch 1.
 **Objects**: 231 tables, 168 indexes, 3 views, 33 triggers.
 
 ---
@@ -118,6 +118,7 @@ and requires a database's history to be an exact prefix of this list:
 93. `notebook_anchors_and_video_signals`
 94. `councils`
 95. `council_cases`
+96. `application_guardian_approval`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -2012,6 +2013,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `last_synced_at` TEXT
 - `withdraw_key` TEXT
 - `withdraw_revision` INTEGER
+- `guardian_request_id` TEXT
 
 #### `employer_facts`
 

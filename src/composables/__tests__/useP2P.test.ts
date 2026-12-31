@@ -9,8 +9,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 
-const active: AccountStatus = { roles: ['learner', 'parent'], birthdate: null, is_minor: false, activation_state: 'active' }
-const gatedChild: AccountStatus = { roles: ['learner'], birthdate: null, is_minor: true, activation_state: 'pending_guardian' }
+const active: AccountStatus = { roles: ['learner', 'parent'], birthdate: null, is_minor: false, activation_state: 'active', openings_available: true }
+const gatedChild: AccountStatus = { roles: ['learner'], birthdate: null, is_minor: true, activation_state: 'pending_guardian', openings_available: false }
 
 function p2pStarts() {
   return mocks.invoke.mock.calls.filter(([command]) => command === 'p2p_start').length
@@ -59,7 +59,7 @@ describe('P2P autostart', () => {
     expect(p2pStarts()).toBe(0)
 
     // Once the guardian activates the child, the node comes up.
-    mocks.account = { ...gatedChild, activation_state: 'active' }
+    mocks.account = { ...gatedChild, activation_state: 'active', openings_available: true }
     await account.refreshAccountStatus()
     await vi.waitFor(() => expect(p2pStarts()).toBe(1))
   })

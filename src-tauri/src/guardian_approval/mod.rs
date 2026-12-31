@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Guardian approval: one queue for every kind of request a supervised
-//! profile makes. A remote model connection, a record destination and an
-//! organisation grant all wait for a linked guardian's Allow, given on the
-//! guardian's own device, and behave the same: notifications, several
-//! guardians, withdrawal.
+//! profile makes. A remote model connection, a record destination, an
+//! organisation grant and an application from a learner under 18 all wait for
+//! a linked guardian's Allow, given on the guardian's own device, and behave
+//! the same: notifications, several guardians, withdrawal.
 //!
 //! - **Who is supervised** ([`supervised`]): the holder is a minor by
 //!   birthdate, or the profile has an active guardian link as a ward.
@@ -21,7 +21,8 @@
 //! - **Kinds end things.** When a request settles, its kind finishes the job
 //!   on the ward's device ([`hooks`]): nothing for a model connection (the
 //!   rules in `crate::ai_access` read the queue), adding or removing a
-//!   destination, signing or revoking a grant.
+//!   destination, signing or revoking a grant, sending or withdrawing an
+//!   application.
 //! - **Notifications.** A new request raises one on the guardian's device;
 //!   an answer or a withdrawal one on the ward's. Local only, once each.
 //!
@@ -98,15 +99,20 @@ pub const SYNC_BATCH: u32 = 20;
 /// or a guardian link to it is active. Record destinations and organisation
 /// grants on such a profile go through its guardian.
 pub fn supervised(conn: &Connection) -> rusqlite::Result<bool> {
+    supervised_on(conn, Utc::now().date_naive())
+}
+
+/// [`supervised`] as of `today`.
+pub fn supervised_on(conn: &Connection, today: chrono::NaiveDate) -> rusqlite::Result<bool> {
     let (birthdate, ward): (Option<String>, bool) = conn.query_row(
         "SELECT (SELECT birthdate FROM local_identity WHERE id = 1), \
                 EXISTS (SELECT 1 FROM guardian_links WHERE side = 'ward' AND status = 'active')",
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    let minor = birthdate.as_deref().is_some_and(|birthdate| {
-        crate::domain::identity::is_minor(birthdate, Utc::now().date_naive())
-    });
+    let minor = birthdate
+        .as_deref()
+        .is_some_and(|birthdate| crate::domain::identity::is_minor(birthdate, today));
     Ok(minor || ward)
 }
 
@@ -196,6 +202,40 @@ pub fn check(request: &ApprovalRequest) -> Result<(), ApprovalError> {
                 || !records_ok
             {
                 return out("organisation grant");
+            }
+        }
+        ApprovalPayload::Application(ask) => {
+            let answers_ok = ask.answers.len() <= 64
+                && ask
+                    .answers
+                    .iter()
+                    .all(|a| bounded(&a.label, 2000) && bounded(&a.answer, 32 * 1024));
+            let credentials_ok = ask.credentials.len() <= 64
+                && ask.credentials.iter().all(|c| {
+                    bounded(&c.credential_id, 2048)
+                        && bounded(&c.name, 500)
+                        && bounded(&c.issuer, 2048)
+                        && c.decision.as_deref().is_none_or(|d| bounded(d, 32))
+                });
+            let optional = |value: &Option<String>, max| {
+                value.as_deref().is_none_or(|value| bounded(value, max))
+            };
+            if !bounded(&ask.title, 1000)
+                || !bounded(&ask.organisation, 1000)
+                || !optional(&ask.domain, 253)
+                || !optional(&ask.verification_level, 32)
+                || ask.pay_range.len() > 4000
+                || !optional(&ask.pay_basis, 32)
+                || !optional(&ask.opening_version, 64)
+                || ask.display_name.len() > 1000
+                || ask.email.len() > 1000
+                || ask.summary.len() > 32 * 1024
+                || !bounded(&ask.content_digest, 128)
+                || !answers_ok
+                || !credentials_ok
+                || serde_json::to_vec(ask)?.len() > 256 * 1024
+            {
+                return out("application");
             }
         }
     }
@@ -634,9 +674,7 @@ pub fn apply_answer(
                 )?;
             }
         }
-        Ok(settled.map(|settled| {
-            crate::notifications::for_guardian_answer(&settled.id, settled.kind, settled.status)
-        }))
+        Ok(settled.map(|settled| crate::notifications::for_guardian_answer(&settled)))
     })
 }
 

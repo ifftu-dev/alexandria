@@ -27,6 +27,7 @@ use crate::domain::opportunity::{
     OpportunityLinkCheck, OpportunityPay, OpportunitySource, OpportunityStage, RequirementGroup,
     SkillRequirement, VerificationLevel,
 };
+use crate::outbound::{Permit, Purpose};
 use crate::profile::scope::ProfileState as State;
 use crate::settings::registry::keys;
 use crate::settings::SettingsStore;
@@ -152,8 +153,13 @@ impl std::fmt::Display for FetchError {
     }
 }
 
-async fn post_json(origin: &str, path: &str, body: Value) -> Result<Value, FetchError> {
-    let client = crate::cloud::client().map_err(FetchError::Failed)?;
+async fn post_json(
+    permit: &Permit,
+    origin: &str,
+    path: &str,
+    body: Value,
+) -> Result<Value, FetchError> {
+    let client = crate::cloud::client(permit).map_err(FetchError::Failed)?;
     let response = client
         .post(format!("{origin}{path}"))
         .json(&body)
@@ -545,22 +551,24 @@ pub fn directory_from_wire(value: &Value) -> (Vec<DirectoryOpening>, Option<i64>
     (items, next)
 }
 
-pub async fn fetch_listing(link: &ListingRef) -> Result<Listing, FetchError> {
+pub async fn fetch_listing(permit: &Permit, link: &ListingRef) -> Result<Listing, FetchError> {
     let mut body = serde_json::json!({ "orgId": link.org_id, "listingId": link.listing_id });
     if let Some(token) = &link.invite {
         body["inviteToken"] = Value::String(token.clone());
     }
-    let value = post_json(&link.cloud_origin, "/api/portal/listing", body).await?;
+    let value = post_json(permit, &link.cloud_origin, "/api/portal/listing", body).await?;
     listing_from_wire(&value, link).map_err(FetchError::Failed)
 }
 
 /// The employer's measured facts and, when it has one, the domain Cloud
 /// verified for it.
 pub async fn fetch_facts(
+    permit: &Permit,
     origin: &str,
     org_id: &str,
 ) -> Result<(EmployerFacts, Option<String>), FetchError> {
     let value = post_json(
+        permit,
         origin,
         "/api/portal/employer-facts",
         serde_json::json!({ "orgId": org_id }),
@@ -580,11 +588,13 @@ pub fn verified_domain(facts: &Value) -> Option<String> {
 }
 
 pub async fn fetch_directory(
+    permit: &Permit,
     origin: &str,
     org_id: &str,
     offset: i64,
 ) -> Result<(Vec<DirectoryOpening>, Option<i64>), FetchError> {
     let value = post_json(
+        permit,
         origin,
         "/api/portal/directory",
         serde_json::json!({ "orgId": org_id, "limit": DIRECTORY_PAGE, "offset": offset }),
@@ -977,6 +987,8 @@ pub fn gap(conn: &Connection, id: &str, now: &str) -> Result<OpportunityGap, Str
 
 // ── Commands ─────────────────────────────────────────────────────────
 
+/// Runs a job for a command. Refused on a profile without Opportunities, so
+/// what it holds from before stays kept and unread.
 async fn on_db<T, F>(state: &State<'_, AppState>, label: &'static str, f: F) -> Result<T, String>
 where
     T: Send + 'static,
@@ -984,7 +996,15 @@ where
 {
     state
         .db_executor
-        .execute(DatabaseWorkload::Learner, state.profile_lease(), label, f)
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            label,
+            move |db| {
+                crate::outbound::permit(db.conn(), &Purpose::Opportunities)?;
+                f(db)
+            },
+        )
         .await
 }
 
@@ -1046,10 +1066,12 @@ fn judge_domain(
     }
 }
 
-/// Openings are read from Cloud only while organisations are on.
-pub(crate) fn organisations_on(conn: &Connection) -> Result<(), String> {
+/// Openings are read from Cloud only while organisations are on, on a
+/// profile that has Opportunities.
+pub(crate) fn may_read(conn: &Connection) -> Result<Permit, String> {
+    let permit = crate::outbound::permit(conn, &Purpose::Opportunities)?;
     if SettingsStore::get(conn, keys::ORGANISATIONS_ENABLED) {
-        Ok(())
+        Ok(permit)
     } else {
         Err("organisations_off: organisations are turned off on this device".into())
     }
@@ -1061,13 +1083,10 @@ async fn read_and_store(
     link: ListingRef,
     source: OpportunitySource,
 ) -> Result<String, String> {
-    on_db(state, "opportunity.organisations_on", |db| {
-        organisations_on(db.conn())
-    })
-    .await?;
+    let permit = on_db(state, "opportunity.may_read", |db| may_read(db.conn())).await?;
     let (listing, facts) = tokio::join!(
-        fetch_listing(&link),
-        fetch_facts(&link.cloud_origin, &link.org_id)
+        fetch_listing(&permit, &link),
+        fetch_facts(&permit, &link.cloud_origin, &link.org_id)
     );
     let mut listing = listing.map_err(|e| e.to_string())?;
     // The public listing names no domain; the facts read names the one Cloud
@@ -1194,10 +1213,7 @@ pub async fn opportunity_directory(
     org: String,
     offset: Option<i64>,
 ) -> Result<DirectoryPage, String> {
-    on_db(&state, "opportunity.organisations_on", |db| {
-        organisations_on(db.conn())
-    })
-    .await?;
+    let permit = on_db(&state, "opportunity.may_read", |db| may_read(db.conn())).await?;
     let origin = match cloud {
         Some(cloud) => normalise_cloud(&cloud)?,
         None => on_db(&state, "opportunity.cloud", |db| {
@@ -1208,10 +1224,14 @@ pub async fn opportunity_directory(
         .and_then(|o| normalise_cloud(&o))?,
     };
     let org_id = check_uuid(&org, "organisation")?;
-    let (mut items, next_offset) =
-        fetch_directory(&origin, &org_id, offset.unwrap_or(0).clamp(0, 1000))
-            .await
-            .map_err(|e| e.to_string())?;
+    let (mut items, next_offset) = fetch_directory(
+        &permit,
+        &origin,
+        &org_id,
+        offset.unwrap_or(0).clamp(0, 1000),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     let marked_origin = origin.clone();
     let items = on_db(&state, "opportunity.directory_mark", move |db| {
         mark_opened(db.conn(), &marked_origin, &mut items)?;
@@ -1262,6 +1282,7 @@ mod tests {
     fn db() -> Database {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
+        crate::outbound::tests::holder_aged(db.conn(), 30);
         db
     }
 
@@ -1272,10 +1293,20 @@ mod tests {
     #[test]
     fn openings_are_read_only_while_organisations_are_on() {
         let db = db();
-        assert!(organisations_on(db.conn()).is_ok());
+        assert!(may_read(db.conn()).is_ok());
         SettingsStore::set(db.conn(), keys::ORGANISATIONS_ENABLED, false).unwrap();
-        let refused = organisations_on(db.conn()).unwrap_err();
+        let refused = may_read(db.conn()).unwrap_err();
         assert!(refused.starts_with("organisations_off"));
+    }
+
+    #[test]
+    fn openings_are_not_read_before_the_holder_is_16() {
+        let db = db();
+        crate::outbound::tests::holder_aged(db.conn(), 15);
+        let refused = may_read(db.conn()).unwrap_err();
+        assert!(refused.starts_with("openings_not_available"), "{refused}");
+        crate::outbound::tests::holder_aged(db.conn(), 16);
+        assert!(may_read(db.conn()).is_ok());
     }
 
     fn wire(closes_at: &str) -> Value {
@@ -1520,8 +1551,10 @@ mod tests {
         .await;
         let db = db();
         let link = link(&origin);
-        let listing = fetch_listing(&link).await.unwrap();
-        let (facts, domain) = fetch_facts(&origin, ORG).await.unwrap();
+        let listing = fetch_listing(&Permit::for_test(), &link).await.unwrap();
+        let (facts, domain) = fetch_facts(&Permit::for_test(), &origin, ORG)
+            .await
+            .unwrap();
         assert_eq!(domain.as_deref(), Some("kestrel.example"));
         let now = "2026-12-20T10:00:00Z";
         let id = store_listing(
@@ -1558,7 +1591,7 @@ mod tests {
         // Cloud no longer serves it: the uniform 404 reads as gone.
         let gone = stub(vec![]).await;
         assert_eq!(
-            fetch_listing(&super::tests::link(&gone)).await,
+            fetch_listing(&Permit::for_test(), &super::tests::link(&gone)).await,
             Err(FetchError::Gone)
         );
         mark_closed(db.conn(), &id, "2026-12-21T00:00:00Z").unwrap();

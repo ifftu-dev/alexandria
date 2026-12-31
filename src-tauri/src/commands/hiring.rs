@@ -22,6 +22,7 @@ use crate::credentials::Issuer;
 use crate::crypto::did::{Did, IdentityPublicKeys};
 use crate::db::executor::DatabaseWorkload;
 use crate::org_trust::{self, OrgCheck};
+use crate::outbound::{self, Counterparty, Permit, Purpose};
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
 use alexandria_verify::org::OrgProof;
@@ -348,6 +349,7 @@ pub fn sign_offer_response(
 
 async fn signed_get<T: serde::de::DeserializeOwned>(
     state: &State<'_, AppState>,
+    permit: &Permit,
     dir: &Directory,
     path: &str,
 ) -> Result<Vec<T>, String> {
@@ -358,7 +360,7 @@ async fn signed_get<T: serde::de::DeserializeOwned>(
     );
     let response = holder
         .sign(
-            client()?.get(format!("{}{path}", dir.url.trim_end_matches('/'))),
+            client(permit)?.get(format!("{}{path}", dir.url.trim_end_matches('/'))),
             "GET",
             path,
         )
@@ -372,6 +374,7 @@ async fn signed_get<T: serde::de::DeserializeOwned>(
 pub async fn hiring_interviews(
     state: State<'_, AppState>,
 ) -> Result<PullResult<DirectoryInterview>, String> {
+    let permit = outbound::permit_for(&state, Purpose::Opportunities).await?;
     let did = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
@@ -384,7 +387,7 @@ pub async fn hiring_interviews(
     for dir in dirs {
         match async {
             let resolved = directory(&state, &dir.url).await?;
-            signed_get::<InviteEnvelope>(&state, &resolved, &path).await
+            signed_get::<InviteEnvelope>(&state, &permit, &resolved, &path).await
         }
         .await
         {
@@ -420,6 +423,7 @@ pub async fn hiring_interviews(
 pub async fn hiring_offers(
     state: State<'_, AppState>,
 ) -> Result<PullResult<DirectoryOffer>, String> {
+    let permit = outbound::permit_for(&state, Purpose::Opportunities).await?;
     let did = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
@@ -432,7 +436,7 @@ pub async fn hiring_offers(
     for dir in dirs {
         match async {
             let resolved = directory(&state, &dir.url).await?;
-            signed_get::<OfferEnvelope>(&state, &resolved, &path).await
+            signed_get::<OfferEnvelope>(&state, &permit, &resolved, &path).await
         }
         .await
         {
@@ -486,9 +490,10 @@ pub async fn hiring_interview_respond(
     decline_reason: Option<DeclineReason>,
 ) -> Result<serde_json::Value, String> {
     let dir = directory(&state, &directory_url).await?;
-    org_trust::check_item(&state, &invite, org_proof.as_ref())
-        .await
-        .require()?;
+    let org = org_trust::check_item(&state, &invite, org_proof.as_ref()).await;
+    let to = Counterparty::organisation(&dir.url, org.domain.clone(), &invite.organization);
+    org.require()?;
+    let permit = outbound::permit_for(&state, Purpose::HiringReply(to)).await?;
     let issuer = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?;
@@ -505,7 +510,7 @@ pub async fn hiring_interview_respond(
     if !state.profile_lease().is_current() {
         return Err("profile changed".into());
     }
-    let response = client()?
+    let response = client(&permit)?
         .post(format!(
             "{}/api/interviews/{id}/respond",
             dir.url.trim_end_matches('/')
@@ -549,9 +554,10 @@ pub async fn hiring_offer_respond(
     note: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let dir = directory(&state, &directory_url).await?;
-    org_trust::check_item(&state, &offer, org_proof.as_ref())
-        .await
-        .require()?;
+    let org = org_trust::check_item(&state, &offer, org_proof.as_ref()).await;
+    let to = Counterparty::organisation(&dir.url, org.domain.clone(), &offer.organization);
+    org.require()?;
+    let permit = outbound::permit_for(&state, Purpose::HiringReply(to)).await?;
     let (key, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
@@ -568,7 +574,7 @@ pub async fn hiring_offer_respond(
     if !state.profile_lease().is_current() {
         return Err("profile changed".into());
     }
-    let response = client()?
+    let response = client(&permit)?
         .post(format!(
             "{}/api/offers/{id}/respond",
             dir.url.trim_end_matches('/')
@@ -633,6 +639,7 @@ pub async fn hiring_interview_room(
     directory_url: String,
     interview_id: String,
 ) -> Result<serde_json::Value, String> {
+    let permit = outbound::permit_for(&state, Purpose::Opportunities).await?;
     // Notification destinations carry no remote origin. Resolve the origin
     // from this profile's authenticated discovery before falling back to its
     // configured service. The directory guard below still authorizes contact.
@@ -660,7 +667,7 @@ pub async fn hiring_interview_room(
     let path = format!("/api/interviews/{id}/room");
     let response = holder
         .sign(
-            client()?.get(format!("{}{path}", dir.url.trim_end_matches('/'))),
+            client(&permit)?.get(format!("{}{path}", dir.url.trim_end_matches('/'))),
             "GET",
             &path,
         )
@@ -1108,6 +1115,7 @@ pub async fn hiring_interview_live_segment(
             state.profile_lease(),
             "hiring.live-segment",
             move |db| {
+                outbound::permit(db.conn(), &Purpose::Opportunities)?;
                 record_live_segment(
                     db.conn(),
                     &LiveSegment {
@@ -1153,6 +1161,8 @@ pub async fn hiring_interview_integrity_send(
     if let Some(sent) = already {
         return Ok(sent);
     }
+    let to = Counterparty::organisation(&directory_url, None, &invite.organization);
+    let permit = outbound::permit_for(&state, Purpose::HiringReply(to)).await?;
     let dir = directory(&state, &directory_url).await?;
     let (key, _) = Issuer::from_keystore(&state.keystore)
         .await
@@ -1163,7 +1173,7 @@ pub async fn hiring_interview_integrity_send(
     if !state.profile_lease().is_current() {
         return Err("profile changed".into());
     }
-    let response = client()?
+    let response = client(&permit)?
         .post(format!(
             "{}/api/interviews/{id}/integrity",
             dir.url.trim_end_matches('/')
@@ -1223,7 +1233,10 @@ pub async fn hiring_interview_integrity_sent(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "hiring.integrity-sent",
-            move |db| sent_integrity_reports(db.conn(), &interview_id),
+            move |db| {
+                outbound::permit(db.conn(), &Purpose::Opportunities)?;
+                sent_integrity_reports(db.conn(), &interview_id)
+            },
         )
         .await
 }
@@ -1260,7 +1273,10 @@ pub async fn hiring_history(state: State<'_, AppState>) -> Result<Vec<HiringReco
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "hiring.history",
-            |db| history(db.conn()),
+            |db| {
+                outbound::permit(db.conn(), &Purpose::Opportunities)?;
+                history(db.conn())
+            },
         )
         .await
 }

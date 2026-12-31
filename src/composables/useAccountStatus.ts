@@ -19,6 +19,8 @@ const hasRole = (r: AccountRole) => roles.value.includes(r)
 const isInstructor = computed(() => hasRole('instructor'))
 const isParent = computed(() => hasRole('parent'))
 const isMinor = computed(() => status.value?.is_minor ?? false)
+/** Hidden only once the backend says this profile has no Opportunities. */
+const openingsAvailable = computed(() => status.value?.openings_available ?? true)
 const activationState = computed(() => status.value?.activation_state ?? 'active')
 const isPendingGuardian = computed(() => activationState.value === 'pending_guardian')
 
@@ -67,6 +69,7 @@ export function useAccountStatus() {
     isInstructor,
     isParent,
     isMinor,
+    openingsAvailable,
     activationState,
     isPendingGuardian,
     refreshAccountStatus,

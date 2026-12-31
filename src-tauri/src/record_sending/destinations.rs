@@ -513,6 +513,8 @@ async fn pass(
 ) -> Duration {
     let any = db
         .run("records.recipients.any", |db| {
+            // Nothing is sent for a profile waiting for its guardian.
+            crate::outbound::permit(db.conn(), &crate::outbound::Purpose::Account)?;
             db.conn()
                 .query_row(
                     "SELECT EXISTS (SELECT 1 FROM record_recipients)",

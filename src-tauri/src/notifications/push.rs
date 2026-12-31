@@ -164,6 +164,7 @@ pub(super) async fn issuer(state: &AppState) -> Result<Issuer, NotificationError
 }
 
 async fn signed_send(
+    permit: &crate::outbound::Permit,
     origin: &str,
     holder: &Holder,
     method: reqwest::Method,
@@ -178,12 +179,9 @@ async fn signed_send(
             "Alexandria Cloud must be https",
         ));
     }
-    crate::install_tls_provider();
-    // A redirect must never forward holder proofs to another origin.
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| PushFailure::new(CloudUnreachable, e.to_string()))?;
+    // It follows no redirect, which must never carry holder proofs to
+    // another origin.
+    let client = crate::cloud::client(permit).map_err(|e| PushFailure::new(CloudUnreachable, e))?;
     let mut request = holder
         .sign(
             client.request(
@@ -282,10 +280,19 @@ async fn reconcile_inner(
         tx.commit().map_err(|e| e.to_string())
     }).await.map_err(NotificationError::Executor)?;
     let staged = facts(state, lease).await?;
+    let permit = crate::outbound::permit_on(
+        &state.db_executor,
+        lease.clone(),
+        DatabaseWorkload::Learner,
+        crate::outbound::Purpose::Account,
+    )
+    .await
+    .map_err(NotificationError::Executor)?;
     for row in staged.rows.iter().filter(|r| r.pending == "delete") {
         let holder = Holder::from(issuer(state).await?);
         let did = holder.did().clone();
         let result = signed_send(
+            &permit,
             &row.origin,
             &holder,
             reqwest::Method::DELETE,
@@ -356,6 +363,7 @@ async fn reconcile_inner(
     let did = holder.did().clone();
     let result = async {
         let response = signed_send(
+            &permit,
             &origin,
             &holder,
             reqwest::Method::PUT,

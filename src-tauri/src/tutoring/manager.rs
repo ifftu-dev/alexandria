@@ -915,6 +915,7 @@ impl<M: MediaDevices> CallManager<M> {
     pub(crate) async fn attach_panel_presence(
         &self,
         room_session_id: &str,
+        permit: crate::outbound::Permit,
         link: crate::interview_panel::PanelLink,
         publication: super::panel_presence::Publication,
         lease: crate::profile::scope::ProfileLease,
@@ -932,7 +933,7 @@ impl<M: MediaDevices> CallManager<M> {
                 &mut session.panel_presence,
                 endpoint,
                 lease,
-                link,
+                (permit, link),
                 publication,
             )?
         };

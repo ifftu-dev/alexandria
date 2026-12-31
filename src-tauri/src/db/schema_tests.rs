@@ -772,6 +772,7 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (93, "notebook_anchors_and_video_signals".into()),
             (94, "councils".into()),
             (95, "council_cases".into()),
+            (96, "application_guardian_approval".into()),
         ]
     );
     let applied_at: String = db
@@ -1244,6 +1245,56 @@ fn review_context_preserves_custom_submissions_across_profile_reopens() {
             }
         }
     }
+}
+
+#[test]
+fn application_approval_upgrade_keeps_applications_and_requests() {
+    let db = Database::open_in_memory().unwrap();
+    let previous = MIGRATIONS.partition_point(|(version, _, _)| *version < 95);
+    db.run_migrations_from(&MIGRATIONS[..previous]).unwrap();
+    let conn = db.conn();
+    conn.execute_batch(
+        "INSERT INTO applications (id, cloud_origin, org_id, listing_id, listing_revision, organisation, title, state, revision, created_at)
+             VALUES ('app', 'https://c.example', 'org', 'listing', 1, 'Kestrel', 'Engineer', 'submitted', 3, 't');
+         INSERT INTO application_tokens VALUES ('app', 'token');
+         INSERT INTO application_shares (id, application_id, credential_id, phase, created_at)
+             VALUES ('share', 'app', 'credential', 'shared', 't');
+         INSERT INTO guardian_approval_requests (id, kind, subject, payload_json, binding, status, requested_at)
+             VALUES ('request', 'org_grant', 'access', '{}', 'b', 'approved', 't');",
+    )
+    .unwrap();
+    db.run_migrations().unwrap();
+    let kept: (String, i64, String, String, String) = conn
+        .query_row(
+            "SELECT a.state, a.revision, t.token, s.phase, r.status
+             FROM applications a JOIN application_tokens t ON t.application_id = a.id
+             JOIN application_shares s ON s.application_id = a.id
+             JOIN guardian_approval_requests r ON r.id = 'request'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        kept,
+        (
+            "submitted".into(),
+            3,
+            "token".into(),
+            "shared".into(),
+            "approved".into()
+        )
+    );
+    assert!(!conn
+        .prepare("PRAGMA foreign_key_check")
+        .unwrap()
+        .exists([])
+        .unwrap());
+    conn.execute("DELETE FROM applications", []).unwrap();
+    assert!(!conn
+        .prepare("SELECT 1 FROM application_tokens")
+        .unwrap()
+        .exists([])
+        .unwrap());
 }
 
 #[test]

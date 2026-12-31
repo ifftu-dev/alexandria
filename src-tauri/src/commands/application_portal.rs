@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+use crate::outbound::{self, Counterparty, Permit, Purpose};
 use crate::profile::scope::ProfileState as State;
 use crate::{cloud, credentials::Issuer, db::executor::DatabaseWorkload, AppState};
 use reqwest::Url;
@@ -66,6 +67,7 @@ struct Event {
 }
 
 async fn post(
+    permit: &Permit,
     state: &State<'_, AppState>,
     base: &str,
     link: &str,
@@ -82,7 +84,7 @@ async fn post(
     if !lease.is_current() {
         return Err(UNAVAILABLE.into());
     }
-    let response = cloud::client()?
+    let response = cloud::client(permit)?
         .post(format!(
             "{}/api/portal/{path}",
             dir.url.trim_end_matches('/')
@@ -110,7 +112,16 @@ pub async fn application_timeline(
     directory_url: String,
     link: String,
 ) -> Result<Timeline, String> {
-    let value = post(&state, &directory_url, &link, "timeline", json!({})).await?;
+    let permit = outbound::permit_for(&state, Purpose::Opportunities).await?;
+    let value = post(
+        &permit,
+        &state,
+        &directory_url,
+        &link,
+        "timeline",
+        json!({}),
+    )
+    .await?;
     serde_json::from_value(value).map_err(|_| UNAVAILABLE.into())
 }
 
@@ -141,6 +152,7 @@ pub async fn application_choices(state: State<'_, AppState>) -> Result<Vec<Choic
             state.profile_lease(),
             "portal.choices",
             move |db| {
+                outbound::permit(db.conn(), &Purpose::Opportunities)?;
                 let mut query = db
                     .conn()
                     .prepare(&format!(
@@ -176,7 +188,10 @@ async fn wallet_body(state: &State<'_, AppState>, id: String) -> Result<String, 
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "portal.preview",
-            move |db| selected_body(db.conn(), &did, &id),
+            move |db| {
+                outbound::permit(db.conn(), &Purpose::Opportunities)?;
+                selected_body(db.conn(), &did, &id)
+            },
         )
         .await
 }
@@ -215,6 +230,17 @@ pub async fn application_disclosure(
     if request_key.is_nil() {
         return Err(UNAVAILABLE.into());
     }
+    let (org, _) = resume(&link, &directory_url)?;
+    let purpose = match &change {
+        // Staging reaches an application started outside this app, so only
+        // what a guardian approved for that organisation covers it.
+        Change::Stage { .. } => Purpose::HiringReply(Counterparty {
+            org_id: Some(org.to_string()),
+            ..Counterparty::at(&directory_url)
+        }),
+        Change::Remove { .. } => Purpose::Opportunities,
+    };
+    let permit = outbound::permit_for(&state, purpose).await?;
     let body = match change {
         Change::Stage {
             id,
@@ -230,7 +256,15 @@ pub async fn application_disclosure(
         Change::Remove { id } => json!({"action":"remove","id":id,"requestKey":request_key}),
         _ => return Err(UNAVAILABLE.into()),
     };
-    let result = post(&state, &directory_url, &link, "pre-disclosures", body).await?;
+    let result = post(
+        &permit,
+        &state,
+        &directory_url,
+        &link,
+        "pre-disclosures",
+        body,
+    )
+    .await?;
     serde_json::from_value(result["id"].clone()).map_err(|_| UNAVAILABLE.into())
 }
 

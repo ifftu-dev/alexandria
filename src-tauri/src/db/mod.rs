@@ -379,8 +379,20 @@ fn run_migrations_from_connection(
     }
 
     for (version, name, sql) in migrations.iter().skip(applied.len()) {
-        let rebuild = (*version, *name) == (79, "irl_delivery");
-        let foreign_keys = rebuild && pragma_i32(conn, "foreign_keys")? != 0;
+        // Migrations that rebuild a parent table run with foreign keys off,
+        // so its children keep their rows; they are checked before commit.
+        let rebuilt_children: &[&str] = match (*version, *name) {
+            (79, "irl_delivery") => &["irl_attempts"],
+            (96, "application_guardian_approval") => &[
+                "application_tokens",
+                "application_shares",
+                "guardian_approval_deliveries",
+                "record_destination_requests",
+                "org_grant_requests",
+            ],
+            _ => &[],
+        };
+        let foreign_keys = !rebuilt_children.is_empty() && pragma_i32(conn, "foreign_keys")? != 0;
         if foreign_keys {
             conn.pragma_update(None, "foreign_keys", false)?;
         }
@@ -412,14 +424,13 @@ fn run_migrations_from_connection(
                 "INSERT INTO _migrations (version, name) VALUES (?1, ?2)",
                 rusqlite::params![version, name],
             )?;
-            if rebuild
-                && tx
-                    .prepare("PRAGMA foreign_key_check(irl_attempts)")?
+            for child in rebuilt_children {
+                if tx
+                    .prepare(&format!("PRAGMA foreign_key_check({child})"))?
                     .exists([])?
-            {
-                return Err(DbError::Migration(
-                    "invalid review attempt reference".into(),
-                ));
+                {
+                    return Err(DbError::Migration(format!("invalid reference in {child}")));
+                }
             }
             tx.commit()?;
             Ok(true)

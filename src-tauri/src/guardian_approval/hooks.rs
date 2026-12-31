@@ -16,5 +16,8 @@ pub(super) fn settled(conn: &Connection, request: &WardApproval) -> Result<(), A
                 .map_err(|e| ApprovalError::Database(e.to_string()))
         }
         GuardianRequestKind::OrgGrant => super::grants::settled(conn, request),
+        GuardianRequestKind::Application => {
+            crate::applications::guardian::settled(conn, request).map_err(ApprovalError::Database)
+        }
     }
 }

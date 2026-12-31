@@ -67,6 +67,7 @@ pub fn parse_panel_link(link: &str) -> Result<PanelLink, String> {
 /// Call Cloud's panel API for this link's interview, authenticated by the
 /// panelist's token.
 pub(crate) async fn panel_request(
+    permit: &crate::outbound::Permit,
     link: &PanelLink,
     method: reqwest::Method,
     suffix: &str,
@@ -76,7 +77,7 @@ pub(crate) async fn panel_request(
         "{}/api/panel/interviews/{}{suffix}",
         link.cloud, link.interview_id
     );
-    let mut request = client()?
+    let mut request = client(permit)?
         .request(method, url)
         .header("authorization", format!("Panelist {}", link.token));
     if let Some(body) = body {

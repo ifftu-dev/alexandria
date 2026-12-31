@@ -40,6 +40,7 @@ use crate::guardian_approval::grants::{
     self as guardian_grants, GrantChange, GrantChoices, GrantRequestView,
 };
 use crate::org_trust::{self, OrgCheck};
+use crate::outbound::{self, Permit, Purpose};
 use crate::profile::scope::ProfileState as State;
 use crate::record_sending::{self, shares};
 use crate::AppState;
@@ -357,9 +358,12 @@ pub fn plan_sync(
 }
 
 /// Send planned records. Never touches the database.
-pub async fn send_snapshots(pending: &[PendingSnapshot]) -> Vec<(String, Result<(), String>)> {
+pub async fn send_snapshots(
+    permit: &Permit,
+    pending: &[PendingSnapshot],
+) -> Vec<(String, Result<(), String>)> {
     let mut results = Vec::new();
-    let Ok(http) = client() else {
+    let Ok(http) = client(permit) else {
         return pending
             .iter()
             .map(|p| (p.grant_id.clone(), Err("no HTTP client".to_string())))
@@ -421,6 +425,15 @@ pub fn record_sync(
     Ok(report)
 }
 
+/// A listing to send, with the leave to send it.
+#[derive(Debug)]
+pub struct PlannedListing {
+    pub permit: Permit,
+    pub cloud_url: String,
+    pub digest: String,
+    pub signed: SignedTalentIndexRecord,
+}
+
 /// The listing a learner asked to keep up to date, when it changed.
 pub fn plan_listing(
     conn: &Connection,
@@ -428,11 +441,15 @@ pub fn plan_listing(
     did: &str,
     now_unix: i64,
     now: &str,
-) -> Result<Option<(String, String, SignedTalentIndexRecord)>, String> {
+) -> Result<Option<PlannedListing>, String> {
     use crate::settings::{registry::keys, SettingsStore};
     if !SettingsStore::get(conn, keys::TALENT_INDEX_SYNC) {
         return Ok(None);
     }
+    // Kept as a setting, but not sent, on a profile that may not be listed.
+    let Ok(permit) = outbound::permit(conn, &Purpose::Listing) else {
+        return Ok(None);
+    };
     let Some(cloud) = super::holder_pull::directories_db(conn)?.into_iter().next() else {
         return Ok(None);
     };
@@ -452,7 +469,12 @@ pub fn plan_listing(
     if last.is_some_and(|(d, at)| d == digest && now_unix - at < RESEND_AFTER_SECS) {
         return Ok(None);
     }
-    Ok(Some((cloud.url, digest, sign_record(&record, key, now)?)))
+    Ok(Some(PlannedListing {
+        permit,
+        cloud_url: cloud.url,
+        digest,
+        signed: sign_record(&record, key, now)?,
+    }))
 }
 
 pub fn record_listing(
@@ -471,8 +493,12 @@ pub fn record_listing(
     Ok(())
 }
 
-pub async fn send_listing(cloud_url: &str, signed: &SignedTalentIndexRecord) -> Result<(), String> {
-    let response = client()?
+pub async fn send_listing(
+    permit: &Permit,
+    cloud_url: &str,
+    signed: &SignedTalentIndexRecord,
+) -> Result<(), String> {
+    let response = client(permit)?
         .post(format!(
             "{}/api/index/records",
             cloud_url.trim_end_matches('/')
@@ -493,23 +519,24 @@ pub(crate) async fn sync_for(state: &State<'_, AppState>) -> Result<SyncReport, 
     let now_unix = chrono::Utc::now().timestamp();
     let now = now_rfc3339();
     let (plan_key, plan_did, plan_now) = (key.clone(), did.as_str().to_string(), now.clone());
-    let (pending, unchanged, listing) = state
+    let (permit, pending, unchanged, listing) = state
         .db_executor
         .execute(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "organisations.sync.plan",
             move |db| {
+                let permit = outbound::permit(db.conn(), &Purpose::Account)?;
                 let (pending, unchanged) =
                     plan_sync(db.conn(), &plan_key, &plan_did, now_unix, &plan_now)?;
                 let listing = plan_listing(db.conn(), &plan_key, &plan_did, now_unix, &plan_now)?;
-                Ok((pending, unchanged, listing))
+                Ok((permit, pending, unchanged, listing))
             },
         )
         .await?;
-    let results = send_snapshots(&pending).await;
+    let results = send_snapshots(&permit, &pending).await;
     let listing_result = match &listing {
-        Some((url, _, signed)) => Some(send_listing(url, signed).await),
+        Some(l) => Some(send_listing(&l.permit, &l.cloud_url, &l.signed).await),
         None => None,
     };
     let mut report = state
@@ -520,10 +547,15 @@ pub(crate) async fn sync_for(state: &State<'_, AppState>) -> Result<SyncReport, 
             "organisations.sync.record",
             move |db| {
                 let mut report = record_sync(db.conn(), &pending, &results, now_unix)?;
-                if let (Some((url, digest, _)), Some(outcome)) = (&listing, &listing_result) {
+                if let (Some(listing), Some(outcome)) = (&listing, &listing_result) {
                     match outcome {
                         Ok(()) => {
-                            record_listing(db.conn(), url, digest, now_unix)?;
+                            record_listing(
+                                db.conn(),
+                                &listing.cloud_url,
+                                &listing.digest,
+                                now_unix,
+                            )?;
                             report.sent += 1;
                         }
                         Err(e) => report.failed.push(format!("listing: {e}")),
@@ -553,6 +585,7 @@ async fn signed_get(
     cloud_url: &str,
     path: &str,
 ) -> Result<Value, String> {
+    let permit = outbound::permit_for(state, Purpose::Account).await?;
     let holder = crate::cloud::Holder::from(
         Issuer::from_keystore(&state.keystore)
             .await
@@ -560,7 +593,7 @@ async fn signed_get(
     );
     let response = holder
         .sign(
-            client()?.get(format!("{}{path}", cloud_url.trim_end_matches('/'))),
+            client(&permit)?.get(format!("{}{path}", cloud_url.trim_end_matches('/'))),
             "GET",
             path,
         )
@@ -570,8 +603,13 @@ async fn signed_get(
     response_json(response).await
 }
 
-async fn post(cloud_url: &str, path: &str, body: &impl Serialize) -> Result<Value, String> {
-    let response = client()?
+async fn post(
+    permit: &Permit,
+    cloud_url: &str,
+    path: &str,
+    body: &impl Serialize,
+) -> Result<Value, String> {
+    let response = client(permit)?
         .post(format!("{}{path}", cloud_url.trim_end_matches('/')))
         .json(body)
         .send()
@@ -914,7 +952,8 @@ async fn grant_now(
     if let Some((_, snapshot)) = &snapshot {
         body["snapshot"] = json!(snapshot);
     }
-    post(cloud_url, "/api/grants", &body).await?;
+    let permit = outbound::permit_for(state, Purpose::Account).await?;
+    post(&permit, cloud_url, "/api/grants", &body).await?;
 
     let row = GrantRow {
         grant_id: statement.grant_id.clone(),
@@ -1133,7 +1172,9 @@ async fn send_statement(
 ) -> Result<GrantView, String> {
     access::check_follows(&current.statement, &next).map_err(|e| e.to_string())?;
     let signed: SignedGrantStatement = access::sign(&next, key).map_err(|e| e.to_string())?;
+    let permit = outbound::permit_for(state, Purpose::Account).await?;
     post(
+        &permit,
         &current.cloud_url,
         &format!("/api/grants/{}/statement", current.grant_id),
         &signed,

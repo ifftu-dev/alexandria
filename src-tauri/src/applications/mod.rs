@@ -10,7 +10,11 @@
 //! retried with the same request key, so a withdrawal or a stopped share
 //! shows as pending until Cloud confirms it, also across restarts
 //! ([`retry_pending`] runs on each discovery pass).
+//!
+//! An application from a learner aged 16 or 17 is sent only after a guardian
+//! allowed its exact content (see [`guardian`]).
 
+pub(crate) mod guardian;
 pub mod messages;
 pub mod portal;
 pub mod signature;
@@ -27,8 +31,9 @@ use crate::domain::application::{
     EmployerAnswer, EmployerViewPreview, LearningPlan, SharePhase, SharePreview,
 };
 use crate::notifications::{NewNotification, Recorded};
+use crate::outbound::{self, Purpose};
 use crate::profile::scope::ProfileLease;
-use portal::{Portal, PortalError};
+use portal::{Change, Portal, PortalError};
 use store::Held;
 
 /// Errors the screens tell apart. Each is a stable code the frontend words.
@@ -77,6 +82,8 @@ impl Ctx<'_> {
     {
         self.executor
             .execute(self.workload, self.lease.clone(), label, move |db| {
+                // Refused on a profile without Opportunities, whatever the job.
+                outbound::permit(db.conn(), &Purpose::Opportunities)?;
                 f(db.conn())
             })
             .await
@@ -109,6 +116,7 @@ fn portal(held: &Held) -> Portal<'_> {
         origin: &held.application.cloud_origin,
         org_id: &held.application.org_id,
         token: &held.token,
+        permit: &held.permit,
     }
 }
 
@@ -145,15 +153,16 @@ pub(crate) async fn start(ctx: Ctx<'_>, opening: Opening) -> Result<ApplicationD
         opening.org_id.clone(),
         opening.listing_id.clone(),
     );
-    let existing = ctx
+    let (permit, existing) = ctx
         .db("applications.start.check", move |c| {
+            let permit = outbound::permit(c, &Purpose::Opportunities)?;
             if !crate::settings::SettingsStore::get(
                 c,
                 crate::settings::registry::keys::SECURITY_RECOVERY_PHRASE_BACKED_UP,
             ) {
                 return Err(errors::NOT_BACKED_UP.to_string());
             }
-            store::open_draft(c, &o, &org, &listing)
+            Ok((permit, store::open_draft(c, &o, &org, &listing)?))
         })
         .await?;
     if let Some(id) = existing {
@@ -192,6 +201,7 @@ pub(crate) async fn start(ctx: Ctx<'_>, opening: Opening) -> Result<ApplicationD
     }
     let started = async {
         portal::start(
+            &permit,
             &origin,
             &opening.org_id,
             &opening.listing_id,
@@ -205,6 +215,7 @@ pub(crate) async fn start(ctx: Ctx<'_>, opening: Opening) -> Result<ApplicationD
             origin: &origin,
             org_id: &opening.org_id,
             token: &token,
+            permit: &permit,
         }
         .read()
         .await
@@ -236,18 +247,9 @@ pub(crate) async fn start(ctx: Ctx<'_>, opening: Opening) -> Result<ApplicationD
 
 /// One change with the revision this device holds, read again once if
 /// another change came first.
-async fn change(
-    ctx: Ctx<'_>,
-    held: &Held,
-    action: &str,
-    data: Option<&ApplicationForm>,
-    staged: &[Uuid],
-) -> Result<i64, PortalError> {
+async fn change(ctx: Ctx<'_>, held: &Held, change: &Change<'_>) -> Result<i64, PortalError> {
     let p = portal(held);
-    match p
-        .change(action, Uuid::new_v4(), held.revision, data, staged)
-        .await
-    {
+    match p.change(change, Uuid::new_v4(), held.revision).await {
         Err(PortalError::RevisionConflict { current }) => {
             let current = match current {
                 Some(c) => c,
@@ -259,11 +261,26 @@ async fn change(
                     store::set_revision(c, &id, current)
                 })
                 .await;
-            p.change(action, Uuid::new_v4(), current, data, staged)
-                .await
+            p.change(change, Uuid::new_v4(), current).await
         }
         other => other,
     }
+}
+
+/// A draft, or one waiting for a guardian: changing the latter makes it a
+/// draft again first, because what the guardian was asked about is gone.
+async fn editable(ctx: Ctx<'_>, id: &str) -> Result<Held, String> {
+    let id = id.to_string();
+    ctx.db("applications.edit", move |c| {
+        let held = store::held(c, &id)?;
+        require(
+            &held,
+            &[ApplicationState::Draft, ApplicationState::AwaitingGuardian],
+        )?;
+        guardian::reopen(c, &id, chrono::Utc::now())?;
+        Ok(held)
+    })
+    .await
 }
 
 /// Save the answers to the draft.
@@ -273,8 +290,11 @@ pub(crate) async fn save(
     form: ApplicationForm,
 ) -> Result<ApplicationDetail, String> {
     let held = ctx.held(id).await?;
-    require(&held, &[ApplicationState::Draft])?;
-    let revision = change(ctx, &held, "save", Some(&form), &[])
+    if held.application.state == ApplicationState::AwaitingGuardian && held.form == form {
+        return ctx.detail(id).await;
+    }
+    let held = editable(ctx, id).await?;
+    let revision = change(ctx, &held, &Change::Save(&form))
         .await
         .map_err(code)?;
     let id2 = id.to_string();
@@ -306,7 +326,10 @@ pub(crate) async fn preview(
     credential_id: &str,
 ) -> Result<SharePreview, String> {
     let held = ctx.held(id).await?;
-    require(&held, &[ApplicationState::Draft])?;
+    require(
+        &held,
+        &[ApplicationState::Draft, ApplicationState::AwaitingGuardian],
+    )?;
     let body = ctx.wallet_body(holder, credential_id).await?;
     let reply = portal(&held).preview(&body).await.map_err(code)?;
     Ok(SharePreview {
@@ -330,7 +353,10 @@ pub(crate) async fn stage(
         return Err(errors::REFUSED.into());
     }
     let held = ctx.held(id).await?;
-    require(&held, &[ApplicationState::Draft])?;
+    require(
+        &held,
+        &[ApplicationState::Draft, ApplicationState::AwaitingGuardian],
+    )?;
     let existing = {
         let id = id.to_string();
         ctx.db("applications.shares", move |c| store::shares(c, &id))
@@ -345,6 +371,7 @@ pub(crate) async fn stage(
         }
         unstage(ctx, id, &found.share.id).await?;
     }
+    let held = editable(ctx, id).await?;
     let body = ctx.wallet_body(holder, credential_id).await?;
     let p = portal(&held);
     let checked = p.preview(&body).await.map_err(code)?;
@@ -375,8 +402,7 @@ pub(crate) async fn stage(
 
 /// Take a staged credential back out of the draft.
 pub(crate) async fn unstage(ctx: Ctx<'_>, id: &str, share_id: &str) -> Result<(), String> {
-    let held = ctx.held(id).await?;
-    require(&held, &[ApplicationState::Draft])?;
+    let held = editable(ctx, id).await?;
     let shares = {
         let id = id.to_string();
         ctx.db("applications.shares", move |c| store::shares(c, &id))
@@ -441,25 +467,33 @@ pub fn employer_view(detail: &ApplicationDetail) -> EmployerViewPreview {
 }
 
 /// Send the draft with its staged credentials. Answers the application with
-/// Cloud's receipt.
+/// Cloud's receipt, or waiting for a guardian when one has to allow it first.
 pub(crate) async fn submit(ctx: Ctx<'_>, holder: &str, id: &str) -> Result<Application, String> {
-    let held = ctx.held(id).await?;
-    require(&held, &[ApplicationState::Draft])?;
-    let shares = {
-        let id = id.to_string();
-        ctx.db("applications.shares", move |c| store::shares(c, &id))
-            .await?
+    let id2 = id.to_string();
+    let prepared = ctx
+        .db("applications.submit.prepare", move |c| {
+            guardian::prepare(c, &id2, chrono::Utc::now())
+        })
+        .await?;
+    let guardian::Submission::Send(ready) = prepared else {
+        return Ok(ctx.held(id).await?.application);
     };
-    let staged: Vec<_> = shares
-        .iter()
-        .filter(|s| s.share.phase == SharePhase::Staged)
-        .collect();
+    let guardian::Ready {
+        held,
+        staged,
+        permit,
+    } = *ready;
     let staged_ids: Vec<Uuid> = staged
         .iter()
         .filter_map(|s| s.remote_id.as_deref()?.parse().ok())
         .collect();
     let p = portal(&held);
-    let revision = match change(ctx, &held, "submit", Some(&held.form), &staged_ids).await {
+    let submission = Change::Submit {
+        form: &held.form,
+        staged: &staged_ids,
+        permit: &permit,
+    };
+    let revision = match change(ctx, &held, &submission).await {
         Ok(revision) => revision,
         // A retry after a lost answer: Cloud already has the submission.
         Err(error) => match p.read().await {
@@ -497,10 +531,35 @@ pub(crate) async fn submit(ctx: Ctx<'_>, holder: &str, id: &str) -> Result<Appli
                 events: &portal::kept_events(&timeline.events),
                 shared: &shared,
             },
-        )
+        )?;
+        guardian::sent(c, &id2)
     })
     .await?;
     Ok(ctx.held(id).await?.application)
+}
+
+/// Send the waiting applications a guardian allowed (or only `only`).
+/// Answers how many were sent.
+pub(crate) async fn submit_approved(
+    ctx: Ctx<'_>,
+    holder: &str,
+    only: Option<&str>,
+) -> Result<usize, String> {
+    let only = only.map(str::to_string);
+    let allowed = ctx
+        .db("applications.review", move |c| {
+            guardian::review(c, only.as_deref(), chrono::Utc::now())
+        })
+        .await?;
+    let mut sent = 0;
+    for id in allowed {
+        match submit(ctx, holder, &id).await {
+            Ok(application) if application.state == ApplicationState::Submitted => sent += 1,
+            Ok(_) => {}
+            Err(error) => log::debug!("approved application: {error}"),
+        }
+    }
+    Ok(sent)
 }
 
 /// Stop one share without withdrawing. Shows as stopping until Cloud
@@ -578,6 +637,7 @@ pub(crate) async fn withdraw(ctx: Ctx<'_>, id: &str) -> Result<Application, Stri
         &held,
         &[
             ApplicationState::Draft,
+            ApplicationState::AwaitingGuardian,
             ApplicationState::Submitted,
             ApplicationState::Closed,
             ApplicationState::WithdrawPending,
@@ -591,6 +651,7 @@ pub(crate) async fn withdraw(ctx: Ctx<'_>, id: &str) -> Result<Application, Stri
             now(),
         );
         ctx.db("applications.withdraw.keep", move |c| {
+            guardian::reopen(c, &id2, chrono::Utc::now())?;
             store::mark_withdraw_pending(c, &id2, &key, revision, &at)
         })
         .await?;
@@ -613,7 +674,7 @@ async fn send_withdrawal(ctx: Ctx<'_>, id: &str) -> Result<(), String> {
         return Err(errors::WRONG_STATE.into());
     };
     let p = portal(&held);
-    let acknowledged = match p.change("withdraw", key, revision, None, &[]).await {
+    let acknowledged = match p.change(&Change::Withdraw, key, revision).await {
         Ok(revision) => Some(Some(revision)),
         // Cloud no longer knows the application: nobody can read it any more,
         // so there is nothing left to wait for.
@@ -691,7 +752,10 @@ pub(crate) async fn sync(ctx: Ctx<'_>, id: &str) -> Result<(ApplicationDetail, N
     let mut news = News::new();
     if matches!(
         held.application.state,
-        ApplicationState::Draft | ApplicationState::Submitted | ApplicationState::Closed
+        ApplicationState::Draft
+            | ApplicationState::AwaitingGuardian
+            | ApplicationState::Submitted
+            | ApplicationState::Closed
     ) {
         let timeline = portal(&held).timeline().await.ok();
         if let Some(timeline) = &timeline {

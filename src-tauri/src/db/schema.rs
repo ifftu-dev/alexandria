@@ -319,6 +319,13 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     (94, "councils", include_str!("councils.sql")),
     // Copying reports: keys to sealed cases, and courses councils stopped.
     (95, "council_cases", include_str!("council_cases.sql")),
+    // Applications that wait for a guardian. See
+    // `crate::applications::guardian`.
+    (
+        96,
+        "application_guardian_approval",
+        include_str!("application_guardian_approval.sql"),
+    ),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

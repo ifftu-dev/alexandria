@@ -17,6 +17,7 @@ fn key(origin: &str) -> PortalKey {
         org_id: ORG.into(),
         organisation: "Kestrel".into(),
         token: "T".repeat(43),
+        permit: crate::outbound::Permit::for_test(),
     }
 }
 
@@ -185,7 +186,9 @@ fn applications_db() -> Connection {
     conn.execute_batch(
         "CREATE TABLE applications (id TEXT PRIMARY KEY, cloud_origin TEXT NOT NULL, org_id TEXT NOT NULL,
             organisation TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL, submitted_at TEXT);
-         CREATE TABLE application_tokens (application_id TEXT PRIMARY KEY, token TEXT NOT NULL);",
+         CREATE TABLE application_tokens (application_id TEXT PRIMARY KEY, token TEXT NOT NULL);
+         CREATE TABLE local_identity (id INTEGER PRIMARY KEY, activation_state TEXT, birthdate TEXT);
+         INSERT INTO local_identity VALUES (1, 'active', '1990-01-01');",
     )
     .unwrap();
     for (id, origin, state, at) in [

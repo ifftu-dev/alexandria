@@ -11,6 +11,7 @@ use url::{Host, Url};
 
 use crate::credentials::Issuer;
 use crate::crypto::did::Did;
+use crate::outbound::Permit;
 use crate::settings::registry::keys;
 use crate::settings::SettingsStore;
 
@@ -67,7 +68,8 @@ fn parse(url: &str) -> Option<Url> {
 }
 
 /// An HTTP client that follows no redirects and gives up after 15 seconds.
-pub fn client() -> Result<reqwest::Client, String> {
+/// Every request to a Cloud is made with one, so it needs a [`Permit`].
+pub fn client(_permit: &Permit) -> Result<reqwest::Client, String> {
     crate::install_tls_provider();
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -339,7 +341,13 @@ mod tests {
     fn a_signed_request_carries_all_four_headers() {
         let me = holder(7);
         let request = me
-            .sign(client().unwrap().get("http://127.0.0.1:1/x"), "GET", "/x")
+            .sign(
+                client(&Permit::for_test())
+                    .unwrap()
+                    .get("http://127.0.0.1:1/x"),
+                "GET",
+                "/x",
+            )
             .build()
             .unwrap();
         for name in [
@@ -490,7 +498,12 @@ mod tests {
                 .await
                 .unwrap();
         });
-        let response = client().unwrap().get(&origin).send().await.unwrap();
+        let response = client(&Permit::for_test())
+            .unwrap()
+            .get(&origin)
+            .send()
+            .await
+            .unwrap();
         assert_eq!(response.status(), reqwest::StatusCode::FOUND);
     }
 }

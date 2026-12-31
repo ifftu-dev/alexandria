@@ -47,6 +47,7 @@ pub mod net;
 pub mod network_profile;
 pub mod notifications;
 pub mod org_trust;
+pub mod outbound;
 pub mod p2p;
 pub mod package_serving;
 pub mod packages;
@@ -816,6 +817,43 @@ pub fn install_tls_provider() {
     }
 }
 
+/// Help requests and the guardian link, which work while a profile waits for
+/// its guardian as well as after.
+async fn family_pass(
+    app: &tauri::AppHandle,
+    executor: &db::executor::DatabaseExecutor,
+    lease: &profile::scope::ProfileLease,
+    node: &Arc<Mutex<Option<P2pNode>>>,
+) {
+    let _ = commands::safety::check_routes(executor, lease, node).await;
+    if let Ok(profile) = network_profile::embedded_preprod() {
+        let state = app.state::<AppState>();
+        let _ = commands::safety::sync(
+            executor,
+            lease,
+            node,
+            commands::p2p::profile_transport_identity(&state),
+            profile,
+        )
+        .await;
+    }
+
+    // Wards push activity to their guardians, guardians pull from wards, and
+    // pending link exchanges retry. No-op without guardian links.
+    match commands::guardian::guardian_sync_all(
+        executor,
+        lease,
+        db::executor::DatabaseWorkload::Background,
+        node,
+    )
+    .await
+    {
+        Ok(rows) if rows > 0 => log::info!("guardian-sync: exchanged {rows} row(s)"),
+        Ok(_) => {}
+        Err(e) => log::debug!("guardian-sync: {e}"),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     install_tls_provider();
@@ -1160,6 +1198,27 @@ pub fn run() {
                         // signed transactions already have durable checkpoints.
                         let completed = lease
                             .run_until_closed(async {
+                                // A profile waiting for its guardian (or one
+                                // that cannot be read) keeps only its guardian
+                                // link and help requests going.
+                                let permit = outbound::permit_on(
+                                    &db_executor_for_queue,
+                                    guardian_lease.clone(),
+                                    db::executor::DatabaseWorkload::Background,
+                                    outbound::Purpose::Account,
+                                )
+                                .await;
+                                let Ok(permit) = permit else {
+                                    family_pass(
+                                        &app_for_notifications,
+                                        &db_executor_for_queue,
+                                        &guardian_lease,
+                                        &node_for_sync,
+                                    )
+                                    .await;
+                                    return;
+                                };
+
                                 // Resolve chain endpoints fresh each tick from
                                 // the active profile's `cardano.chain_endpoint`
                                 // override, `ALEXANDRIA_CHAIN_ENDPOINT`, or the
@@ -1394,7 +1453,8 @@ pub fn run() {
                                     }
                                     if !pending.is_empty() {
                                         let (accepted, errors) =
-                                            credentials::status_list::push(&pending, issuer).await;
+                                            credentials::status_list::push(&permit, &pending, issuer)
+                                                .await;
                                         if !errors.is_empty() {
                                             log::debug!("status list publication: {errors:?}");
                                         }
@@ -1454,13 +1514,18 @@ pub fn run() {
                                     };
                                     if let Some((Ok((pending, _)), listing)) = plan {
                                         let results =
-                                            commands::organisations::send_snapshots(&pending).await;
+                                            commands::organisations::send_snapshots(&permit, &pending)
+                                                .await;
                                         let listing_sent = match &listing {
-                                            Ok(Some((url, digest, signed))) => Some((
-                                                url.clone(),
-                                                digest.clone(),
-                                                commands::organisations::send_listing(url, signed)
-                                                    .await,
+                                            Ok(Some(planned)) => Some((
+                                                planned.cloud_url.clone(),
+                                                planned.digest.clone(),
+                                                commands::organisations::send_listing(
+                                                    &planned.permit,
+                                                    &planned.cloud_url,
+                                                    &planned.signed,
+                                                )
+                                                .await,
                                             )),
                                             _ => None,
                                         };
@@ -1506,42 +1571,13 @@ pub fn run() {
                                     );
                                 }
 
-                                let _ = commands::safety::check_routes(
+                                family_pass(
+                                    &app_for_notifications,
                                     &db_executor_for_queue,
                                     &guardian_lease,
                                     &node_for_sync,
                                 )
                                 .await;
-                                if let Ok(profile) = network_profile::embedded_preprod() {
-                                    let state = app_for_notifications.state::<AppState>();
-                                    let _ = commands::safety::sync(
-                                        &db_executor_for_queue,
-                                        &guardian_lease,
-                                        &node_for_sync,
-                                        commands::p2p::profile_transport_identity(&state),
-                                        profile,
-                                    )
-                                    .await;
-                                }
-
-                                // Guardian oversight: wards push activity to
-                                // their guardians, guardians pull from wards,
-                                // and pending link exchanges retry. No-op
-                                // without guardian links.
-                                match commands::guardian::guardian_sync_all(
-                                    &db_executor_for_queue,
-                                    &guardian_lease,
-                                    db::executor::DatabaseWorkload::Background,
-                                    &node_for_sync,
-                                )
-                                .await
-                                {
-                                    Ok(rows) if rows > 0 => {
-                                        log::info!("guardian-sync: exchanged {rows} row(s)");
-                                    }
-                                    Ok(_) => {}
-                                    Err(e) => log::debug!("guardian-sync: {e}"),
-                                }
 
                                 // What Alexandria Cloud is holding for the
                                 // learner — invitations, offers, requests —
@@ -2527,6 +2563,7 @@ pub fn run() {
             commands::applications::application_share_unstage,
             commands::applications::application_employer_view,
             commands::applications::application_submit,
+            commands::applications::application_guardian_finish,
             commands::applications::application_share_revoke,
             commands::applications::application_withdraw,
             commands::applications::application_sync,

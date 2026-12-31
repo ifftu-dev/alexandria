@@ -13,6 +13,7 @@
 //! rather than back-derived from whatever a server happens to accept.
 
 use crate::credentials::Issuer;
+use crate::outbound::{self, Purpose};
 use crate::profile::scope::ProfileState as State;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -279,6 +280,9 @@ pub async fn set_talent_index_consent(
                 let subject_did = crate::commands::identity::local_did(db.conn())
                     .ok_or("this profile has no identity yet")?;
                 crate::db::with_transaction(db.conn(), || {
+                    if !consent.skills.is_empty() {
+                        outbound::permit(db.conn(), &Purpose::Listing)?;
+                    }
                     set_talent_index_consent_impl(db.conn(), &consent)?;
                     // Return the recomputed preview so the UI shows the record that consent
                     // actually produced, rather than the one it predicted.
@@ -324,6 +328,7 @@ pub async fn sign_consented_record(
     state: State<'_, AppState>,
     only: Option<&[String]>,
 ) -> Result<Option<SignedTalentIndexRecord>, String> {
+    outbound::permit_for(&state, Purpose::Listing).await?;
     let (signing_key, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?

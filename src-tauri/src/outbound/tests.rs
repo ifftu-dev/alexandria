@@ -1,0 +1,337 @@
+use chrono::Datelike;
+
+use super::*;
+use crate::db::Database;
+
+/// Make the profile's holder `years` old today, on a profile in use.
+pub(crate) fn holder_aged(conn: &Connection, years: i32) {
+    let today = Utc::now().date_naive();
+    // A day in January, so the age holds on any day the tests run.
+    let born = NaiveDate::from_ymd_opt(today.year() - years, 1, 1).unwrap();
+    conn.execute(
+        "INSERT INTO local_identity (id, stake_address, payment_address, birthdate) \
+         VALUES (1, 'stake', 'payment', ?1) \
+         ON CONFLICT (id) DO UPDATE SET birthdate = excluded.birthdate",
+        [born.to_string()],
+    )
+    .unwrap();
+}
+
+fn profile(birthdate: Option<&str>) -> Database {
+    let db = Database::open_in_memory().unwrap();
+    db.run_migrations().unwrap();
+    db.conn()
+        .execute(
+            "INSERT INTO local_identity (id, stake_address, payment_address, birthdate) \
+             VALUES (1, 'stake', 'payment', ?1)",
+            [birthdate],
+        )
+        .unwrap();
+    db
+}
+
+fn on(date: &str) -> NaiveDate {
+    date.parse().unwrap()
+}
+
+const CLOUD: &str = "https://cloud.example";
+
+fn kestrel() -> Counterparty {
+    Counterparty::organisation(CLOUD, Some("kestrel.example".into()), "Kestrel")
+}
+
+fn every_purpose() -> [Purpose; 5] {
+    [
+        Purpose::Account,
+        Purpose::Opportunities,
+        Purpose::HiringReply(kestrel()),
+        Purpose::Listing,
+        Purpose::Present(kestrel()),
+    ]
+}
+
+/// An approval of `kind`, as it stands once a guardian answered.
+fn approval(conn: &Connection, id: &str, kind: &str, status: &str) {
+    conn.execute(
+        "INSERT INTO guardian_approval_requests \
+             (id, kind, subject, payload_json, binding, status, requested_at) \
+         VALUES (?1, ?2, 'subject', '{}', 'binding', ?3, '2026-12-01T00:00:00Z')",
+        [id, kind, status],
+    )
+    .unwrap();
+}
+
+fn grant(conn: &Connection, status: &str) {
+    approval(conn, "grant-request", "org_grant", status);
+    conn.execute_batch(
+        "INSERT INTO org_grants (grant_id, cloud_url, org_domain, org_name, purpose, \
+             skill_ids_json, sync, statement_json, granted_at) \
+         VALUES ('g', 'https://cloud.example/', 'kestrel.example', 'Kestrel', 'hiring', \
+             '[]', 0, '{}', 1); \
+         INSERT INTO org_grant_requests (request_id, change, grant_id, choices_json, state, created_at) \
+         VALUES ('grant-request', 'grant', 'g', '{}', 'done', '2026-12-01T00:00:00Z');",
+    )
+    .unwrap();
+}
+
+fn application(conn: &Connection, status: &str, state: &str) {
+    approval(conn, "application-request", "application", status);
+    conn.execute(
+        "INSERT INTO applications (id, cloud_origin, org_id, listing_id, listing_revision, \
+             organisation, title, state, created_at, submitted_at, guardian_request_id) \
+         VALUES ('a', 'https://cloud.example', 'org-1', 'listing', 1, 'Kestrel', 'Engineer', \
+             ?1, '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', 'application-request')",
+        [state],
+    )
+    .unwrap();
+}
+
+#[test]
+fn an_adult_may_do_everything_without_a_guardian() {
+    let db = profile(Some("1990-05-05"));
+    for purpose in every_purpose() {
+        assert!(
+            decide(db.conn(), &purpose, on("2026-12-20")).is_ok(),
+            "{purpose:?}"
+        );
+    }
+    assert!(submit(db.conn(), false, on("2026-12-20")).is_ok());
+}
+
+#[test]
+fn under_sixteen_has_no_openings_hiring_or_listing() {
+    let db = profile(Some("2012-01-01"));
+    let conn = db.conn();
+    // An approval does not change what the age decides.
+    grant(conn, "approved");
+    application(conn, "approved", "submitted");
+    let today = on("2026-12-20");
+    for purpose in [Purpose::Opportunities, Purpose::HiringReply(kestrel())] {
+        assert_eq!(
+            decide(conn, &purpose, today).unwrap_err(),
+            Refusal::TooYoung
+        );
+    }
+    assert_eq!(
+        decide(conn, &Purpose::Listing, today).unwrap_err(),
+        Refusal::ListingAdultsOnly
+    );
+    assert_eq!(submit(conn, true, today).unwrap_err(), Refusal::TooYoung);
+    assert!(decide(conn, &Purpose::Account, today).is_ok());
+}
+
+#[test]
+fn sixteen_and_eighteen_are_worked_out_from_the_birthdate_each_time() {
+    let db = profile(Some("2008-06-15"));
+    let conn = db.conn();
+    let before: String = conn
+        .query_row(
+            "SELECT json_group_array(birthdate) FROM local_identity",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let openings = |date| decide(conn, &Purpose::Opportunities, on(date)).is_ok();
+    assert!(!openings("2024-06-14"));
+    assert!(openings("2024-06-15"));
+    let direct = |date| submit(conn, false, on(date)).is_ok();
+    assert!(!direct("2026-06-14"));
+    assert!(direct("2026-06-15"));
+    let listing = |date| decide(conn, &Purpose::Listing, on(date)).is_ok();
+    assert!(!listing("2026-06-14"));
+    assert!(listing("2026-06-15"));
+    let after: String = conn
+        .query_row(
+            "SELECT json_group_array(birthdate) FROM local_identity",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(before, after);
+}
+
+#[test]
+fn a_birthdate_that_is_missing_or_not_a_date_refuses_what_depends_on_age() {
+    for birthdate in [None, Some("someday")] {
+        let db = profile(birthdate);
+        for purpose in [
+            Purpose::Opportunities,
+            Purpose::HiringReply(kestrel()),
+            Purpose::Listing,
+        ] {
+            assert_eq!(
+                decide(db.conn(), &purpose, on("2026-12-20")).unwrap_err(),
+                Refusal::Unreadable
+            );
+        }
+        assert!(submit(db.conn(), true, on("2026-12-20")).is_err());
+    }
+}
+
+#[test]
+fn a_waiting_profile_gets_no_permit_at_any_age() {
+    for birthdate in ["1990-05-05", "2009-05-05", "2015-05-05"] {
+        let db = profile(Some(birthdate));
+        db.conn()
+            .execute(
+                "UPDATE local_identity SET activation_state = 'pending_guardian'",
+                [],
+            )
+            .unwrap();
+        for purpose in every_purpose() {
+            assert_eq!(
+                decide(db.conn(), &purpose, on("2026-12-20")).unwrap_err(),
+                Refusal::AwaitingGuardian
+            );
+        }
+        assert_eq!(
+            submit(db.conn(), true, on("2026-12-20")).unwrap_err(),
+            Refusal::AwaitingGuardian
+        );
+    }
+}
+
+#[test]
+fn a_profile_that_cannot_be_read_gets_no_permit() {
+    let db = Database::open_in_memory().unwrap();
+    for purpose in every_purpose() {
+        assert_eq!(
+            decide(db.conn(), &purpose, on("2026-12-20")).unwrap_err(),
+            Refusal::Unreadable,
+            "no tables"
+        );
+    }
+    db.run_migrations().unwrap();
+    for purpose in every_purpose() {
+        assert!(
+            decide(db.conn(), &purpose, on("2026-12-20")).is_err(),
+            "no identity"
+        );
+    }
+}
+
+#[test]
+fn a_hiring_reply_at_sixteen_follows_an_approved_application_to_the_same_organisation() {
+    let today = on("2026-12-20");
+    let by_id = |org: &str| {
+        Purpose::HiringReply(Counterparty {
+            org_id: Some(org.into()),
+            ..Counterparty::at(CLOUD)
+        })
+    };
+    let db = profile(Some("2009-05-05"));
+    let conn = db.conn();
+    assert_eq!(
+        decide(conn, &by_id("org-1"), today).unwrap_err(),
+        Refusal::GuardianNeeded
+    );
+    application(conn, "approved", "submitted");
+    assert!(decide(conn, &by_id("org-1"), today).is_ok());
+    assert!(decide(conn, &by_id("org-2"), today).is_err());
+    let elsewhere = Purpose::HiringReply(Counterparty {
+        cloud: "https://other.example".into(),
+        ..kestrel()
+    });
+    assert!(decide(conn, &elsewhere, today).is_err());
+
+    for (status, state) in [
+        ("withdrawn", "submitted"),
+        ("approved", "withdrawn"),
+        ("pending", "awaiting_guardian"),
+    ] {
+        let db = profile(Some("2009-05-05"));
+        application(db.conn(), status, state);
+        assert!(
+            decide(db.conn(), &by_id("org-1"), today).is_err(),
+            "{status} {state}"
+        );
+    }
+}
+
+#[test]
+fn a_supervised_learner_presents_only_to_an_organisation_with_an_approved_grant() {
+    let today = on("2026-12-20");
+    let db = profile(Some("2012-05-05"));
+    let conn = db.conn();
+    let present = |to: Counterparty| decide(conn, &Purpose::Present(to), today);
+    assert_eq!(present(kestrel()).unwrap_err(), Refusal::GuardianNeeded);
+    grant(conn, "approved");
+    assert!(present(kestrel()).is_ok());
+    assert!(present(Counterparty::organisation(CLOUD, None, "Kestrel")).is_ok());
+    assert!(present(Counterparty::organisation(
+        CLOUD,
+        Some("other.example".into()),
+        "Kestrel"
+    ))
+    .is_err());
+    conn.execute("UPDATE org_grants SET revoked_at = 2", [])
+        .unwrap();
+    assert!(present(kestrel()).is_err());
+
+    let withdrawn = profile(Some("2012-05-05"));
+    grant(withdrawn.conn(), "withdrawn");
+    assert!(decide(withdrawn.conn(), &Purpose::Present(kestrel()), today).is_err());
+}
+
+/// Every source file that builds its own HTTP client. A request to an
+/// Alexandria Cloud goes through `cloud::client`, which takes a [`Permit`];
+/// the others contact what is named here.
+const HTTP_CLIENTS: &[(&str, &str)] = &[
+    (
+        "ai_auth/mod.rs",
+        "the sign-in service of an AI provider the holder chose",
+    ),
+    ("cardano/chain_http.rs", "a chain provider"),
+    ("cloud.rs", "Alexandria Cloud, with a permit"),
+    ("commands/live_demo.rs", "tests against a local demo Cloud"),
+    ("commands/updater.rs", "the app's own releases"),
+    ("commands/username_registry.rs", "a relay's username lookup"),
+    ("content_store/http.rs", "public content by address"),
+    ("model_packs/download.rs", "model files"),
+];
+
+#[test]
+fn every_http_client_is_known_and_cloud_requests_need_a_permit() {
+    fn sources(dir: &std::path::Path, into: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, into);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                into.push(path);
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&root, &mut files);
+    let mut found: Vec<String> = files
+        .iter()
+        .filter(|path| {
+            let text = std::fs::read_to_string(path).unwrap();
+            // Tests may build clients of their own.
+            let code = text.split("#[cfg(test)]\nmod ").next().unwrap();
+            [
+                "reqwest::Client::",
+                "Client::builder()",
+                "Client::new()",
+                "reqwest::get(",
+            ]
+            .iter()
+            .any(|needle| code.contains(needle))
+        })
+        .map(|path| {
+            path.strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .filter(|path| !path.ends_with("tests.rs"))
+        .collect();
+    found.sort();
+    let known: Vec<&str> = HTTP_CLIENTS.iter().map(|(path, _)| *path).collect();
+    assert_eq!(
+        found, known,
+        "a new HTTP client: use cloud::client for a Cloud, or list what it contacts"
+    );
+}

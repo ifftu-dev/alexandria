@@ -10,6 +10,8 @@ use crate::domain::application::{
     ApplicationState, ListingQuestion, PlannedStage, QuestionCondition, SharePhase,
 };
 
+use crate::outbound::{self, Permit, Purpose};
+
 type Result<T> = std::result::Result<T, String>;
 
 fn db(e: rusqlite::Error) -> String {
@@ -19,6 +21,8 @@ fn db(e: rusqlite::Error) -> String {
 /// An application with what only the backend sees.
 #[derive(Debug, Clone)]
 pub struct Held {
+    /// Leave to call the application's Cloud, decided when it was read.
+    pub permit: Permit,
     pub application: Application,
     pub token: String,
     pub revision: i64,
@@ -81,7 +85,7 @@ pub fn delete(conn: &Connection, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// The draft already open on this listing at this Cloud, if any.
+/// The draft already open (or waiting for a guardian) on this listing at this Cloud, if any.
 pub fn open_draft(
     conn: &Connection,
     origin: &str,
@@ -90,7 +94,7 @@ pub fn open_draft(
 ) -> Result<Option<String>> {
     conn.query_row(
         "SELECT id FROM applications WHERE cloud_origin = ?1 AND org_id = ?2 \
-           AND listing_id = ?3 AND state = 'draft' ORDER BY created_at DESC LIMIT 1",
+           AND listing_id = ?3 AND state IN ('draft', 'awaiting_guardian') ORDER BY created_at DESC LIMIT 1",
         params![origin, org_id, listing_id],
         |r| r.get(0),
     )
@@ -128,6 +132,7 @@ fn application(r: &Row<'_>) -> rusqlite::Result<Application> {
 }
 
 pub fn list(conn: &Connection) -> Result<Vec<Application>> {
+    outbound::permit(conn, &Purpose::Opportunities)?;
     let mut stmt = conn
         .prepare(&format!(
             "SELECT {COLUMNS} FROM applications a ORDER BY a.created_at DESC, a.id"
@@ -137,7 +142,10 @@ pub fn list(conn: &Connection) -> Result<Vec<Application>> {
     rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db)
 }
 
+/// One application with its token. Refused on a profile without
+/// Opportunities, so no call can be made for it either.
 pub fn held(conn: &Connection, id: &str) -> Result<Held> {
+    let permit = outbound::permit(conn, &Purpose::Opportunities)?;
     conn.query_row(
         &format!(
             "SELECT {COLUMNS}, t.token, a.revision, a.listing_json, a.form_json, \
@@ -151,6 +159,7 @@ pub fn held(conn: &Connection, id: &str) -> Result<Held> {
             let form: String = r.get(21)?;
             let events: String = r.get(22)?;
             Ok(Held {
+                permit: permit.clone(),
                 application: application(r)?,
                 token: r.get(18)?,
                 revision: r.get(19)?,
@@ -385,7 +394,8 @@ pub fn set_submitted(conn: &Connection, s: &Submitted<'_>) -> Result<()> {
     .map_err(db)
 }
 
-/// The latest public state Cloud reported.
+/// The latest public state Cloud reported. An application waiting for a
+/// guardian is a draft to Cloud and keeps waiting.
 pub fn set_synced(
     conn: &Connection,
     id: &str,
@@ -396,7 +406,9 @@ pub fn set_synced(
     now: &str,
 ) -> Result<()> {
     conn.execute(
-        "UPDATE applications SET state = ?2, public_stage = ?3, public_stage_label = ?4, \
+        "UPDATE applications SET state = CASE \
+                 WHEN state = 'awaiting_guardian' AND ?2 = 'draft' THEN state ELSE ?2 END, \
+             public_stage = ?3, public_stage_label = ?4, \
              receipt_id = COALESCE(?5, receipt_id), timeline_json = ?6, last_synced_at = ?7 \
          WHERE id = ?1",
         params![

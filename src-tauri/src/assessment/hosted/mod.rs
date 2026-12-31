@@ -280,14 +280,18 @@ pub struct HostedService {
 
 impl HostedService {
     /// A client for `origin` (https, or http on loopback).
-    pub fn new(origin: &str, holder: Holder) -> Result<Self, HostedError> {
+    pub fn new(
+        permit: &crate::outbound::Permit,
+        origin: &str,
+        holder: Holder,
+    ) -> Result<Self, HostedError> {
         if !crate::cloud::is_allowed_origin(origin) {
             return Err(HostedError::Device(
                 "the organisation's service must be https".into(),
             ));
         }
         Ok(Self {
-            http: crate::cloud::client().map_err(HostedError::Device)?,
+            http: crate::cloud::client(permit).map_err(HostedError::Device)?,
             origin: origin.trim_end_matches('/').to_string(),
             holder,
         })

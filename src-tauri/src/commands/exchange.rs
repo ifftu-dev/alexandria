@@ -12,6 +12,7 @@ use crate::commands::holder_pull::{Directory, Problem, PullResult};
 use crate::credentials::{IssuancePolicy, Issuer};
 use crate::db::executor::DatabaseWorkload;
 use crate::org_trust::{self, OrgCheck};
+use crate::outbound::{self, Counterparty, Purpose};
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
 use alexandria_verify::integrity::ProfileSignal;
@@ -66,10 +67,11 @@ async fn requests(
             .await
             .map_err(|e| e.to_string())?,
     );
+    let permit = outbound::permit_for(state, Purpose::Account).await?;
     let path = format!("/api/assessment-requests/for/{}", holder.did().as_str());
     let response = holder
         .sign(
-            client()?.get(format!("{}{path}", dir.url.trim_end_matches('/'))),
+            client(&permit)?.get(format!("{}{path}", dir.url.trim_end_matches('/'))),
             "GET",
             &path,
         )
@@ -131,6 +133,26 @@ pub async fn exchange_requests(
         }
     }
     Ok(PullResult { items, problems })
+}
+
+/// Who asked in the request `request_id`, as its domain vouches for it. For
+/// deciding whether an approved grant covers answering it.
+pub(super) async fn asker(
+    state: &State<'_, AppState>,
+    directory_url: &str,
+    request_id: &str,
+) -> Result<Counterparty, String> {
+    let dir = directory(state, directory_url).await?;
+    let envelope = requests(state, &dir)
+        .await?
+        .into_iter()
+        .find(|r| r.request.id == request_id)
+        .ok_or("request is not available")?;
+    let org = org_trust::check_item(state, &envelope.request, envelope.org_proof.as_ref()).await;
+    let to =
+        Counterparty::organisation(&dir.url, org.domain.clone(), &envelope.request.organization);
+    org.require()?;
+    Ok(to)
 }
 
 /// Fetch the request `request_id` from the directory again, require that the
@@ -484,9 +506,10 @@ pub async fn exchange_send(
         .into_iter()
         .find(|e| e.request == request)
         .ok_or("this request is no longer open")?;
-    org_trust::check_item(&state, &envelope.request, envelope.org_proof.as_ref())
-        .await
-        .require()?;
+    let org = org_trust::check_item(&state, &envelope.request, envelope.org_proof.as_ref()).await;
+    let to = Counterparty::organisation(&dir.url, org.domain.clone(), &request.organization);
+    org.require()?;
+    let permit = outbound::permit_for(&state, Purpose::Present(to)).await?;
     verify_share(
         &signed,
         &request,
@@ -497,7 +520,7 @@ pub async fn exchange_send(
     if !state.profile_lease().is_current() {
         return Err("profile changed".into());
     }
-    let response = client()?
+    let response = client(&permit)?
         .post(format!(
             "{}/api/assessment-requests/{id}/share",
             dir.url.trim_end_matches('/')

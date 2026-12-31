@@ -118,6 +118,10 @@ pub async fn get_account_status(
             state.profile_lease(),
             "identity.account-status",
             |db| {
+                let openings_available = matches!(
+                    crate::outbound::age_band(db.conn(), chrono::Utc::now().date_naive()),
+                    Ok(crate::outbound::AgeBand::WithGuardian | crate::outbound::AgeBand::Adult)
+                );
                 db.conn()
                     .query_row(
                         "SELECT account_roles, birthdate, activation_state FROM local_identity WHERE id = 1",
@@ -127,6 +131,7 @@ pub async fn get_account_status(
                                 row.get::<_, String>(0)?,
                                 row.get::<_, Option<String>>(1)?,
                                 row.get::<_, String>(2)?,
+                                openings_available,
                             ))
                         },
                     )
@@ -141,21 +146,24 @@ pub async fn get_account_status(
         .map_err(|e| e.to_string())?
         .as_ref()
         .is_some_and(|a| a.offline_family_session);
-    Ok(row.map(|(roles_json, birthdate, activation_state)| {
-        let today = chrono::Utc::now().date_naive();
-        let is_minor = birthdate
-            .as_deref()
-            .map(|birthdate| crate::domain::identity::is_minor(birthdate, today))
-            .unwrap_or(false);
-        let roles = crate::domain::identity::roles_from_json(&roles_json);
-        AccountStatus {
-            roles,
-            birthdate,
-            is_minor,
-            reopen_after_activation: offline_session && activation_state == "active",
-            activation_state,
-        }
-    }))
+    Ok(row.map(
+        |(roles_json, birthdate, activation_state, openings_available)| {
+            let today = chrono::Utc::now().date_naive();
+            let is_minor = birthdate
+                .as_deref()
+                .map(|birthdate| crate::domain::identity::is_minor(birthdate, today))
+                .unwrap_or(false);
+            let roles = crate::domain::identity::roles_from_json(&roles_json);
+            AccountStatus {
+                roles,
+                birthdate,
+                is_minor,
+                reopen_after_activation: offline_session && activation_state == "active",
+                activation_state,
+                openings_available,
+            }
+        },
+    ))
 }
 
 /// Replace the role set. Learner cannot be removed — `normalize_roles`

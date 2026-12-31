@@ -83,6 +83,8 @@ pub struct AccountStatus {
     pub activation_state: String,
     #[serde(default)]
     pub reopen_after_activation: bool,
+    /// Whether this profile has Opportunities, by its holder's age today.
+    pub openings_available: bool,
 }
 
 /// Whether a birthdate makes the holder a minor (< 18) as of `today`.

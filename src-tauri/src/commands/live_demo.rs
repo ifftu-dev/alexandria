@@ -226,7 +226,8 @@ async fn publish_lists(db: &Database, issuer: &Issuer) {
     if pending.is_empty() {
         return;
     }
-    let (accepted, errors) = status_list::push(&pending, issuer).await;
+    let (accepted, errors) =
+        status_list::push(&crate::outbound::Permit::for_test(), &pending, issuer).await;
     assert!(errors.is_empty(), "{errors:?}");
     status_list::mark_published(db.conn(), &accepted).unwrap();
     assert!(status_list::pending(db.conn(), did).unwrap().is_empty());

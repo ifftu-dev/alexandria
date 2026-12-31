@@ -10,6 +10,9 @@ use uuid::Uuid;
 use super::*;
 use crate::db::Database;
 use crate::domain::application::{NoShowState, SharePhase, SignatureState};
+use crate::guardian_approval::{
+    self as approval, GuardianAnswer, GuardianRequestKind, GuardianRequestStatus,
+};
 use crate::profile::operations::ProfileOperations;
 use crate::settings::{registry::keys, SettingsStore};
 
@@ -238,8 +241,87 @@ struct Fixture {
 
 impl Fixture {
     async fn new(backed_up: bool) -> Self {
+        Self::of_age(30, backed_up).await
+    }
+
+    /// A learner `years` old with a guardian link.
+    async fn supervised(years: i32) -> Self {
+        let f = Self::of_age(years, true).await;
+        f.sql(
+            "INSERT INTO guardian_links (id, side, peer_did, peer_display_name, shared_key, status) \
+             VALUES ('link', 'ward', 'did:key:zGuardian', 'Priya', zeroblob(32), 'active')",
+        )
+        .await;
+        f
+    }
+
+    async fn sql(&self, statement: &'static str) {
+        self.ctx()
+            .db("test.sql", move |c| {
+                c.execute_batch(statement).map_err(|e| e.to_string())
+            })
+            .await
+            .unwrap();
+    }
+
+    /// The guardian answers what the application last asked.
+    async fn answer(&self, id: &str, answer: GuardianAnswer) {
+        let id = id.to_string();
+        self.ctx()
+            .db("test.answer", move |c| {
+                let request = approval::latest(c, GuardianRequestKind::Application, &id, None)
+                    .unwrap()
+                    .expect("the guardian was asked");
+                let answer = approval::ApprovalAnswer {
+                    request_id: request.id,
+                    binding: approval::binding_of(&request.payload).unwrap(),
+                    answer,
+                };
+                approval::apply_answer(c, "link", &answer, chrono::Utc::now()).unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
+
+    /// What the application asked, newest first.
+    async fn asked(&self) -> Vec<approval::WardApproval> {
+        self.ctx()
+            .db("test.asked", |c| {
+                approval::requests(c).map_err(|e| e.to_string())
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn state(&self, id: &str) -> ApplicationState {
+        self.ctx().held(id).await.unwrap().application.state
+    }
+
+    fn submissions(&self) -> usize {
+        self.portal
+            .lock()
+            .unwrap()
+            .requests
+            .iter()
+            .filter(|(path, body)| path == "change" && body["action"] == "submit")
+            .count()
+    }
+
+    /// A filled draft with one credential on it.
+    async fn drafted(&self) -> String {
+        let id = self.started().await.application.id;
+        save(self.ctx(), &id, form("Because", "no", ""))
+            .await
+            .unwrap();
+        stage(self.ctx(), HOLDER, &id, "cred-1", 14).await.unwrap();
+        id
+    }
+
+    async fn of_age(years: i32, backed_up: bool) -> Self {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
+        crate::outbound::tests::holder_aged(db.conn(), years);
         SettingsStore::set(
             db.conn(),
             keys::SECURITY_RECOVERY_PHRASE_BACKED_UP,
@@ -953,4 +1035,215 @@ async fn an_offered_interview_reaches_the_inbox_once() {
             format!("/applications/{id}")
         )]
     );
+}
+
+#[tokio::test]
+async fn under_sixteen_nothing_is_started_or_submitted_and_no_request_is_made() {
+    let f = Fixture::of_age(15, true).await;
+    let refused = start(f.ctx(), f.opening()).await.unwrap_err();
+    assert!(refused.starts_with("openings_not_available"), "{refused}");
+    assert!(submit(f.ctx(), HOLDER, "any").await.is_err());
+    assert!(submit_approved(f.ctx(), HOLDER, None).await.is_err());
+    assert!(retry_pending(f.ctx()).await.is_err());
+    assert!(f.portal.lock().unwrap().requests.is_empty());
+}
+
+#[tokio::test]
+async fn at_sixteen_an_application_is_submitted_once_a_guardian_allows_that_content() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    let waiting = submit(f.ctx(), HOLDER, &id).await.unwrap();
+    assert_eq!(waiting.state, ApplicationState::AwaitingGuardian);
+    assert_eq!(f.submissions(), 0);
+    // Asking again is the same request, and a pass sends nothing yet.
+    submit(f.ctx(), HOLDER, &id).await.unwrap();
+    assert_eq!(submit_approved(f.ctx(), HOLDER, None).await.unwrap(), 0);
+    let asked = f.asked().await;
+    assert_eq!(asked.len(), 1);
+    let approval::ApprovalPayload::Application(ask) = &asked[0].payload else {
+        panic!("not an application");
+    };
+    assert_eq!(ask.organisation, "Example Org");
+    assert_eq!(ask.title, "Engineer");
+    assert_eq!(ask.email, "learner@example.org");
+    assert_eq!(ask.share_days, 14);
+    assert_eq!(ask.credentials.len(), 1);
+
+    f.answer(&id, GuardianAnswer::Allow).await;
+    assert_eq!(submit_approved(f.ctx(), HOLDER, None).await.unwrap(), 1);
+    assert_eq!(f.state(&id).await, ApplicationState::Submitted);
+    assert_eq!(f.submissions(), 1);
+    assert_eq!(submit_approved(f.ctx(), HOLDER, None).await.unwrap(), 0);
+    assert_eq!(f.submissions(), 1);
+}
+
+#[tokio::test]
+async fn what_cloud_receives_says_nothing_about_age_or_a_guardian() {
+    let f = Fixture::supervised(17).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), HOLDER, &id).await.unwrap();
+    f.answer(&id, GuardianAnswer::Allow).await;
+    submit_approved(f.ctx(), HOLDER, None).await.unwrap();
+    withdraw(f.ctx(), &id).await.unwrap();
+
+    let adult = Fixture::new(true).await;
+    let other = adult.drafted().await;
+    submit(adult.ctx(), HOLDER, &other).await.unwrap();
+    withdraw(adult.ctx(), &other).await.unwrap();
+
+    let shape = |f: &Fixture| {
+        let portal = f.portal.lock().unwrap();
+        portal
+            .requests
+            .iter()
+            .map(|(path, body)| {
+                let keys: Vec<String> = body.as_object().unwrap().keys().cloned().collect();
+                (path.clone(), keys)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shape(&f), shape(&adult), "the same requests as an adult");
+    let sent = f.portal.lock().unwrap().requests.clone();
+    let sent = serde_json::to_string(&sent).unwrap().to_lowercase();
+    for word in ["guardian", "birth", "minor", "priya", "approval"] {
+        assert!(!sent.contains(word), "{word}");
+    }
+}
+
+#[tokio::test]
+async fn an_approval_covers_only_the_content_the_guardian_saw() {
+    let f = Fixture::supervised(16).await;
+    let first = f.drafted().await;
+    submit(f.ctx(), HOLDER, &first).await.unwrap();
+    f.answer(&first, GuardianAnswer::Allow).await;
+
+    // Another answer: a draft again, and a new request.
+    save(f.ctx(), &first, form("Something else", "no", ""))
+        .await
+        .unwrap();
+    assert_eq!(f.state(&first).await, ApplicationState::Draft);
+    assert_eq!(submit_approved(f.ctx(), HOLDER, None).await.unwrap(), 0);
+    let waiting = submit(f.ctx(), HOLDER, &first).await.unwrap();
+    assert_eq!(waiting.state, ApplicationState::AwaitingGuardian);
+    assert_eq!(f.asked().await.len(), 2);
+
+    // Another credential.
+    f.answer(&first, GuardianAnswer::Allow).await;
+    stage(f.ctx(), HOLDER, &first, "cred-2", 14).await.unwrap();
+    assert_eq!(f.state(&first).await, ApplicationState::Draft);
+    submit(f.ctx(), HOLDER, &first).await.unwrap();
+    assert_eq!(f.state(&first).await, ApplicationState::AwaitingGuardian);
+    assert_eq!(f.submissions(), 0);
+}
+
+#[tokio::test]
+async fn another_share_length_asks_again() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), HOLDER, &id).await.unwrap();
+    f.answer(&id, GuardianAnswer::Allow).await;
+    f.sql("UPDATE applications SET share_days = 30").await;
+    assert_eq!(submit_approved(f.ctx(), HOLDER, None).await.unwrap(), 0);
+    assert_eq!(f.state(&id).await, ApplicationState::Draft);
+    submit(f.ctx(), HOLDER, &id).await.unwrap();
+    assert_eq!(f.state(&id).await, ApplicationState::AwaitingGuardian);
+    assert_eq!(f.submissions(), 0);
+}
+
+#[tokio::test]
+async fn a_newer_version_of_the_opening_asks_again() {
+    let f = Fixture::supervised(16).await;
+    f.listing_names("example.org", None).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), HOLDER, &id).await.unwrap();
+    f.answer(&id, GuardianAnswer::Allow).await;
+    f.sql("UPDATE opportunities SET version_id = 'v-next'")
+        .await;
+    assert_eq!(submit_approved(f.ctx(), HOLDER, None).await.unwrap(), 0);
+    assert_eq!(f.state(&id).await, ApplicationState::Draft);
+    assert_eq!(f.submissions(), 0);
+}
+
+#[tokio::test]
+async fn declined_or_expired_leaves_an_editable_draft() {
+    for expire in [false, true] {
+        let f = Fixture::supervised(16).await;
+        let id = f.drafted().await;
+        submit(f.ctx(), HOLDER, &id).await.unwrap();
+        let expected = if expire {
+            f.sql("UPDATE guardian_approval_requests SET expires_at = '2020-01-01T00:00:00Z'")
+                .await;
+            submit_approved(f.ctx(), HOLDER, None).await.unwrap();
+            GuardianRequestStatus::Expired
+        } else {
+            f.answer(&id, GuardianAnswer::Decline).await;
+            GuardianRequestStatus::Declined
+        };
+        assert_eq!(f.asked().await[0].status, expected);
+        assert_eq!(f.state(&id).await, ApplicationState::Draft);
+        let detail = save(f.ctx(), &id, form("Another try", "no", ""))
+            .await
+            .unwrap();
+        assert_eq!(detail.form.answers["why"], "Another try");
+        assert_eq!(detail.shares.len(), 1, "the credential is still on it");
+        assert_eq!(f.submissions(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_guardian_taking_approval_back_withdraws_the_application() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), HOLDER, &id).await.unwrap();
+    f.answer(&id, GuardianAnswer::Allow).await;
+    submit_approved(f.ctx(), HOLDER, None).await.unwrap();
+    f.answer(&id, GuardianAnswer::Withdraw).await;
+    assert_eq!(f.state(&id).await, ApplicationState::WithdrawPending);
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+    assert_eq!(f.state(&id).await, ApplicationState::Withdrawn);
+    assert_eq!(f.portal.lock().unwrap().status, "withdrawn");
+}
+
+#[tokio::test]
+async fn an_approval_taken_back_before_sending_sends_nothing() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), HOLDER, &id).await.unwrap();
+    f.answer(&id, GuardianAnswer::Allow).await;
+    f.answer(&id, GuardianAnswer::Withdraw).await;
+    assert_eq!(submit_approved(f.ctx(), HOLDER, None).await.unwrap(), 0);
+    assert_eq!(f.state(&id).await, ApplicationState::Draft);
+    assert_eq!(f.submissions(), 0);
+}
+
+#[tokio::test]
+async fn a_learner_withdraws_without_asking() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), HOLDER, &id).await.unwrap();
+    withdraw(f.ctx(), &id).await.unwrap();
+    assert_eq!(f.state(&id).await, ApplicationState::Withdrawn);
+    assert_eq!(f.asked().await[0].status, GuardianRequestStatus::Cancelled);
+}
+
+#[tokio::test]
+async fn at_eighteen_an_application_is_submitted_directly_even_one_that_waited() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), HOLDER, &id).await.unwrap();
+    f.ctx()
+        .db("test.birthday", |c| {
+            crate::outbound::tests::holder_aged(c, 18);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let submitted = submit(f.ctx(), HOLDER, &id).await.unwrap();
+    assert_eq!(submitted.state, ApplicationState::Submitted);
+
+    let adult = Fixture::new(true).await;
+    let id = adult.drafted().await;
+    let submitted = submit(adult.ctx(), HOLDER, &id).await.unwrap();
+    assert_eq!(submitted.state, ApplicationState::Submitted);
+    assert!(adult.asked().await.is_empty());
 }

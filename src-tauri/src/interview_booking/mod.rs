@@ -17,6 +17,7 @@ use crate::domain::interview_booking::{
     ScheduleChange, ScheduleChangeOutcome, ScheduleChangeResult, ScheduleRound, ScheduleSlot,
     SlotState,
 };
+use crate::outbound::{self, Permit, Purpose};
 
 const MAX_ROUNDS: usize = 20;
 const MAX_SLOTS: usize = 50;
@@ -26,6 +27,7 @@ const MAX_NOTE_CHARS: usize = 1000;
 
 /// What the portal needs to act for one application. Never serialised.
 pub struct PortalKey {
+    permit: Permit,
     pub application_id: String,
     pub cloud_origin: String,
     pub org_id: String,
@@ -44,6 +46,7 @@ impl std::fmt::Debug for PortalKey {
 
 /// The portal key of a submitted application kept on this device.
 pub fn portal_key(conn: &Connection, application_id: &str) -> Result<PortalKey, String> {
+    let permit = outbound::permit(conn, &Purpose::Opportunities)?;
     conn.query_row(
         "SELECT a.cloud_origin, a.org_id, a.organisation, t.token \
          FROM applications a JOIN application_tokens t ON t.application_id = a.id \
@@ -51,6 +54,7 @@ pub fn portal_key(conn: &Connection, application_id: &str) -> Result<PortalKey, 
         params![application_id],
         |row| {
             Ok(PortalKey {
+                permit: permit.clone(),
                 application_id: application_id.to_string(),
                 cloud_origin: row.get(0)?,
                 org_id: row.get(1)?,
@@ -266,7 +270,7 @@ pub fn agenda_from_wire(value: &Value, round_id: &str) -> Result<InterviewAgenda
 async fn post(key: &PortalKey, path: &str, mut body: Value) -> Result<(u16, Value), String> {
     body["orgId"] = json!(key.org_id);
     body["token"] = json!(key.token);
-    let client = crate::cloud::client()?;
+    let client = crate::cloud::client(&key.permit)?;
     let response = client
         .post(format!("{}{path}", key.cloud_origin.trim_end_matches('/')))
         .json(&body)

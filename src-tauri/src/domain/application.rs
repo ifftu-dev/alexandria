@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum ApplicationState {
     Draft,
+    /// A guardian was asked to allow sending it. Nothing is submitted.
+    AwaitingGuardian,
     Submitted,
     /// Withdrawal sent; Cloud has not acknowledged it yet.
     WithdrawPending,
@@ -25,6 +27,7 @@ impl ApplicationState {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Draft => "draft",
+            Self::AwaitingGuardian => "awaiting_guardian",
             Self::Submitted => "submitted",
             Self::WithdrawPending => "withdraw_pending",
             Self::Withdrawn => "withdrawn",
@@ -35,6 +38,7 @@ impl ApplicationState {
     pub fn parse(value: &str) -> Option<Self> {
         Some(match value {
             "draft" => Self::Draft,
+            "awaiting_guardian" => Self::AwaitingGuardian,
             "submitted" => Self::Submitted,
             "withdraw_pending" => Self::WithdrawPending,
             "withdrawn" => Self::Withdrawn,
@@ -186,7 +190,7 @@ pub struct SharePreview {
 }
 
 /// One answer as the reviewer receives it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EmployerAnswer {
     pub label: String,
     pub answer: String,
