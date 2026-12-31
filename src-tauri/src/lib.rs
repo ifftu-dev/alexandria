@@ -834,6 +834,37 @@ pub fn install_tls_provider() {
     }
 }
 
+/// What was withdrawn on this device and others still hold: applications,
+/// stopped shares, organisation grants and record stores. Runs in any state
+/// the profile is in, because a guardian can withdraw as they leave.
+async fn take_back_pass(
+    app: &tauri::AppHandle,
+    lease: &profile::scope::ProfileLease,
+    operations: &profile::operations::ProfileOperations,
+) {
+    let state = app.state::<AppState>();
+    let applications = applications::Ctx::new(
+        &state.db_executor,
+        lease,
+        db::executor::DatabaseWorkload::Background,
+    );
+    if let Err(e) = applications::take_back(applications).await {
+        log::debug!("withdrawn applications: {e}");
+    }
+    let records = p2p::inbound::InboundDatabase::pinned(
+        state.db_executor.clone(),
+        operations.clone(),
+        lease.session_id().clone(),
+    );
+    if let Err(e) = record_sending::destinations::take_back(&records, &state.keystore).await {
+        log::debug!("withdrawn record destinations: {e}");
+    }
+    let state = profile::scope::ProfileState::under(state, lease.clone());
+    if let Err(e) = commands::organisations::finish_withdrawn(&state).await {
+        log::debug!("withdrawn grants: {e}");
+    }
+}
+
 /// Help requests and the guardian link, which work while a profile waits for
 /// its guardian as well as after.
 async fn family_pass(
@@ -1215,6 +1246,12 @@ pub fn run() {
                         // signed transactions already have durable checkpoints.
                         let completed = lease
                             .run_until_closed(async {
+                                take_back_pass(
+                                    &app_for_notifications,
+                                    &guardian_lease,
+                                    &operations_for_queue,
+                                )
+                                .await;
                                 // A profile waiting for its guardian (or one
                                 // that cannot be read) keeps only its guardian
                                 // link and help requests going.

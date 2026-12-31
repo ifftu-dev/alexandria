@@ -491,6 +491,32 @@ pub fn wake() {
 /// are picked up on the next pass.
 const IDLE: Duration = Duration::from_secs(60);
 
+/// Removes the stores a guardian withdrew, for a profile that sends nothing
+/// because it waits for its guardian. An active one does so in its passes.
+pub(crate) async fn take_back(
+    db: &InboundDatabase,
+    keystore: &tokio::sync::Mutex<Option<crate::crypto::keystore::Keystore>>,
+) -> Result<(), String> {
+    if !take_back_due(db).await? {
+        return Ok(());
+    }
+    let issuer = crate::credentials::issuer::Issuer::from_keystore(keystore)
+        .await
+        .map_err(|e| e.to_string())?;
+    let secret = zeroize::Zeroizing::new(issuer.key().to_bytes());
+    destination_requests::remove_withdrawn(db, &secret, issuer.did().as_str(), Utc::now())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+pub(super) async fn take_back_due(db: &InboundDatabase) -> Result<bool, String> {
+    db.run("records.destinations.take-back", |db| {
+        Ok(!crate::outbound::active(db.conn())?
+            && destination_requests::removing(db.conn()).map_err(|e| e.to_string())?)
+    })
+    .await
+}
+
 /// The background sender, a profile job: a pass whenever woken, when a
 /// retry falls due, and at least every [`IDLE`]. Each pass serves record
 /// destinations and then record shares ([`super::shares::send_pending`]).

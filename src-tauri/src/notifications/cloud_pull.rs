@@ -359,11 +359,8 @@ async fn run_pass<R: Runtime>(
     // again on every pass; each application carries its own Cloud origin.
     // Then every sent application is read for stage changes, notices and
     // feedback, through its own token.
-    let applications = crate::applications::Ctx {
-        executor: &state.db_executor,
-        lease: &lease,
-        workload: DatabaseWorkload::Background,
-    };
+    let applications =
+        crate::applications::Ctx::new(&state.db_executor, &lease, DatabaseWorkload::Background);
     let followed = if hiring {
         if let Err(error) = crate::applications::retry_pending(applications).await {
             log::debug!("applications: {error}");

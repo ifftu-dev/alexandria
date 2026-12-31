@@ -197,6 +197,56 @@ fn a_waiting_profile_gets_no_permit_at_any_age() {
 }
 
 #[test]
+fn taking_something_back_is_allowed_in_every_state_and_at_every_age() {
+    let today = on("2026-12-20");
+    for birthdate in [
+        None,
+        Some("1990-05-05"),
+        Some("2009-05-05"),
+        Some("2015-05-05"),
+    ] {
+        let db = profile(birthdate);
+        for state in ["active", "pending_guardian"] {
+            db.conn()
+                .execute("UPDATE local_identity SET activation_state = ?1", [state])
+                .unwrap();
+            let permit = decide(db.conn(), &Purpose::TakeBack, today).unwrap();
+            assert!(permit.takes_back_only());
+        }
+    }
+    let adult = profile(Some("1990-05-05"));
+    for purpose in every_purpose() {
+        assert!(!decide(adult.conn(), &purpose, today)
+            .unwrap()
+            .takes_back_only());
+    }
+}
+
+#[test]
+fn only_what_sends_withdrawals_asks_to_take_something_back() {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&source, &mut files);
+    let mut asking: Vec<String> = files
+        .iter()
+        .filter(|path| !path.ends_with("tests.rs") && !path.ends_with("outbound.rs"))
+        .filter(|path| {
+            std::fs::read_to_string(path)
+                .unwrap()
+                .contains("Purpose::TakeBack")
+        })
+        .map(|path| {
+            path.strip_prefix(&source)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    asking.sort();
+    assert_eq!(asking, ["applications/mod.rs", "commands/organisations.rs"]);
+}
+
+#[test]
 fn a_profile_that_cannot_be_read_gets_no_permit() {
     let db = Database::open_in_memory().unwrap();
     for purpose in every_purpose() {
@@ -337,18 +387,19 @@ const HTTP_CLIENTS: &[(&str, &str)] = &[
     ("model_packs/download.rs", "model files"),
 ];
 
-#[test]
-fn every_http_client_is_known_and_cloud_requests_need_a_permit() {
-    fn sources(dir: &std::path::Path, into: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                sources(&path, into);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                into.push(path);
-            }
+fn sources(dir: &std::path::Path, into: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            sources(&path, into);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            into.push(path);
         }
     }
+}
+
+#[test]
+fn every_http_client_is_known_and_cloud_requests_need_a_permit() {
     let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let workspace = app.parent().unwrap();
     let mut files = Vec::new();

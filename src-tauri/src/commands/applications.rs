@@ -25,11 +25,7 @@ async fn holder(state: &State<'_, AppState>) -> Result<String, String> {
 macro_rules! ctx {
     ($state:expr, $lease:ident) => {
         let $lease = $state.profile_lease();
-        let $lease = Ctx {
-            executor: &$state.db_executor,
-            lease: &$lease,
-            workload: DatabaseWorkload::Learner,
-        };
+        let $lease = Ctx::new(&$state.db_executor, &$lease, DatabaseWorkload::Learner);
     };
 }
 

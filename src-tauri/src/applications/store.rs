@@ -144,10 +144,10 @@ pub fn list(conn: &Connection) -> Result<Vec<Application>> {
     rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db)
 }
 
-/// One application with its token. Refused on a profile without
-/// Opportunities, so no call can be made for it either.
-pub fn held(conn: &Connection, id: &str) -> Result<Held> {
-    let permit = outbound::permit(conn, &Purpose::Opportunities)?;
+/// One application with its token, to be reached for `purpose`. Refused when
+/// the profile may not, so no call can be made for it either.
+pub fn held(conn: &Connection, id: &str, purpose: &Purpose) -> Result<Held> {
+    let permit = outbound::permit(conn, purpose)?;
     conn.query_row(
         &format!(
             "SELECT {COLUMNS}, t.token, a.revision, a.listing_json, a.form_json, \
@@ -268,7 +268,7 @@ pub fn stages(listing: &Value) -> Vec<PlannedStage> {
 }
 
 pub fn detail(conn: &Connection, id: &str) -> Result<ApplicationDetail> {
-    let held = held(conn, id)?;
+    let held = held(conn, id, &Purpose::Opportunities)?;
     let now = crate::clock::now_rfc3339();
     Ok(ApplicationDetail {
         stages: stages(&held.listing),

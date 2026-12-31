@@ -74,21 +74,53 @@ pub struct Opening {
 /// Runs DB work for one application under the lease.
 #[derive(Clone, Copy)]
 pub(crate) struct Ctx<'a> {
-    pub executor: &'a DatabaseExecutor,
-    pub lease: &'a ProfileLease,
-    pub workload: DatabaseWorkload,
+    executor: &'a DatabaseExecutor,
+    lease: &'a ProfileLease,
+    workload: DatabaseWorkload,
+    taking_back: bool,
 }
 
-impl Ctx<'_> {
+impl<'a> Ctx<'a> {
+    pub(crate) fn new(
+        executor: &'a DatabaseExecutor,
+        lease: &'a ProfileLease,
+        workload: DatabaseWorkload,
+    ) -> Self {
+        Self {
+            executor,
+            lease,
+            workload,
+            taking_back: false,
+        }
+    }
+
+    /// For withdrawing an application and stopping a share, which any profile
+    /// can. Its portal calls reach nothing else ([`Purpose::TakeBack`]).
+    fn taking_back(self) -> Self {
+        Self {
+            taking_back: true,
+            ..self
+        }
+    }
+
+    fn purpose(&self) -> Purpose {
+        if self.taking_back {
+            Purpose::TakeBack
+        } else {
+            Purpose::Opportunities
+        }
+    }
+
     async fn db<T, F>(&self, label: &'static str, f: F) -> Result<T, String>
     where
         T: Send + 'static,
         F: FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static,
     {
+        let purpose = self.purpose();
         self.executor
             .execute(self.workload, self.lease.clone(), label, move |db| {
                 // Refused on a profile without Opportunities, whatever the job.
-                outbound::permit(db.conn(), &Purpose::Opportunities)?;
+                outbound::permit(db.conn(), &purpose)?;
                 f(db.conn())
             })
             .await
@@ -96,7 +128,8 @@ impl Ctx<'_> {
 
     async fn held(&self, id: &str) -> Result<Held, String> {
         let id = id.to_string();
-        self.db("applications.held", move |c| store::held(c, &id))
+        let purpose = self.purpose();
+        self.db("applications.held", move |c| store::held(c, &id, &purpose))
             .await
     }
 
@@ -295,7 +328,7 @@ async fn editable(ctx: Ctx<'_>, id: &str) -> Result<Held, String> {
     settle_submission(ctx, id).await?;
     let id = id.to_string();
     ctx.db("applications.edit", move |c| {
-        let held = store::held(c, &id)?;
+        let held = store::held(c, &id, &Purpose::Opportunities)?;
         require(
             &held,
             &[ApplicationState::Draft, ApplicationState::AwaitingGuardian],
@@ -598,9 +631,12 @@ fn submitted(read: &portal::ReadReply) -> bool {
 }
 
 /// Find out from Cloud what became of a submission whose outcome is not
-/// known. Nothing to do without one; fails while Cloud cannot say.
+/// known. Nothing to do without one; fails while Cloud cannot say. One found
+/// there is recorded in any state the profile is in, so that a withdrawal it
+/// owes can be sent; a draft is only saved again by a profile that may.
 async fn settle_submission(ctx: Ctx<'_>, id: &str) -> Result<(), String> {
-    let held = ctx.held(id).await?;
+    let back = ctx.taking_back();
+    let held = back.held(id).await?;
     if held.submit_key.is_none() {
         return Ok(());
     }
@@ -608,24 +644,25 @@ async fn settle_submission(ctx: Ctx<'_>, id: &str) -> Result<(), String> {
     let read = match p.read().await {
         Ok(read) => read,
         // Cloud no longer knows the application, so nobody can read it.
-        Err(PortalError::Gone) => return not_sent(ctx, id, None).await,
+        Err(PortalError::Gone) => return not_sent(back, id, None).await,
         Err(error) => return Err(code(error)),
     };
     if submitted(&read) {
-        return record_submission(ctx, id, read.revision).await;
+        return record_submission(back, id, read.revision).await;
     }
     let id2 = id.to_string();
-    let stands = ctx
+    let stands = back
         .db("applications.submit.stands", move |c| {
             guardian::stands(c, &id2, chrono::Utc::now())
         })
         .await?;
     if stands || read.status != "draft" {
-        return not_sent(ctx, id, Some(read.revision)).await;
+        return not_sent(back, id, Some(read.revision)).await;
     }
     // Saving the draft as it is gives it a new revision, so a submission
     // still on its way no longer matches.
-    match p
+    let held = ctx.held(id).await?;
+    match portal(&held)
         .change(&Change::Save(&held.form), Uuid::new_v4(), read.revision)
         .await
     {
@@ -674,6 +711,7 @@ async fn shared(ctx: Ctx<'_>, held: &Held) -> Option<Shared> {
 /// Cloud has the submission: keep its receipt and shares, and send the
 /// withdrawal when one is owed.
 async fn record_submission(ctx: Ctx<'_>, id: &str, revision: i64) -> Result<(), String> {
+    let ctx = ctx.taking_back();
     let held = ctx.held(id).await?;
     let timeline = portal(&held).timeline().await.map_err(code)?;
     let shared = shared(ctx, &held).await;
@@ -753,6 +791,7 @@ pub(crate) async fn revoke_share(
 
 /// Send every stop Cloud has not acknowledged, each with its own key.
 async fn send_revokes(ctx: Ctx<'_>, held: &Held) -> Result<(), String> {
+    let ctx = ctx.taking_back();
     let shares = {
         let id = held.application.id.clone();
         ctx.db("applications.shares", move |c| store::shares(c, &id))
@@ -823,6 +862,7 @@ pub(crate) async fn withdraw(ctx: Ctx<'_>, id: &str) -> Result<Application, Stri
 /// lost answer replays rather than repeats. When another change came first it
 /// is sent once more on the current revision, under a new key.
 async fn send_withdrawal(ctx: Ctx<'_>, id: &str) -> Result<(), String> {
+    let ctx = ctx.taking_back();
     if withdrawal_acknowledged(ctx, id).await? || withdrawal_acknowledged(ctx, id).await? {
         Ok(())
     } else {
@@ -901,7 +941,9 @@ fn held_events(
     c: &rusqlite::Connection,
     id: &str,
 ) -> Vec<crate::domain::application::ApplicationEvent> {
-    store::held(c, id).map(|h| h.events).unwrap_or_default()
+    store::held(c, id, &Purpose::TakeBack)
+        .map(|h| h.events)
+        .unwrap_or_default()
 }
 
 /// Inbox rows recorded while following applications, for the caller to
@@ -1240,11 +1282,12 @@ pub(crate) async fn messages_read(ctx: Ctx<'_>, id: &str) -> Result<(), String> 
     .await
 }
 
-/// Every submission of unknown outcome, pending withdrawal and stopped share,
-/// retried. Runs on each discovery pass; answers how many applications still
-/// wait.
-pub(crate) async fn retry_pending(ctx: Ctx<'_>) -> Result<usize, String> {
-    let ids = ctx.db("applications.pending", store::pending).await?;
+/// Send the withdrawals and stopped shares Cloud has not acknowledged, after
+/// finding out about submissions whose outcome is not known. Runs in any
+/// state the profile is in. Answers how many still wait.
+pub(crate) async fn take_back(ctx: Ctx<'_>) -> Result<usize, String> {
+    let back = ctx.taking_back();
+    let ids = back.db("applications.pending", store::pending).await?;
     let mut waiting = 0;
     for id in ids {
         let settled = {
@@ -1252,12 +1295,20 @@ pub(crate) async fn retry_pending(ctx: Ctx<'_>) -> Result<usize, String> {
             settle_submission(ctx, &id).await
         };
         let withdrawn = send_withdrawal(ctx, &id).await;
-        let held = ctx.held(&id).await?;
+        let held = back.held(&id).await?;
         let revoked = send_revokes(ctx, &held).await;
         if settled.is_err() || withdrawn.is_err() || revoked.is_err() {
             waiting += 1;
         }
     }
+    Ok(waiting)
+}
+
+/// Every submission of unknown outcome, pending withdrawal and stopped share,
+/// retried. Runs on each discovery pass; answers how many applications still
+/// wait.
+pub(crate) async fn retry_pending(ctx: Ctx<'_>) -> Result<usize, String> {
+    let mut waiting = take_back(ctx).await?;
     let no_shows = ctx
         .db("applications.no_show.pending", messages::pending_no_shows)
         .await?;

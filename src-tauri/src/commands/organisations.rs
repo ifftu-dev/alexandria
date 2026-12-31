@@ -1160,6 +1160,15 @@ async fn read_grant(
     Ok((key, did.as_str().to_string(), current))
 }
 
+/// Whether `next` only ends what the organisation has under `current`: it
+/// revokes the grant, or stops keeping it up to date and changes nothing else.
+fn takes_back(current: &GrantStatement, next: &GrantStatement) -> bool {
+    match next.action {
+        GrantAction::Revoke => true,
+        _ => !next.sync && next.skill_ids == current.skill_ids && next.records == current.records,
+    }
+}
+
 /// Sign `next`, send it to the grant's Cloud, and record it here. A narrowed
 /// record scope is applied to the share once Cloud has accepted it.
 async fn send_statement(
@@ -1172,7 +1181,12 @@ async fn send_statement(
 ) -> Result<GrantView, String> {
     access::check_follows(&current.statement, &next).map_err(|e| e.to_string())?;
     let signed: SignedGrantStatement = access::sign(&next, key).map_err(|e| e.to_string())?;
-    let permit = outbound::permit_for(state, Purpose::Account).await?;
+    let purpose = if takes_back(&current.statement, &next) {
+        Purpose::TakeBack
+    } else {
+        Purpose::Account
+    };
+    let permit = outbound::permit_for(state, purpose).await?;
     post(
         &permit,
         &current.cloud_url,
@@ -1348,6 +1362,20 @@ pub async fn org_guardian_grants(
 /// Returns how many went through.
 #[tauri::command]
 pub async fn org_guardian_grants_finish(state: State<'_, AppState>) -> Result<usize, String> {
+    let sent = finish(&state, false).await?;
+    if sent > 0 {
+        sync_quietly(&state).await;
+    }
+    Ok(sent)
+}
+
+/// Sends what guardians withdrew, and nothing else, in any state the profile
+/// is in.
+pub(crate) async fn finish_withdrawn(state: &State<'_, AppState>) -> Result<usize, String> {
+    finish(state, true).await
+}
+
+async fn finish(state: &State<'_, AppState>, only_withdrawn: bool) -> Result<usize, String> {
     // One pass at a time: two at once would both send the same grant.
     static FINISHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let Ok(_finishing) = FINISHING.try_lock() else {
@@ -1364,24 +1392,27 @@ pub async fn org_guardian_grants_finish(state: State<'_, AppState>) -> Result<us
         .await?;
     let mut sent = 0;
     for item in due {
+        if only_withdrawn && !item.takes_back() {
+            continue;
+        }
         // Whether it still needs recording as sent: a grant records that
         // itself, in the transaction that stores it.
         let outcome = match &item {
             guardian_grants::Due::Grant { choices, .. } => {
-                finish_grant(&state, &item, choices).await.map(|_| false)
+                finish_grant(state, &item, choices).await.map(|_| false)
             }
             guardian_grants::Due::KeepInSync { grant_id, .. } => {
-                follow_up(&state, grant_id.clone(), GrantAction::Update, true)
+                follow_up(state, grant_id.clone(), GrantAction::Update, true)
                     .await
                     .map(|_| true)
             }
             guardian_grants::Due::StopSync { grant_id, .. } => {
-                follow_up(&state, grant_id.clone(), GrantAction::Update, false)
+                follow_up(state, grant_id.clone(), GrantAction::Update, false)
                     .await
                     .map(|_| true)
             }
             guardian_grants::Due::Revoke { grant_id, .. } => {
-                follow_up(&state, grant_id.clone(), GrantAction::Revoke, false)
+                follow_up(state, grant_id.clone(), GrantAction::Revoke, false)
                     .await
                     .map(|_| true)
             }
@@ -1410,9 +1441,6 @@ pub async fn org_guardian_grants_finish(state: State<'_, AppState>) -> Result<us
         if ok {
             sent += 1;
         }
-    }
-    if sent > 0 {
-        sync_quietly(&state).await;
     }
     Ok(sent)
 }
@@ -1643,6 +1671,128 @@ mod tests {
             )
             .unwrap();
         assert_eq!(planned(&db), 0);
+    }
+
+    /// A Cloud that accepts everything and keeps what it was sent.
+    async fn accepting_cloud() -> (
+        String,
+        std::sync::Arc<std::sync::Mutex<Vec<(String, Value)>>>,
+    ) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let received = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let kept = received.clone();
+        tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut bytes = Vec::new();
+                let mut chunk = [0u8; 8192];
+                let (path, body) = loop {
+                    let n = socket.read(&mut chunk).await.unwrap();
+                    bytes.extend_from_slice(&chunk[..n]);
+                    let text = String::from_utf8_lossy(&bytes).to_string();
+                    let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                        continue;
+                    };
+                    if let Ok(body) = serde_json::from_str::<Value>(body) {
+                        break (head.split(' ').nth(1).unwrap().to_string(), body);
+                    }
+                };
+                kept.lock().unwrap().push((path, body));
+                socket
+                    .write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}")
+                    .await
+                    .unwrap();
+            }
+        });
+        (origin, received)
+    }
+
+    #[tokio::test]
+    async fn a_waiting_profile_revokes_a_withdrawn_grant_and_sends_nothing_else() {
+        use tauri::Manager;
+        let (origin, received) = accepting_cloud().await;
+        let directory = tempfile::TempDir::new().unwrap();
+        let state = crate::profile::fixture::state_in(directory.path());
+        // Android's keystore stores through `&mut self`.
+        #[allow(unused_mut)]
+        let mut vault = crate::crypto::keystore::Keystore::create(
+            &directory.path().join("vault"),
+            "test-password-123",
+        )
+        .unwrap();
+        vault
+            .store_mnemonic(&crate::crypto::wallet::generate_wallet().unwrap().mnemonic)
+            .unwrap();
+        *state.keystore.lock().await = Some(vault);
+        let subject = Issuer::from_keystore(&state.keystore)
+            .await
+            .unwrap()
+            .did()
+            .as_str()
+            .to_string();
+        let db = db();
+        let mut made = row(true);
+        made.cloud_url = origin;
+        made.statement.subject_did = subject;
+        insert_grant(db.conn(), &made).unwrap();
+        db.conn()
+            .execute_batch(
+                "PRAGMA foreign_keys = OFF;
+                 INSERT INTO local_identity (id, stake_address, payment_address, birthdate, activation_state)
+                     VALUES (1, 's', 'p', '2015-01-01', 'pending_guardian');
+                 INSERT INTO org_grant_requests (request_id, change, grant_id, choices_json, state, created_at)
+                     VALUES ('ask-2', 'keep_in_sync', 'grant-1', '{}', 'allowed', '2026-12-04T09:00:00Z');
+                 INSERT INTO org_grant_requests (request_id, change, grant_id, choices_json, state, created_at)
+                     VALUES ('ask-1', 'grant', 'grant-1', '{}', 'withdrawing', '2026-12-04T10:00:00Z');",
+            )
+            .unwrap();
+        *state.db.lock().unwrap() = Some(db);
+        state
+            .profile_operations
+            .activate(async { Ok(()) }, async { Ok(()) })
+            .await
+            .unwrap();
+        let session = state.profile_operations.session().unwrap();
+        let lease = state.profile_operations.admit(&session).unwrap();
+        let app = tauri::test::mock_builder()
+            .manage(std::sync::Arc::try_unwrap(state).unwrap_or_else(|_| panic!("unique")))
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let state = State::under(app.state::<AppState>(), lease);
+        assert!(
+            follow_up(&state, "grant-1".into(), GrantAction::Update, true)
+                .await
+                .is_err()
+        );
+        assert!(received.lock().unwrap().is_empty());
+        assert_eq!(finish_withdrawn(&state).await.unwrap(), 1);
+        let received = received.lock().unwrap();
+        assert_eq!(received.len(), 1);
+        assert_eq!(received[0].0, "/api/grants/grant-1/statement");
+        assert!(received[0].1.to_string().contains("\"revoke\""));
+        let guard = state.db.lock().unwrap();
+        let kept = grant(guard.as_ref().unwrap().conn(), "grant-1").unwrap();
+        assert!(kept.revoked_at.is_some());
+    }
+
+    #[test]
+    fn only_revoking_or_stopping_sync_takes_something_back() {
+        let current = row(true).statement;
+        let next = |change: fn(&mut GrantStatement)| {
+            let mut next = current.clone();
+            next.action = GrantAction::Update;
+            change(&mut next);
+            takes_back(&current, &next)
+        };
+        assert!(next(|s| s.action = GrantAction::Revoke));
+        assert!(next(|s| s.sync = false));
+        assert!(!next(|_| {}));
+        assert!(!next(|s| {
+            s.sync = false;
+            s.skill_ids.push("skill_other".into());
+        }));
     }
 
     #[test]

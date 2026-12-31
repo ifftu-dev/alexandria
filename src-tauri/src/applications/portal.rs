@@ -437,6 +437,15 @@ fn id_of(value: &Value) -> Result<Uuid, PortalError> {
     serde_json::from_value(value["id"].clone()).map_err(|_| PortalError::Unavailable)
 }
 
+/// The requests that withdraw an application or stop a share, and those that
+/// find out whether there is one to withdraw.
+fn takes_back(path: &str, body: &Value) -> bool {
+    matches!(
+        (path, body["action"].as_str().unwrap_or_default()),
+        ("read" | "timeline", _) | ("change", "withdraw") | ("disclosures", "read" | "revoke")
+    )
+}
+
 async fn post(
     permit: &Permit,
     origin: &str,
@@ -445,6 +454,9 @@ async fn post(
 ) -> Result<Value, PortalError> {
     if !crate::cloud::is_allowed_origin(origin) {
         return Err(PortalError::Unavailable);
+    }
+    if permit.takes_back_only() && !takes_back(path, body) {
+        return Err(PortalError::Refused);
     }
     let client = crate::cloud::client(permit).map_err(|_| PortalError::Unavailable)?;
     let response = client

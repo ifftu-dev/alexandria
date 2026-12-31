@@ -413,6 +413,13 @@ impl<'de, R: tauri::Runtime> CommandArg<'de, R> for ProfileState<'de, AppState> 
     }
 }
 
+impl<'a, T: Send + Sync + 'static> ProfileState<'a, T> {
+    /// The state for work that runs in the background under `lease`.
+    pub(crate) fn under(state: tauri::State<'a, T>, lease: ProfileLease) -> Self {
+        Self { state, lease }
+    }
+}
+
 impl ProfileState<'_, AppState> {
     pub(crate) fn profile_lease(&self) -> ProfileLease {
         self.lease.clone()

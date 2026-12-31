@@ -11,12 +11,17 @@
 //!
 //! | Purpose | Under 16 | 16 and 17 | 18 and over |
 //! |---|---|---|---|
+//! | [`Purpose::TakeBack`] | yes | yes | yes |
 //! | [`Purpose::Account`] | yes | yes | yes |
 //! | [`Purpose::Opportunities`] | no | yes | yes |
 //! | [`Purpose::HiringReply`] | no | after an approved application or grant | yes |
 //! | [`Purpose::Attach`] | no | to that approved application, or with an approved grant | yes |
 //! | [`Purpose::Listing`] | no | no | yes |
 //! | [`Purpose::Present`] | with an approved grant | with an approved grant | yes, unless supervised |
+//!
+//! Only [`Purpose::TakeBack`] is also granted while the profile waits for its
+//! guardian: its permit reaches nothing but the requests that end what others
+//! hold ([`Permit::takes_back_only`]).
 //!
 //! An approval covers the organisation the guardian saw, and no other: see
 //! [`Counterparty`].
@@ -39,7 +44,17 @@ pub const ADULT_AGE: i32 = 18;
 
 /// Leave to contact an outside party. Made only by this module.
 #[derive(Debug, Clone)]
-pub struct Permit(());
+pub struct Permit {
+    takes_back_only: bool,
+}
+
+impl Permit {
+    /// Whether it is only for ending what others hold. A client that also
+    /// sends refuses everything else under it.
+    pub fn takes_back_only(&self) -> bool {
+        self.takes_back_only
+    }
+}
 
 /// Leave to send one application with the content it was decided on.
 #[derive(Debug)]
@@ -87,8 +102,11 @@ impl Counterparty {
 /// Why something outside this device is contacted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Purpose {
+    /// Ending what others hold: an application withdrawn, a share stopped, a
+    /// grant revoked. Nothing new is sent under it.
+    TakeBack,
     /// The holder's own account: reading what a service holds or asks,
-    /// taking back what was shared, push registration, status lists.
+    /// ending a disclosure, push registration, status lists.
     Account,
     /// Openings, applications, interviews and offers: reading them,
     /// preparing an application, taking one back.
@@ -204,9 +222,14 @@ pub fn adult_parent(conn: &Connection, today: NaiveDate) -> Result<bool, Refusal
 
 /// Whether the profile may contact somebody for `purpose` on `today`.
 pub fn decide(conn: &Connection, purpose: &Purpose, today: NaiveDate) -> Result<Permit, Refusal> {
+    if *purpose == Purpose::TakeBack {
+        return Ok(Permit {
+            takes_back_only: true,
+        });
+    }
     require_active(conn)?;
     match purpose {
-        Purpose::Account => {}
+        Purpose::TakeBack | Purpose::Account => {}
         Purpose::Opportunities => {
             if age_band(conn, today)? == AgeBand::Younger {
                 return Err(Refusal::TooYoung);
@@ -249,7 +272,9 @@ pub fn decide(conn: &Connection, purpose: &Purpose, today: NaiveDate) -> Result<
             }
         }
     }
-    Ok(Permit(()))
+    Ok(Permit {
+        takes_back_only: false,
+    })
 }
 
 /// Leave to send an application whose content the caller has compared with
@@ -374,7 +399,9 @@ fn approved_grant(conn: &Connection, to: &Counterparty) -> Result<bool, Refusal>
 impl Permit {
     /// For tests of the clients themselves.
     pub fn for_test() -> Self {
-        Self(())
+        Self {
+            takes_back_only: false,
+        }
     }
 }
 

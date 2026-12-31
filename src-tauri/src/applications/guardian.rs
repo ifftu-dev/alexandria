@@ -26,7 +26,7 @@ use crate::guardian_approval::{
     self as approval, ApplicationAsk, ApplicationCredentialAsk, ApprovalPayload,
     GuardianRequestKind, GuardianRequestStatus, WardApproval,
 };
-use crate::outbound::{self, AgeBand, SubmitPermit};
+use crate::outbound::{self, AgeBand, Purpose, SubmitPermit};
 
 /// An application that may be sent, with exactly what will be sent.
 pub(super) struct Ready {
@@ -206,7 +206,7 @@ pub(super) fn prepare(
 }
 
 fn decide(conn: &Connection, id: &str, now: DateTime<Utc>) -> Result<Submission, String> {
-    let held = store::held(conn, id)?;
+    let held = store::held(conn, id, &Purpose::Opportunities)?;
     super::require(
         &held,
         &[ApplicationState::Draft, ApplicationState::AwaitingGuardian],
@@ -305,7 +305,7 @@ pub(super) fn review(
         .map_err(db)?;
     let mut allowed = Vec::new();
     for id in ids {
-        let held = store::held(conn, &id)?;
+        let held = store::held(conn, &id, &Purpose::Opportunities)?;
         let current = staged(conn, &id)
             .and_then(|staged| ask_for(conn, &held, &staged, now))
             .map(|(ask, _)| ApprovalPayload::Application(ask));
