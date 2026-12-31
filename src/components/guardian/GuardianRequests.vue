@@ -85,12 +85,12 @@ function pay(p: ApplicationAsk): string {
 }
 
 /** What the employer receives, as the learner's own preview shows it. */
-function sent(p: ApplicationAsk) {
+function sent(p: ApplicationAsk): { label: string; answer: string; dir?: 'ltr' }[] {
   const words = (answer: string) =>
     answer === 'yes' ? t('applications.apply.yes') : answer === 'no' ? t('applications.apply.no') : answer
   return [
     { label: t('applications.apply.nameLabel'), answer: p.display_name },
-    { label: t('applications.apply.emailLabel'), answer: p.email },
+    { label: t('applications.apply.emailLabel'), answer: p.email, dir: 'ltr' },
     ...(p.summary ? [{ label: t('applications.apply.summaryLabel'), answer: p.summary }] : []),
     ...p.answers.map((a) => ({ label: a.label, answer: words(a.answer) })),
   ]
@@ -232,7 +232,7 @@ onMounted(() => {
                 <dl class="mt-1 grid gap-1" data-testid="guardian-application-answers">
                   <div v-for="(line, index) in sent(r.payload)" :key="index">
                     <dt class="text-xs" dir="auto">{{ line.label }}</dt>
-                    <dd class="whitespace-pre-wrap break-words text-foreground" dir="auto">{{ line.answer }}</dd>
+                    <dd class="whitespace-pre-wrap break-words text-foreground" :dir="line.dir ?? 'auto'">{{ line.answer }}</dd>
                   </div>
                 </dl>
                 <p class="mt-1.5 font-medium text-foreground">

@@ -103,6 +103,9 @@ describe('GuardianRequests', () => {
       'arjun@example.org', 'Why this role?', 'Because', 'applications.apply.credentialsHeading{"count":2,"days":14}', 'guardian.requests.grant.expires',
       'applications.apply.summaryLabel', 'I build bridges.',
     ]) expect(text).toContain(part)
+    const lines = wrapper.findAll('[data-testid=guardian-application-answers] dd').map((d) => [d.text(), d.attributes('dir')])
+    expect(lines).toContainEqual(['arjun@example.org', 'ltr'])
+    expect(lines).toContainEqual(['Because', 'auto'])
     const credentials = wrapper.findAll('[data-testid=guardian-application-credential]').map((c) => c.text())
     expect(credentials).toEqual([
       expect.stringMatching(/^Rust.*credentials\.share\.verdict\.valid$/),
