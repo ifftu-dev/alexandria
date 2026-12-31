@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::crypto::keystore::Keystore;
 use crate::crypto::wallet;
 use crate::domain::identity::{Identity, WalletInfo};
-use crate::domain::vc::{Claim, CredentialType, CustomClaim};
+use crate::profile::identity::{cache_local_did, store_identity};
 use crate::profile::{Avatar, ProfileId, ProfileSummary};
 use crate::AppState;
 
@@ -78,32 +78,6 @@ struct AccountFields {
     account_roles: String,
     birthdate: Option<String>,
     activation_state: String,
-}
-
-/// Record the self-asserted birthdate as a `SelfAssertion` VC (subject =
-/// own DID). The credentials table is the canonical local record store;
-/// this VC is local-only and must never be announced or exported publicly.
-pub(super) fn issue_birthdate_vc(
-    conn: &rusqlite::Connection,
-    issuer: &crate::credentials::Issuer,
-    birthdate: &str,
-) -> Result<(), String> {
-    let did = issuer.did();
-    let mut properties = serde_json::Map::new();
-    properties.insert("birthdate".to_string(), birthdate.into());
-    let req = crate::credentials::IssueCredentialRequest {
-        credential_type: CredentialType::SelfAssertion,
-        subject: did.clone(),
-        claim: Claim::Custom(CustomClaim { properties }),
-        evidence_refs: vec![],
-        expiration_date: None,
-        supersedes: None,
-        integrity_session_id: None,
-        integrity_policy: None,
-    };
-    let now = crate::clock::now_rfc3339();
-    crate::credentials::issue(conn, issuer, &req, &now).map_err(|e| e.to_string())?;
-    Ok(())
 }
 
 #[derive(Debug, Serialize)]
@@ -185,115 +159,104 @@ pub async fn create_profile(
     let cleanup_app = app.clone();
     let ready_app = app.clone();
     let response = operations
-        .activate(async move {
-            let state = app.state::<AppState>();
-            // Username (@handle) and display name are both mandatory.
-            let username = crate::domain::identity::validate_username(&username)?;
-            let display_name = display_name.trim().to_string();
-            if display_name.is_empty() {
-                return Err("A display name is required to create a profile.".to_string());
-            }
-            validate_password(&password)?;
-            let AccountFields {
-                account_roles,
-                birthdate,
-                activation_state,
-            } = resolve_account_fields(roles, birthdate)?;
-
-            // Refuse if another profile is already active — caller must lock first.
-            if state.active_id().is_some() {
-                return Err("lock the active profile before creating a new one".to_string());
-            }
-
-            emit_progress(&app, "profile", "Reserving profile slot...");
-            let avatar = avatar.unwrap_or_default();
-            let paths = state
-                .profile_manager
-                .create_on_network(&display_name, avatar, &network_id)
-                .map_err(|e| e.to_string())?;
-
-            // All cryptographic work happens on a blocking thread.
-            let paths_for_blocking = paths.clone();
-            let password_for_blocking = password.clone();
-            emit_progress(&app, "vault", "Creating encrypted vault...");
-            let (ks, w) = tokio::task::spawn_blocking(move || {
-                #[allow(unused_mut)]
-                let mut ks = Keystore::create(&paths_for_blocking.vault_dir, &password_for_blocking)
-                    .map_err(|e| e.to_string())?;
-                let w = wallet::generate_wallet().map_err(|e| e.to_string())?;
-                ks.store_mnemonic(&w.mnemonic).map_err(|e| e.to_string())?;
-                Ok::<_, String>((ks, w))
-            })
-            .await
-            .map_err(|e| format!("blocking task failed: {e}"))?
-            .map_err(|e: String| e)?;
-
-            emit_progress(&app, "db", "Opening encrypted database...");
-            state
-                .start_new_profile(paths.clone(), ks)
-                .await
-                .map_err(|e| format!("failed to bring profile online: {e}"))?;
-
-            // Insert the wallet identity row.
-            emit_progress(&app, "db", "Storing identity in local database...");
-            {
-                let db_guard = state
-                    .db
-                    .lock()
-                    .map_err(|_| "database lock poisoned".to_string())?;
-                let db = db_guard.as_ref().ok_or("database not initialized")?;
-                db.conn()
-                    .execute(
-                        "INSERT OR REPLACE INTO local_identity (id, stake_address, payment_address, username, display_name, visibility, account_roles, birthdate, activation_state) \
-                         VALUES (1, ?1, ?2, ?3, ?4, 'public', ?5, ?6, ?7)",
-                        params![
-                            w.stake_address.clone(),
-                            w.payment_address.clone(),
-                            username.clone(),
-                            display_name.clone(),
-                            account_roles,
-                            birthdate,
-                            activation_state
-                        ],
-                    )
-                    .map_err(|e| e.to_string())?;
-
-                // Cache the local did:peer:4 short DID + verified 4-key document.
-                cache_local_did(db.conn(), &w)?;
-
-                // The birthdate doubles as a self-asserted record in the
-                // credentials store (VC-first). Local-only — never gossiped.
-                if let Some(b) = &birthdate {
-                    issue_birthdate_vc(db.conn(), &crate::credentials::Issuer::from_wallet(&w), b)?;
+        .activate(
+            async move {
+                let state = app.state::<AppState>();
+                // Username (@handle) and display name are both mandatory.
+                let username = crate::domain::identity::validate_username(&username)?;
+                let display_name = display_name.trim().to_string();
+                if display_name.is_empty() {
+                    return Err("A display name is required to create a profile.".to_string());
                 }
-            }
+                validate_password(&password)?;
+                let AccountFields {
+                    account_roles,
+                    birthdate,
+                    activation_state,
+                } = resolve_account_fields(roles, birthdate)?;
 
-            emit_progress(&app, "content", "Preparing bundled courses and plugins...");
-            crate::commands::demo_courses::install_for_profile(&state).await?;
+                // Refuse if another profile is already active — caller must lock first.
+                if state.active_id().is_some() {
+                    return Err("lock the active profile before creating a new one".to_string());
+                }
 
-            state
-                .profile_manager
-                .touch_unlocked(&paths.id)
-                .map_err(|e| e.to_string())?;
+                emit_progress(&app, "profile", "Reserving profile slot...");
+                let avatar = avatar.unwrap_or_default();
+                let paths = state
+                    .profile_manager
+                    .create_on_network(&display_name, avatar, &network_id)
+                    .map_err(|e| e.to_string())?;
 
-            let summary = state
-                .profile_manager
-                .get(&paths.id)
-                .ok_or("just-created profile vanished from index")?;
+                // All cryptographic work happens on a blocking thread.
+                let paths_for_blocking = paths.clone();
+                let password_for_blocking = password.clone();
+                emit_progress(&app, "vault", "Creating encrypted vault...");
+                let (ks, w) = tokio::task::spawn_blocking(move || {
+                    #[allow(unused_mut)]
+                    let mut ks =
+                        Keystore::create(&paths_for_blocking.vault_dir, &password_for_blocking)
+                            .map_err(|e| e.to_string())?;
+                    let w = wallet::generate_wallet().map_err(|e| e.to_string())?;
+                    ks.store_mnemonic(&w.mnemonic).map_err(|e| e.to_string())?;
+                    Ok::<_, String>((ks, w))
+                })
+                .await
+                .map_err(|e| format!("blocking task failed: {e}"))?
+                .map_err(|e: String| e)?;
 
-            emit_progress(&app, "done", "Profile ready");
+                emit_progress(&app, "db", "Opening encrypted database...");
+                state
+                    .start_new_profile(paths.clone(), ks)
+                    .await
+                    .map_err(|e| format!("failed to bring profile online: {e}"))?;
 
-            Ok(CreateProfileResponse {
-                summary,
-                mnemonic: w.mnemonic.clone(),
-                wallet: WalletInfo {
-                    stake_address: w.stake_address.clone(),
-                    payment_address: w.payment_address.clone(),
-                    has_mnemonic_backup: true,
-                },
-                profile: read_profile_from_db(&state)?,
-            })
-        }, async move { cleanup_app.state::<AppState>().stop_active_profile().await })
+                // Insert the wallet identity row.
+                emit_progress(&app, "db", "Storing identity in local database...");
+                {
+                    let db_guard = state
+                        .db
+                        .lock()
+                        .map_err(|_| "database lock poisoned".to_string())?;
+                    let db = db_guard.as_ref().ok_or("database not initialized")?;
+                    store_identity(
+                        db.conn(),
+                        &w,
+                        &username,
+                        &display_name,
+                        &account_roles,
+                        birthdate.as_deref(),
+                        &activation_state,
+                    )?;
+                }
+
+                emit_progress(&app, "content", "Preparing bundled courses and plugins...");
+                crate::commands::demo_courses::install_for_profile(&state).await?;
+
+                state
+                    .profile_manager
+                    .touch_unlocked(&paths.id)
+                    .map_err(|e| e.to_string())?;
+
+                let summary = state
+                    .profile_manager
+                    .get(&paths.id)
+                    .ok_or("just-created profile vanished from index")?;
+
+                emit_progress(&app, "done", "Profile ready");
+
+                Ok(CreateProfileResponse {
+                    summary,
+                    mnemonic: w.mnemonic.clone(),
+                    wallet: WalletInfo {
+                        stake_address: w.stake_address.clone(),
+                        payment_address: w.payment_address.clone(),
+                        has_mnemonic_backup: true,
+                    },
+                    profile: read_profile_from_db(&state)?,
+                })
+            },
+            async move { cleanup_app.state::<AppState>().stop_active_profile().await },
+        )
         .await?;
     profile_ready(&ready_app);
     Ok(response)
@@ -318,101 +281,94 @@ pub async fn restore_profile_with_mnemonic(
     let cleanup_app = app.clone();
     let ready_app = app.clone();
     let response = operations
-        .activate(async move {
-            let state = app.state::<AppState>();
-            let username = crate::domain::identity::validate_username(&username)?;
-            let display_name = display_name.trim().to_string();
-            if display_name.is_empty() {
-                return Err("A display name is required to create a profile.".to_string());
-            }
-            validate_password(&password)?;
-            let AccountFields {
-                account_roles,
-                birthdate,
-                activation_state,
-            } = resolve_account_fields(roles, birthdate)?;
-            if state.active_id().is_some() {
-                return Err("lock the active profile before restoring a new one".to_string());
-            }
-
-            emit_progress(&app, "profile", "Reserving profile slot...");
-            let avatar = avatar.unwrap_or_default();
-            let paths = state
-                .profile_manager
-                .create_on_network(&display_name, avatar, &network_id)
-                .map_err(|e| e.to_string())?;
-
-            emit_progress(&app, "validate", "Validating recovery phrase...");
-            let paths_for_blocking = paths.clone();
-            let password_for_blocking = password.clone();
-            let mnemonic_for_blocking = mnemonic.clone();
-            let (ks, w) = tokio::task::spawn_blocking(move || {
-                let w = wallet::wallet_from_mnemonic(&mnemonic_for_blocking).map_err(|e| e.to_string())?;
-                #[allow(unused_mut)]
-                let mut ks = Keystore::create(&paths_for_blocking.vault_dir, &password_for_blocking)
-                    .map_err(|e| e.to_string())?;
-                ks.store_mnemonic(&mnemonic_for_blocking)
-                    .map_err(|e| e.to_string())?;
-                Ok::<_, String>((ks, w))
-            })
-            .await
-            .map_err(|e| format!("blocking task failed: {e}"))?
-            .map_err(|e: String| e)?;
-
-            emit_progress(&app, "db", "Opening encrypted database...");
-            state
-                .start_new_profile(paths.clone(), ks)
-                .await
-                .map_err(|e| format!("failed to bring profile online: {e}"))?;
-
-            {
-                let db_guard = state
-                    .db
-                    .lock()
-                    .map_err(|_| "database lock poisoned".to_string())?;
-                let db = db_guard.as_ref().ok_or("database not initialized")?;
-                db.conn()
-                    .execute(
-                        "INSERT OR REPLACE INTO local_identity (id, stake_address, payment_address, username, display_name, visibility, account_roles, birthdate, activation_state) \
-                         VALUES (1, ?1, ?2, ?3, ?4, 'public', ?5, ?6, ?7)",
-                        params![
-                            w.stake_address.clone(),
-                            w.payment_address.clone(),
-                            username.clone(),
-                            display_name.clone(),
-                            account_roles,
-                            birthdate,
-                            activation_state
-                        ],
-                    )
-                    .map_err(|e| e.to_string())?;
-
-                cache_local_did(db.conn(), &w)?;
-
-                if let Some(b) = &birthdate {
-                    issue_birthdate_vc(db.conn(), &crate::credentials::Issuer::from_wallet(&w), b)?;
+        .activate(
+            async move {
+                let state = app.state::<AppState>();
+                let username = crate::domain::identity::validate_username(&username)?;
+                let display_name = display_name.trim().to_string();
+                if display_name.is_empty() {
+                    return Err("A display name is required to create a profile.".to_string());
                 }
-            }
+                validate_password(&password)?;
+                let AccountFields {
+                    account_roles,
+                    birthdate,
+                    activation_state,
+                } = resolve_account_fields(roles, birthdate)?;
+                if state.active_id().is_some() {
+                    return Err("lock the active profile before restoring a new one".to_string());
+                }
 
-            emit_progress(&app, "content", "Preparing bundled courses and plugins...");
-            crate::commands::demo_courses::install_for_profile(&state).await?;
+                emit_progress(&app, "profile", "Reserving profile slot...");
+                let avatar = avatar.unwrap_or_default();
+                let paths = state
+                    .profile_manager
+                    .create_on_network(&display_name, avatar, &network_id)
+                    .map_err(|e| e.to_string())?;
 
-            state
-                .profile_manager
-                .touch_unlocked(&paths.id)
-                .map_err(|e| e.to_string())?;
+                emit_progress(&app, "validate", "Validating recovery phrase...");
+                let paths_for_blocking = paths.clone();
+                let password_for_blocking = password.clone();
+                let mnemonic_for_blocking = mnemonic.clone();
+                let (ks, w) = tokio::task::spawn_blocking(move || {
+                    let w = wallet::wallet_from_mnemonic(&mnemonic_for_blocking)
+                        .map_err(|e| e.to_string())?;
+                    #[allow(unused_mut)]
+                    let mut ks =
+                        Keystore::create(&paths_for_blocking.vault_dir, &password_for_blocking)
+                            .map_err(|e| e.to_string())?;
+                    ks.store_mnemonic(&mnemonic_for_blocking)
+                        .map_err(|e| e.to_string())?;
+                    Ok::<_, String>((ks, w))
+                })
+                .await
+                .map_err(|e| format!("blocking task failed: {e}"))?
+                .map_err(|e: String| e)?;
 
-            emit_progress(&app, "done", "Profile restored");
+                emit_progress(&app, "db", "Opening encrypted database...");
+                state
+                    .start_new_profile(paths.clone(), ks)
+                    .await
+                    .map_err(|e| format!("failed to bring profile online: {e}"))?;
 
-            Ok(UnlockProfileResponse {
-                wallet: WalletInfo {
-                    stake_address: w.stake_address.clone(),
-                    payment_address: w.payment_address.clone(),
-                    has_mnemonic_backup: true,
-                },
-                profile: read_profile_from_db(&state)?,
-            })
-        }, async move { cleanup_app.state::<AppState>().stop_active_profile().await })
+                {
+                    let db_guard = state
+                        .db
+                        .lock()
+                        .map_err(|_| "database lock poisoned".to_string())?;
+                    let db = db_guard.as_ref().ok_or("database not initialized")?;
+                    store_identity(
+                        db.conn(),
+                        &w,
+                        &username,
+                        &display_name,
+                        &account_roles,
+                        birthdate.as_deref(),
+                        &activation_state,
+                    )?;
+                }
+
+                emit_progress(&app, "content", "Preparing bundled courses and plugins...");
+                crate::commands::demo_courses::install_for_profile(&state).await?;
+
+                state
+                    .profile_manager
+                    .touch_unlocked(&paths.id)
+                    .map_err(|e| e.to_string())?;
+
+                emit_progress(&app, "done", "Profile restored");
+
+                Ok(UnlockProfileResponse {
+                    wallet: WalletInfo {
+                        stake_address: w.stake_address.clone(),
+                        payment_address: w.payment_address.clone(),
+                        has_mnemonic_backup: true,
+                    },
+                    profile: read_profile_from_db(&state)?,
+                })
+            },
+            async move { cleanup_app.state::<AppState>().stop_active_profile().await },
+        )
         .await?;
     profile_ready(&ready_app);
     Ok(response)
@@ -619,17 +575,6 @@ pub async fn delete_profile(app: AppHandle, id: String, password: String) -> Res
             state.profile_manager.delete(&id).map_err(|e| e.to_string())
         })
         .await
-}
-
-fn cache_local_did(conn: &rusqlite::Connection, w: &wallet::Wallet) -> Result<(), String> {
-    crate::settings::SettingsStore::set(
-        conn,
-        crate::settings::registry::keys::IDENTITY_LOCAL_DID,
-        w.did.as_str().to_string(),
-    )
-    .map_err(|e| e.to_string())?;
-    crate::crypto::did::store_did_document(conn, w.did_long.as_str()).map_err(|e| e.to_string())?;
-    Ok(())
 }
 
 fn read_profile_from_db(state: &State<'_, AppState>) -> Result<Option<Identity>, String> {
