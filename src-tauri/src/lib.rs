@@ -463,14 +463,14 @@ impl AppState {
             guard.as_ref().map(db::Database::activation)
         }
         .unwrap_or_default();
-        let mut guard = self.active.write().map_err(|e| e.to_string())?;
         log::info!("profile {} initialized", paths.id);
-        *guard = Some(ActiveProfile {
+        let profile = ActiveProfile {
             id: paths.id.clone(),
             paths,
             offline_family_session,
             activation,
-        });
+        };
+        *self.active.write().map_err(|e| e.to_string())? = Some(profile);
         self.renew_activation()
     }
 
