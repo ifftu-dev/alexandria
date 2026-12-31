@@ -225,7 +225,9 @@ mod tests {
         assert!(manifest.contains(r#"android:dataExtractionRules="@xml/data_extraction_rules""#));
 
         // A plugin's manifest declares rules of its own; the app's must win.
-        assert!(manifest.contains(r#"tools:replace="android:dataExtractionRules""#));
+        assert!(manifest.contains(r#"android:fullBackupContent="false""#));
+        assert!(manifest
+            .contains(r#"tools:replace="android:fullBackupContent,android:dataExtractionRules""#));
 
         let rules =
             std::fs::read_to_string(main.join("res/xml/data_extraction_rules.xml")).unwrap();

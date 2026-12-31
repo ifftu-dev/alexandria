@@ -41,8 +41,9 @@
          brings rules of its own, which only cover its own store. -->
     <application
         android:allowBackup="false"
+        android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        tools:replace="android:dataExtractionRules"
+        tools:replace="android:fullBackupContent,android:dataExtractionRules"
         android:icon="@mipmap/ic_launcher"
         android:label="${appLabel}"
         android:theme="@style/Theme.alexandria_node"
