@@ -37,13 +37,19 @@ use n0_future::{
 };
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
-use tracing::{Instrument, error_span, info, instrument};
+use tracing::{Instrument, debug, error_span, info};
 use web_transport_iroh::SessionError;
+
+mod membership;
+
+use membership::{ActiveCall, ActiveCalls, ProvenConnection};
+pub use membership::{CallSecret, MAX_UNPROVEN, PROOF_TIMEOUT};
 
 // moq-lite/moq-net "lite" ALPN. In moq-net 0.17 the per-version ALPN constants
 // are crate-private (`ALPN_LITE = "moql"`); both ends here are our own app, so
 // we pin the lite ALPN directly for the QUIC handshake and let moq-net's SETUP
-// negotiate the exact version after the connection is up.
+// negotiate the exact version once both ends have proven they share a call
+// (see `membership`).
 pub const ALPN: &[u8] = b"moql";
 
 #[stack_error(derive, add_meta, from_sources)]
@@ -59,6 +65,8 @@ pub enum Error {
     InternalConsistencyError(#[error(source)] LiveActorDiedError),
     #[error("failed to perform request")]
     Request(#[error(source, std_err)] iroh::endpoint::WriteError),
+    #[error("the two ends of the connection are not in the same call")]
+    NotAMember,
 }
 
 #[stack_error(derive, add_meta, from_sources)]
@@ -82,41 +90,116 @@ impl From<mpsc::error::SendError<ActorMessage>> for LiveActorDiedError {
     }
 }
 
+/// Media sessions on one endpoint. Media only ever moves inside a call: join
+/// one with [`Self::join`] to publish or subscribe.
 #[derive(Debug, Clone)]
 pub struct Moq {
-    tx: mpsc::Sender<ActorMessage>,
-    shutdown_token: CancellationToken,
-    /// Hands out publish generations, so an unpublish names exactly the
-    /// broadcast it withdraws and never a newer one under the same name.
-    publish_generation: Arc<AtomicU64>,
-    _actor_handle: Arc<AbortOnDropHandle<()>>,
+    endpoint: Endpoint,
+    calls: ActiveCalls,
+    next_call_id: Arc<AtomicU64>,
 }
 
 impl Moq {
     pub fn new(endpoint: Endpoint) -> Self {
-        let (tx, rx) = mpsc::channel(16);
-        let actor = Actor::new(endpoint);
-        let shutdown_token = actor.shutdown_token.clone();
-        let actor_task = n0_future::task::spawn(async move {
-            actor.run(rx).instrument(error_span!("LiveActor")).await
-        });
         Self {
-            shutdown_token,
+            calls: ActiveCalls::new(endpoint.id()),
+            endpoint,
+            next_call_id: Default::default(),
+        }
+    }
+
+    /// Enter the call `secret` belongs to. Until the returned handle ends the
+    /// call, incoming connections that prove they hold the same secret get a
+    /// session in it; every other incoming connection is closed.
+    pub fn join(&self, secret: CallSecret) -> MoqCall {
+        let id = self.next_call_id.fetch_add(1, Ordering::Relaxed);
+        let ended = CancellationToken::new();
+        let (tx, rx) = mpsc::channel(16);
+        let actor = Actor::new(self.endpoint.clone(), secret.clone());
+        let task = n0_future::task::spawn(
+            {
+                let ended = ended.clone();
+                async move {
+                    ended.run_until_cancelled(actor.run(rx)).await;
+                }
+            }
+            .instrument(error_span!("LiveActor")),
+        );
+        self.calls.add(ActiveCall {
+            id,
+            secret,
+            sessions: tx.clone(),
+            ended: ended.clone(),
+        });
+        MoqCall {
             tx,
-            publish_generation: Arc::new(AtomicU64::new(0)),
-            _actor_handle: Arc::new(AbortOnDropHandle::new(actor_task)),
+            publish_generation: Default::default(),
+            membership: Arc::new(Membership {
+                id,
+                calls: self.calls.clone(),
+                ended,
+                _actor: AbortOnDropHandle::new(task),
+            }),
         }
     }
 
     pub fn protocol_handler(&self) -> MoqProtocolHandler {
         MoqProtocolHandler {
-            tx: self.tx.clone(),
+            calls: self.calls.clone(),
         }
     }
+}
 
-    /// Offer `producer` to every current and future session under `name`.
+/// This endpoint's place in one call. Dropping it ends the call here.
+#[derive(Debug)]
+struct Membership {
+    id: u64,
+    calls: ActiveCalls,
+    ended: CancellationToken,
+    _actor: AbortOnDropHandle<()>,
+}
+
+impl Membership {
+    fn end(&self) {
+        self.calls.remove(self.id);
+        self.ended.cancel();
+    }
+}
+
+impl Drop for Membership {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
+/// A call this endpoint is in. Everything published here reaches only the
+/// call's own sessions. The call ends here on [`Self::end`], or when the last
+/// clone drops.
+#[derive(Debug, Clone)]
+pub struct MoqCall {
+    tx: mpsc::Sender<ActorMessage>,
+    /// Hands out publish generations, so an unpublish names exactly the
+    /// broadcast it withdraws and never a newer one under the same name.
+    publish_generation: Arc<AtomicU64>,
+    membership: Arc<Membership>,
+}
+
+impl MoqCall {
+    /// Leave the call: stop admitting connections to it and close every
+    /// session it has.
+    pub fn end(&self) {
+        self.membership.end();
+    }
+
+    /// Wait until the call has ended here.
+    pub async fn ended(&self) {
+        self.membership.ended.cancelled().await;
+    }
+
+    /// Offer `producer` to every current and future session of this call
+    /// under `name`.
     ///
-    /// Returns the publish generation; pass it to [`Self::unpublish`] to
+    /// Returns the publish generation; pass it to [`Self::try_unpublish`] to
     /// withdraw this broadcast without touching a newer one of the same name.
     /// The actor keeps only a consumer, so the broadcast also ends on its own
     /// when the caller drops its last producer.
@@ -134,20 +217,8 @@ impl Moq {
     }
 
     /// Stop offering the broadcast published as `generation` under `name` to
-    /// new sessions. Sessions already serving it stop when its producers drop.
-    pub async fn unpublish(&self, name: impl ToString, generation: u64) -> Result<()> {
-        self.tx
-            .send(ActorMessage::Unpublish {
-                broadcast_name: name.to_string(),
-                generation,
-            })
-            .await
-            .std_context("live actor died")?;
-        Ok(())
-    }
-
-    /// [`Self::unpublish`] without waiting, for teardown paths that cannot
-    /// await (a `Drop`). Gives up if the actor's queue is full or gone.
+    /// new sessions, without waiting. Sessions already serving it stop when
+    /// its producers drop. Gives up if the actor's queue is full or gone.
     pub fn try_unpublish(&self, name: impl ToString, generation: u64) {
         self.tx
             .try_send(ActorMessage::Unpublish {
@@ -170,8 +241,8 @@ impl Moq {
         reply_rx.await.unwrap_or_default()
     }
 
+    /// Open (or reuse) a session to `remote`, which must be in this call.
     pub async fn connect(&self, remote: impl Into<EndpointAddr>) -> Result<MoqSession, AnyError> {
-        // MoqSession::connect(&self.endpoint, addr).await
         let (reply, reply_rx) = oneshot::channel();
         self.tx
             .send(ActorMessage::Connect {
@@ -185,24 +256,25 @@ impl Moq {
             .map_err(|_| LiveActorDiedError)?
             .map_err(|err| anyerr!(err))
     }
-
-    pub fn shutdown(&self) {
-        self.shutdown_token.cancel();
-    }
 }
 
 #[derive(Debug, Clone)]
 pub struct MoqProtocolHandler {
-    tx: mpsc::Sender<ActorMessage>,
+    calls: ActiveCalls,
 }
 
 impl MoqProtocolHandler {
     async fn handle_connection(&self, connection: Connection) -> Result<(), Error> {
-        info!(remote = %connection.remote_id().fmt_short(), "accepted");
-        let session = web_transport_iroh::Session::raw(connection);
-        let session = MoqSession::session_accept(session).await?;
-        self.tx
-            .send(ActorMessage::HandleSession { session })
+        let (proven, call) = self.calls.admit(connection).await?;
+        // The call can end while the session is still being set up.
+        let session = call
+            .ended
+            .run_until_cancelled(MoqSession::accept(&proven))
+            .await
+            .ok_or_else(|| e!(Error::NotAMember))??;
+        info!(remote = %session.remote_id().fmt_short(), "accepted");
+        call.sessions
+            .send(ActorMessage::HandleSession { session, proven })
             .await
             .map_err(LiveActorDiedError::from)?;
         Ok(())
@@ -211,9 +283,10 @@ impl MoqProtocolHandler {
 
 impl ProtocolHandler for MoqProtocolHandler {
     async fn accept(&self, connection: Connection) -> Result<(), iroh::protocol::AcceptError> {
-        self.handle_connection(connection)
-            .await
-            .map_err(AnyError::from)?;
+        let remote = connection.remote_id();
+        if let Err(err) = self.handle_connection(connection).await {
+            debug!(remote = %remote.fmt_short(), "refused: {err:#}");
+        }
         Ok(())
     }
 }
@@ -249,6 +322,7 @@ impl ProtocolHandler for MoqProtocolHandler {
 //     }
 // }
 
+/// A media session with a member of the same call.
 #[derive(Clone)]
 pub struct MoqSession {
     wt_session: web_transport_iroh::Session,
@@ -264,19 +338,8 @@ pub struct MoqSession {
 }
 
 impl MoqSession {
-    #[instrument(skip_all, fields(remote=tracing::field::Empty))]
-    pub async fn connect(
-        endpoint: &Endpoint,
-        remote_addr: impl Into<EndpointAddr>,
-    ) -> Result<Self, Error> {
-        let addr = remote_addr.into();
-        tracing::Span::current().record("remote", tracing::field::display(addr.id.fmt_short()));
-        let connection = endpoint.connect(addr, ALPN).await?;
-        let wt_session = web_transport_iroh::Session::raw(connection);
-        Self::session_connect(wt_session).await
-    }
-
-    pub async fn session_connect(wt_session: web_transport_iroh::Session) -> Result<Self, Error> {
+    async fn connect(proven: &ProvenConnection) -> Result<Self, Error> {
+        let wt_session = web_transport_iroh::Session::raw(proven.connection().clone());
         let publish = Origin::random().produce();
         let subscribe = Origin::random().produce();
         let subscribe_consumer = subscribe.consume();
@@ -295,7 +358,8 @@ impl MoqSession {
         })
     }
 
-    pub async fn session_accept(wt_session: web_transport_iroh::Session) -> Result<Self, Error> {
+    async fn accept(proven: &ProvenConnection) -> Result<Self, Error> {
+        let wt_session = web_transport_iroh::Session::raw(proven.connection().clone());
         let publish = Origin::random().produce();
         let subscribe = Origin::random().produce();
         let subscribe_consumer = subscribe.consume();
@@ -351,6 +415,7 @@ impl MoqSession {
 enum ActorMessage {
     HandleSession {
         session: MoqSession,
+        proven: ProvenConnection,
     },
     PublishBroadcast {
         broadcast_name: BroadcastName,
@@ -372,11 +437,12 @@ enum ActorMessage {
 
 type BroadcastName = String;
 
-#[derive()]
+/// Runs one call. Dropping it closes every connection the call has, because
+/// the tasks it owns hold them.
 #[allow(clippy::type_complexity)]
 struct Actor {
     endpoint: Endpoint,
-    shutdown_token: CancellationToken,
+    secret: CallSecret,
     /// What this endpoint offers, by name, with the generation that put it
     /// there. Publishing a name again replaces the entry; the generation lets
     /// the replaced broadcast's close leave the new one alone.
@@ -395,14 +461,14 @@ struct Actor {
         Result<(), web_transport_iroh::SessionError>,
     )>,
     pending_connects: HashMap<EndpointId, Vec<oneshot::Sender<Result<MoqSession, Arc<AnyError>>>>>,
-    pending_connect_tasks: JoinSet<(EndpointId, Result<MoqSession, AnyError>)>,
+    pending_connect_tasks: JoinSet<(EndpointId, Result<(MoqSession, ProvenConnection), AnyError>)>,
 }
 
 impl Actor {
-    pub fn new(endpoint: Endpoint) -> Self {
+    pub fn new(endpoint: Endpoint, secret: CallSecret) -> Self {
         Self {
             endpoint,
-            shutdown_token: CancellationToken::new(),
+            secret,
             publishing: Default::default(),
             publishing_closed_futs: Default::default(),
             sessions: Default::default(),
@@ -436,9 +502,9 @@ impl Actor {
                 Some(res) = self.pending_connect_tasks.join_next(), if !self.pending_connect_tasks.is_empty() => {
                     let (endpoint_id, res) = res.expect("connect task panicked");
                     match res {
-                        Ok(session) => {
+                        Ok((session, proven)) => {
                             info!(remote=%endpoint_id.fmt_short(), "connected");
-                            self.handle_incoming_session(session);
+                            self.handle_incoming_session(session, proven);
                         }
                         Err(err) => {
                             info!(remote=%endpoint_id.fmt_short(), "connect failed: {err:#}");
@@ -457,7 +523,9 @@ impl Actor {
 
     fn handle_message(&mut self, msg: ActorMessage) {
         match msg {
-            ActorMessage::HandleSession { session: msg } => self.handle_incoming_session(msg),
+            ActorMessage::HandleSession { session, proven } => {
+                self.handle_incoming_session(session, proven)
+            }
             ActorMessage::PublishBroadcast {
                 broadcast_name: name,
                 producer,
@@ -479,7 +547,7 @@ impl Actor {
         }
     }
 
-    fn handle_incoming_session(&mut self, session: MoqSession) {
+    fn handle_incoming_session(&mut self, session: MoqSession, proven: ProvenConnection) {
         tracing::info!("handle new incoming session");
         let remote = session.remote_id();
         for (name, (_, broadcast)) in self.publishing.iter() {
@@ -492,18 +560,11 @@ impl Actor {
             reply.send(Ok(session.clone())).ok();
         }
 
-        let shutdown = self.shutdown_token.child_token();
         self.session_tasks.spawn(async move {
-            let res = tokio::select! {
-                _ = shutdown.cancelled() => {
-                    #[allow(clippy::useless_conversion)]
-                    session.close(0u32.into(), b"cancelled");
-                    Ok(())
-                }
-                result = session.closed() => match result {
-                    SessionError::ConnectionError(ConnectionError::LocallyClosed) => Ok(()),
-                    err => Err(err)
-                },
+            let _proven = proven;
+            let res = match session.closed().await {
+                SessionError::ConnectionError(ConnectionError::LocallyClosed) => Ok(()),
+                err => Err(err),
             };
             (remote, session_id, res)
         });
@@ -558,11 +619,14 @@ impl Actor {
             }
             hash_map::Entry::Vacant(entry) => {
                 let endpoint = self.endpoint.clone();
+                let secret = self.secret.clone();
                 self.pending_connect_tasks.spawn(async move {
-                    let res = MoqSession::connect(&endpoint, remote)
-                        .await
-                        .map_err(Into::into);
-                    (remote_id, res)
+                    let connect = async {
+                        let proven = ProvenConnection::dial(&endpoint, remote, &secret).await?;
+                        let session = MoqSession::connect(&proven).await?;
+                        Ok::<_, Error>((session, proven))
+                    };
+                    (remote_id, connect.await.map_err(Into::into))
                 });
                 entry.insert(Default::default()).push(reply);
             }

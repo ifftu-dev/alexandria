@@ -21,8 +21,11 @@
 //! reconciliation). MoQ sessions are shared bidirectionally (a peer both
 //! publishes to and subscribes from the same session), so subscription repair
 //! never closes the underlying session. Each subscription attempt is numbered
-//! so a superseded one's result or close is ignored, and leaving the room
-//! withdraws what it published.
+//! so a superseded one's result or close is ignored.
+//!
+//! Media rides the room's own call: its [`RoomTicket`] carries the secret both
+//! ends of every MoQ connection prove they hold, and leaving the room closes
+//! those connections.
 //!
 //! Derived from n0-computer's `iroh-live` room layer (Apache-2.0/MIT), ported to
 //! iroh 1.0 and trimmed to the surface this app uses.
@@ -45,6 +48,7 @@ use tokio::sync::mpsc::{self, error::TryRecvError};
 use tracing::{Instrument, debug, error_span, info, warn};
 
 use crate::Live;
+use crate::live::Call;
 
 pub use self::ticket::RoomTicket;
 
@@ -66,6 +70,7 @@ pub struct RoomHandle {
     me: EndpointId,
     ticket: RoomTicket,
     tx: mpsc::Sender<ApiMessage>,
+    call: Call,
     _actor_handle: Arc<AbortOnDropHandle<()>>,
 }
 
@@ -78,6 +83,12 @@ impl RoomHandle {
     /// Observe transport/runtime termination without keeping a separate lease.
     pub async fn closed(&self) {
         self.tx.closed().await;
+    }
+
+    /// Leave the room now: close its media connections and stop its actor,
+    /// whatever other handles still exist.
+    pub fn leave(&self) {
+        self.call.end();
     }
 
     /// A ticket that points joiners at this endpoint as the bootstrap peer.
@@ -125,10 +136,11 @@ impl Room {
         let (actor_tx, actor_rx) = mpsc::channel(16);
         let (event_tx, event_rx) = mpsc::channel(16);
 
+        let call = live.join(ticket.secret.clone());
         let actor = Actor::new(
             endpoint.secret_key(),
             endpoint.clone(),
-            live,
+            call.clone(),
             event_tx,
             gossip,
             ticket.clone(),
@@ -144,6 +156,7 @@ impl Room {
                 ticket,
                 me: endpoint_id,
                 tx: actor_tx,
+                call,
                 _actor_handle: Arc::new(AbortOnDropHandle::new(actor_task)),
             },
             events: event_rx,
@@ -272,11 +285,11 @@ struct Actor {
     me: EndpointId,
     endpoint: Endpoint,
     _gossip: Gossip,
-    live: Live,
+    call: Call,
     active_subscribe: HashSet<BroadcastId>,
     active_publish: HashSet<String>,
     /// What this room published, with the generation the MoQ actor gave it,
-    /// so leaving withdraws exactly these and nothing newer.
+    /// so a replaced broadcast's close leaves the newer one announced.
     published: Attempts<String>,
     known_remote_broadcasts: HashMap<EndpointId, Vec<String>>,
     active_sessions: HashMap<BroadcastId, MoqSession>,
@@ -302,7 +315,7 @@ impl Actor {
     async fn new(
         me: &SecretKey,
         endpoint: Endpoint,
-        live: Live,
+        call: Call,
         event_tx: mpsc::Sender<RoomEvent>,
         gossip: Gossip,
         ticket: RoomTicket,
@@ -315,7 +328,7 @@ impl Actor {
         Ok(Self {
             me: me.public(),
             endpoint,
-            live,
+            call,
             _gossip: gossip,
             active_subscribe: Default::default(),
             active_publish: Default::default(),
@@ -351,8 +364,10 @@ impl Actor {
         presence_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         self.update_kv().await;
 
+        let call = self.call.clone();
         loop {
             tokio::select! {
+                _ = call.ended() => break,
                 Some(event) = updates.next() => {
                     match event {
                         Ok(Event::Received(msg)) => {
@@ -447,7 +462,7 @@ impl Actor {
                 // Hold the consumer inside the future: moq's `closed()` borrows
                 // `&self`, so it must outlive the await.
                 let closed_consumer = producer.consume();
-                let generation = match self.live.publish(name.clone(), producer).await {
+                let generation = match self.call.publish(name.clone(), producer).await {
                     Ok(generation) => generation,
                     Err(err) => {
                         warn!("failed to publish {name}: {err:#}");
@@ -455,7 +470,7 @@ impl Actor {
                     }
                 };
                 if let Some(&replaced) = self.published.current.get(&name) {
-                    self.live.try_unpublish(&name, replaced);
+                    self.call.try_unpublish(&name, replaced);
                 }
                 self.published.current.insert(name.clone(), generation);
                 self.active_publish.insert(name.clone());
@@ -520,7 +535,7 @@ impl Actor {
     /// anything still running for an earlier one is ignored when it lands.
     fn start_connect_and_subscribe(&mut self, id: BroadcastId, remote: EndpointId, name: String) {
         let attempt = self.attempts.begin(id.clone());
-        let live = self.live.clone();
+        let call = self.call.clone();
         let addr = self.peer_addrs.get(&remote).cloned().unwrap_or_else(|| {
             let mut addr = EndpointAddr::from(remote);
             let our_addr = self.endpoint.addr();
@@ -540,7 +555,7 @@ impl Actor {
             );
             let result = tokio::time::timeout(
                 Duration::from_secs(10),
-                live.connect_and_subscribe(addr, &name),
+                call.connect_and_subscribe(addr, &name),
             )
             .await;
             let session = match result {
@@ -660,15 +675,6 @@ impl Actor {
         }
     }
 
-    /// Withdraw everything this room published from the MoQ actor. Runs when
-    /// the room actor ends for any reason, including being aborted when the
-    /// last [`RoomHandle`] drops, so a left room never stays announced.
-    fn unpublish_all(&mut self) {
-        for (name, generation) in self.published.current.drain() {
-            self.live.try_unpublish(&name, generation);
-        }
-    }
-
     /// Drop peers whose presence has not been refreshed within the horizon.
     fn prune_expired_peers(&mut self) {
         let now = Instant::now();
@@ -686,8 +692,10 @@ impl Actor {
 }
 
 impl Drop for Actor {
+    /// The room actor ending for any reason, including being aborted when the
+    /// last [`RoomHandle`] drops, ends the call: a left room keeps no session.
     fn drop(&mut self) {
-        self.unpublish_all();
+        self.call.end();
     }
 }
 
@@ -730,9 +738,15 @@ mod ticket {
 
     use iroh::EndpointId;
     use iroh_gossip::TopicId;
+    use iroh_moq::CallSecret;
     use serde::{Deserialize, Serialize};
 
-    /// A shareable room join token: the gossip topic plus bootstrap peers.
+    /// A shareable room join token: the gossip topic, bootstrap peers and the
+    /// secret that makes its holder a member of the call.
+    ///
+    /// The topic names the room: gossip sends it to every peer it dials, and
+    /// the app stores and announces it as the room's id. Only `secret` admits
+    /// anyone to the media, and it never leaves the ticket.
     ///
     /// Encodes to the canonical `iroh-tickets` string form (KIND prefix +
     /// base32) via [`Display`]; parses back via [`FromStr`].
@@ -741,22 +755,16 @@ mod ticket {
     pub struct RoomTicket {
         pub bootstrap: Vec<EndpointId>,
         pub topic_id: TopicId,
+        pub secret: CallSecret,
     }
 
     impl RoomTicket {
-        /// Build a ticket for an explicit topic + bootstrap set.
-        pub fn new(topic_id: TopicId, bootstrap: impl IntoIterator<Item = EndpointId>) -> Self {
-            Self {
-                bootstrap: bootstrap.into_iter().collect(),
-                topic_id,
-            }
-        }
-
-        /// Generate a fresh room with a random topic and no bootstrap peers.
+        /// Generate a fresh room with a random topic and secret and no bootstrap peers.
         pub fn generate() -> Self {
             Self {
                 bootstrap: vec![],
                 topic_id: TopicId::from_bytes(rand::random()),
+                secret: CallSecret::generate(),
             }
         }
     }

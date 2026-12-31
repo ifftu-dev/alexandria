@@ -713,6 +713,33 @@ async fn device_events_and_route_changes_reach_the_running_call() {
     manager.shutdown().await.expect("cleanup");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn leaving_a_call_closes_its_media_connections() {
+    let book = MemoryLookup::new();
+    let (host_node, guest_node) = (Node::bind(&book).await, Node::bind(&book).await);
+    let (host, _) = manager();
+    let records = MemoryRecords::migrated();
+    let ticket: live::rooms::RoomTicket = host
+        .create_room(
+            request("Host", CallKind::Tutoring, None),
+            host_node.network(),
+            &records,
+        )
+        .await
+        .expect("create")
+        .parse()
+        .expect("ticket");
+
+    let host_id = host_node.endpoint.id();
+    let guest = guest_node.live.moq.join(ticket.secret);
+    let session = bounded("a member connects", guest.connect(host_id))
+        .await
+        .expect("a member connects");
+    host.leave_room(&records).await.expect("leave");
+    bounded("the session closes", session.closed()).await;
+    assert!(guest.connect(host_id).await.is_err());
+}
+
 fn classroom_request(classroom: &str) -> RoomRequest {
     RoomRequest {
         classroom_call: Some(super::call_kind::ClassroomCallRow {

@@ -7194,10 +7194,13 @@ dependencies = [
 name = "iroh-moq"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "iroh",
  "moq-lite",
  "n0-error 1.0.3",
  "n0-future",
+ "rand 0.9.5",
+ "serde",
  "tokio",
  "tokio-util",
  "tracing",
@@ -8418,6 +8421,7 @@ checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
 name = "live"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "derive_more",
  "iroh",
  "iroh-gossip",
@@ -8432,6 +8436,7 @@ dependencies = [
  "serde",
  "tokio",
  "tracing",
+ "web-transport-iroh",
 ]
 
 [[package]]

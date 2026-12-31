@@ -1,13 +1,14 @@
 //! [`Live`] — a thin MoQ facade over [`iroh_moq::Moq`].
 //!
-//! Wraps connect / subscribe / publish so the room actor and the app share one
-//! MoQ handle bound to the process-wide iroh [`Endpoint`]. `connect_and_subscribe`
-//! never closes the shared session; the room layer retries on it.
+//! The app holds one [`Live`] bound to the process-wide iroh [`Endpoint`]. Each
+//! room joins its own [`Call`] on it, and connects, subscribes and publishes
+//! only there. `connect_and_subscribe` never closes the shared session; the room
+//! layer retries on it.
 
 use std::time::Duration;
 
 use iroh::{Endpoint, EndpointAddr};
-use iroh_moq::{Moq, MoqProtocolHandler, MoqSession};
+use iroh_moq::{CallSecret, Moq, MoqCall, MoqProtocolHandler, MoqSession};
 use moq_lite::{BroadcastConsumer, BroadcastProducer};
 use moq_media::subscribe::SubscribeBroadcast;
 use n0_error::Result;
@@ -27,9 +28,38 @@ impl Live {
         }
     }
 
+    /// The MoQ [`ProtocolHandler`](iroh::protocol::ProtocolHandler) to register
+    /// on the iroh router under [`crate::ALPN`].
+    pub fn protocol_handler(&self) -> MoqProtocolHandler {
+        self.moq.protocol_handler()
+    }
+
+    /// Enter the call `secret` belongs to; see [`Moq::join`].
+    pub(crate) fn join(&self, secret: CallSecret) -> Call {
+        Call(self.moq.join(secret))
+    }
+}
+
+/// One call's media: connections, subscriptions and broadcasts reach only
+/// peers that hold the same secret. Ends with [`Self::end`], or when the last
+/// clone drops.
+#[derive(Clone)]
+pub(crate) struct Call(MoqCall);
+
+impl Call {
+    /// Leave the call and close its sessions.
+    pub fn end(&self) {
+        self.0.end();
+    }
+
+    /// Wait until the call has ended here.
+    pub async fn ended(&self) {
+        self.0.ended().await;
+    }
+
     /// Open (or reuse) a MoQ session to `remote`.
     pub async fn connect(&self, remote: impl Into<EndpointAddr>) -> Result<MoqSession> {
-        self.moq.connect(remote).await
+        self.0.connect(remote).await
     }
 
     /// Connect to `remote` and subscribe to a named broadcast.
@@ -90,26 +120,15 @@ impl Live {
         }
     }
 
-    /// The MoQ [`ProtocolHandler`](iroh::protocol::ProtocolHandler) to register
-    /// on the iroh router under [`crate::ALPN`].
-    pub fn protocol_handler(&self) -> MoqProtocolHandler {
-        self.moq.protocol_handler()
-    }
-
     /// Publish a broadcast under `name`. Returns the publish generation that
-    /// [`Self::unpublish`] takes.
+    /// [`Self::try_unpublish`] takes.
     pub async fn publish(&self, name: impl ToString, producer: BroadcastProducer) -> Result<u64> {
-        self.moq.publish(name, producer).await
+        self.0.publish(name, producer).await
     }
 
     /// Withdraw the broadcast published as `generation` under `name`, without
     /// waiting. Safe to call from `Drop`.
     pub fn try_unpublish(&self, name: impl ToString, generation: u64) {
-        self.moq.try_unpublish(name, generation);
-    }
-
-    /// Tear down the MoQ session actor.
-    pub fn shutdown(&self) {
-        self.moq.shutdown();
+        self.0.try_unpublish(name, generation);
     }
 }
