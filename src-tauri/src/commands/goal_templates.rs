@@ -370,6 +370,7 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
             "CREATE TABLE skills (id TEXT PRIMARY KEY, name TEXT, synonyms TEXT);
+             CREATE TABLE council_taxonomy (item_id TEXT PRIMARY KEY, hidden INTEGER);
              CREATE TABLE goal_templates (id TEXT PRIMARY KEY, kind TEXT, key TEXT, label TEXT,
                 board TEXT, grade TEXT, skill_ids TEXT, taxonomy_version TEXT, ratified INTEGER);
              INSERT INTO skills VALUES ('skill_js','JavaScript','js,node.js');

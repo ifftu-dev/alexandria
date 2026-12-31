@@ -113,21 +113,18 @@ pub fn create(manager: &ProfileManager, password: &str, short: bool, now: i64) -
         .collect::<Result<Vec<_>>>()?;
     let keys: Vec<_> = wallets.iter().map(|w| w.hybrid_signing_key()).collect();
     let charters = found(&keys, short, now)?;
-    let mut created = Vec::new();
-    let result = PEOPLE
-        .iter()
-        .zip(&wallets)
-        .try_for_each(|(person, wallet)| {
-            let paths = manager
-                .create_prepared(person.name, |paths| {
-                    prepare(paths, password, person, wallet, &charters, now)
-                })
-                .map_err(|e| CouncilError::Storage(e.to_string()))?;
-            created.push(paths.id);
-            Ok(())
+    let created = manager
+        .create_prepared(&PEOPLE.map(|p| p.name), |i, paths| {
+            prepare(paths, password, &PEOPLE[i], &wallets[i], &charters, now)
         })
-        .and_then(|()| mailbox::leave(manager.app_data_dir(), &charters));
+        .map_err(|e| CouncilError::Storage(e.to_string()))?;
+    let result = mailbox::leave(manager.app_data_dir(), &charters);
     if result.is_err() {
+        for charter in &charters {
+            if let Err(e) = mailbox::clear(manager.app_data_dir(), &charter.council_id) {
+                log::error!("could not remove a half-made council: {e}");
+            }
+        }
         for id in created {
             if let Err(e) = manager.delete(&id) {
                 log::error!("could not remove a half-made test profile: {e}");

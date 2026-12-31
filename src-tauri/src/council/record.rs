@@ -11,6 +11,7 @@ use crate::domain::council::*;
 /// Largest record accepted from a peer or the device mailbox. A charter with
 /// five long-form DIDs is the biggest honest one.
 pub const MAX_RECORD_BYTES: usize = 128 * 1024;
+const MAX_OTHER_BYTES: usize = 48 * 1024;
 pub const MAX_SUMMARY_CHARS: usize = 2000;
 pub const MAX_COMMENT_CHARS: usize = 4000;
 pub const MAX_NAME_CHARS: usize = 80;
@@ -72,8 +73,18 @@ impl CouncilRecord {
         )
     }
 
+    /// Charters sort before everything else, so reading or sending records in
+    /// id order introduces a council before what belongs to it.
     pub fn id(&self) -> Result<String> {
-        Ok(hash(&self.signing_bytes()?))
+        Ok(self.id_of(&self.signing_bytes()?))
+    }
+
+    fn id_of(&self, bytes: &[u8]) -> String {
+        let kind = match self.body {
+            Body::Charter { .. } => 'c',
+            _ => 'r',
+        };
+        format!("{kind}{}", hash(bytes))
     }
 
     pub fn sign(
@@ -102,7 +113,11 @@ impl CouncilRecord {
     /// charter record brings its own.
     pub fn verify(&self, charter: Option<&Charter>, network_id: &str, now: i64) -> Result<String> {
         let bytes = self.signing_bytes()?;
-        if self.v != 1 || bytes.len() > MAX_RECORD_BYTES || self.at < 0 || self.at > now + 300 {
+        let max_bytes = match self.body {
+            Body::Charter { .. } => MAX_RECORD_BYTES,
+            _ => MAX_OTHER_BYTES,
+        };
+        if self.v != 1 || bytes.len() > max_bytes || self.at < 0 || self.at > now + 300 {
             return Err(CouncilError::BadRecord);
         }
         self.actor_name
@@ -124,7 +139,7 @@ impl CouncilRecord {
             if self.council_id != council_id(charter)? || self.actor != charter.members[0].did {
                 return Err(CouncilError::BadRecord);
             }
-            return Ok(hash(&bytes));
+            return Ok(self.id_of(&bytes));
         }
         let charter = charter.ok_or(CouncilError::NotFound)?;
         let member = charter.members.iter().any(|m| m.did == self.actor);
@@ -160,7 +175,7 @@ impl CouncilRecord {
             Body::Charter { .. } => false,
         };
         if allowed {
-            Ok(hash(&bytes))
+            Ok(self.id_of(&bytes))
         } else {
             Err(CouncilError::BadRecord)
         }
@@ -230,7 +245,7 @@ fn change_ok(change: &Change) -> bool {
 }
 
 pub fn pass_percent_ok(percent: u32) -> bool {
-    PASS_PERCENT.contains(&percent) && percent % 5 == 0
+    PASS_PERCENT.contains(&percent) && percent.is_multiple_of(5)
 }
 
 /// Trimmed, not empty, no control characters except line breaks, and bounded.

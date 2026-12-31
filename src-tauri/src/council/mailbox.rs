@@ -5,7 +5,7 @@
 //! to the app's folder can write here, so records are checked on the way in
 //! exactly as if they came from the network.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
@@ -15,15 +15,20 @@ use crate::domain::council::CouncilRecord;
 
 /// More files than honest use can produce. Past this, new ones are ignored.
 const MAX_FILES: usize = 50_000;
+/// New records read in one go. The next exchange continues.
+const MAX_NEW: usize = 5_000;
+/// Records held in memory at a time.
+const BATCH: usize = 64;
 
 fn folder(app_data_dir: &Path) -> Result<PathBuf> {
     Ok(app_data_dir.join("council-mailbox").join(network()?))
 }
 
-fn files(folder: &Path) -> Result<Vec<(String, PathBuf)>> {
+/// Records by id, which puts charters first.
+fn files(folder: &Path) -> Result<BTreeMap<String, PathBuf>> {
     let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
         Err(e) => return Err(e.into()),
     };
     Ok(entries
@@ -44,16 +49,32 @@ fn files(folder: &Path) -> Result<Vec<(String, PathBuf)>> {
 /// has. Returns how many were new here.
 pub fn exchange(conn: &Connection, app_data_dir: &Path, now: i64) -> Result<usize> {
     let folder = folder(app_data_dir)?;
-    let files = files(&folder)?;
-    let held = record_ids(conn)?;
-    let there: BTreeSet<_> = files.iter().map(|(id, _)| id.clone()).collect();
-    let incoming: Vec<_> = files
-        .iter()
-        .filter(|(id, _)| !held.contains(id))
-        .filter_map(|(_, path)| read(path))
+    let mut files = files(&folder)?;
+    let held = record_ids(conn, &[])?;
+    let unread: Vec<_> = files
+        .keys()
+        .filter(|id| !held.contains(*id))
+        .take(MAX_NEW)
+        .cloned()
         .collect();
-    let added = super::ingest_all(conn, &incoming, now)?;
-    let missing: Vec<_> = held.difference(&there).collect();
+    let mut added = 0;
+    for batch in unread.chunks(BATCH) {
+        let mut records = Vec::with_capacity(batch.len());
+        for id in batch {
+            match read(&files[id]).filter(|record| record.id().is_ok_and(|real| real == *id)) {
+                Some(record) => records.push(record),
+                // Not the record its name says. Out of the way, so a profile
+                // that holds the real one leaves it again.
+                None => {
+                    if let Some(path) = files.remove(id) {
+                        let _ = std::fs::remove_file(path);
+                    }
+                }
+            }
+        }
+        added += super::ingest_all(conn, &records, now)?;
+    }
+    let missing: Vec<_> = held.iter().filter(|id| !files.contains_key(*id)).collect();
     write(&folder, &records_by_id(conn, missing)?)?;
     Ok(added)
 }
@@ -91,7 +112,7 @@ fn write(folder: &Path, records: &[CouncilRecord]) -> Result<()> {
 
 /// Remove one council's records, so a new profile does not find them.
 pub fn clear(app_data_dir: &Path, council_id: &str) -> Result<()> {
-    for (_, path) in files(&folder(app_data_dir)?)? {
+    for path in files(&folder(app_data_dir)?)?.into_values() {
         if read(&path).is_some_and(|record| record.council_id == council_id) {
             std::fs::remove_file(path)?;
         }

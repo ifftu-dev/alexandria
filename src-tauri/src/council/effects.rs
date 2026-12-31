@@ -5,7 +5,7 @@
 //! question bank keep their own rows and values, so nothing that names them
 //! changes, and leaving a council restores them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -49,7 +49,9 @@ pub fn rebuild(conn: &Connection) -> Result<()> {
     passed.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
 
     let mut marks = BTreeMap::new();
-    let mut shown = Vec::new();
+    // Worked out from the decisions alone, never from what an earlier run
+    // stored, so every profile with the same records shows the same entries.
+    let mut shown = BTreeSet::new();
     for (_, _, council_id, field_id, change) in passed {
         match change {
             Change::PassMark {
@@ -62,7 +64,8 @@ pub fn rebuild(conn: &Connection) -> Result<()> {
                 }
             }
             Change::Subject { name } => {
-                shown.extend(add_subject(conn, &council_id, &field_id, &name)?);
+                let id = add_subject(conn, &council_id, &field_id, &name, &shown)?;
+                shown.extend(id);
             }
             Change::Skill {
                 name,
@@ -70,14 +73,16 @@ pub fn rebuild(conn: &Connection) -> Result<()> {
                 prerequisite_id,
                 ..
             } => {
-                shown.extend(add_skill(
+                let id = add_skill(
                     conn,
                     &council_id,
                     &field_id,
                     &subject_id,
                     &name,
                     prerequisite_id.as_deref(),
-                )?);
+                    &shown,
+                )?;
+                shown.extend(id);
             }
         }
     }
@@ -113,13 +118,32 @@ fn bank_field(conn: &Connection, bank_id: &str) -> Result<Option<String>> {
         .optional()?)
 }
 
-/// Whether `name` is already listed under `parent_id` by another row.
+/// Every council entry this profile shows now.
+fn currently_shown(conn: &Connection) -> Result<BTreeSet<String>> {
+    let mut stmt = conn.prepare("SELECT item_id FROM council_taxonomy WHERE hidden = 0")?;
+    let ids = stmt
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(ids)
+}
+
+/// Whether an entry is in the skill map: built in, or one of `shown`.
+fn in_map(conn: &Connection, id: &str, shown: &BTreeSet<String>) -> Result<bool> {
+    Ok(shown.contains(id)
+        || !conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM council_taxonomy WHERE item_id = ?1)",
+            [id],
+            |r| r.get::<_, bool>(0),
+        )?)
+}
+
+/// Whether `name` is already listed under `parent_id`.
 fn name_taken(
     conn: &Connection,
     kind: &str,
     parent_id: &str,
     name: &str,
-    own_id: &str,
+    shown: &BTreeSet<String>,
 ) -> Result<bool> {
     let sql = if kind == "skill" {
         "SELECT id, name FROM skills WHERE subject_id = ?1"
@@ -134,7 +158,7 @@ fn name_taken(
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let wanted = fold(name);
     for (id, existing) in rows {
-        if id != own_id && fold(&existing) == wanted && !hidden(conn, &id)? {
+        if fold(&existing) == wanted && in_map(conn, &id, shown)? {
             return Ok(true);
         }
     }
@@ -159,11 +183,32 @@ fn subject_field(conn: &Connection, subject_id: &str) -> Result<Option<(String, 
         .optional()?)
 }
 
+/// A skill's name, if it is in the skill map under this subject field.
+fn skill_name(
+    conn: &Connection,
+    skill_id: &str,
+    field_id: &str,
+    shown: &BTreeSet<String>,
+) -> Result<Option<String>> {
+    if !in_map(conn, skill_id, shown)? {
+        return Ok(None);
+    }
+    Ok(conn
+        .query_row(
+            "SELECT sk.name FROM skills sk JOIN subjects s ON s.id = sk.subject_id
+              WHERE sk.id = ?1 AND s.subject_field_id = ?2",
+            [skill_id, field_id],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
 fn add_subject(
     conn: &Connection,
     council_id: &str,
     field_id: &str,
     name: &str,
+    shown: &BTreeSet<String>,
 ) -> Result<Option<String>> {
     let id = item_id("subject", council_id, field_id, name);
     let field: bool = conn.query_row(
@@ -171,7 +216,7 @@ fn add_subject(
         [field_id],
         |r| r.get(0),
     )?;
-    if !field || name_taken(conn, "subject", field_id, name, &id)? {
+    if !field || name_taken(conn, "subject", field_id, name, shown)? {
         return Ok(None);
     }
     conn.execute(
@@ -189,11 +234,15 @@ fn add_skill(
     subject_id: &str,
     name: &str,
     prerequisite_id: Option<&str>,
+    shown: &BTreeSet<String>,
 ) -> Result<Option<String>> {
     let id = item_id("skill", council_id, subject_id, name);
     // An older app may not have the subject yet; the skill joins when it does.
     let in_field = subject_field(conn, subject_id)?.is_some_and(|(field, _)| field == field_id);
-    if !in_field || hidden(conn, subject_id)? || name_taken(conn, "skill", subject_id, name, &id)? {
+    if !in_field
+        || !in_map(conn, subject_id, shown)?
+        || name_taken(conn, "skill", subject_id, name, shown)?
+    {
         return Ok(None);
     }
     conn.execute(
@@ -202,11 +251,13 @@ fn add_skill(
     )?;
     track(conn, &id, "skill", council_id)?;
     if let Some(prerequisite) = prerequisite_id {
-        conn.execute(
-            "INSERT OR IGNORE INTO skill_prerequisites (skill_id, prerequisite_id)
-             SELECT ?1, id FROM skills WHERE id = ?2 AND id != ?1",
-            params![id, prerequisite],
-        )?;
+        if skill_name(conn, prerequisite, field_id, shown)?.is_some() {
+            conn.execute(
+                "INSERT OR IGNORE INTO skill_prerequisites (skill_id, prerequisite_id)
+                 VALUES (?1, ?2)",
+                params![id, prerequisite],
+            )?;
+        }
     }
     Ok(Some(id))
 }
@@ -225,7 +276,7 @@ fn track(conn: &Connection, id: &str, kind: &str, council_id: &str) -> Result<()
     Ok(())
 }
 
-fn hide_except(conn: &Connection, shown: &[String]) -> Result<()> {
+fn hide_except(conn: &Connection, shown: &BTreeSet<String>) -> Result<()> {
     let shown = serde_json::to_string(shown)?;
     let mut stmt = conn.prepare(
         "UPDATE council_taxonomy SET hidden = 1
@@ -265,6 +316,7 @@ pub fn pass_threshold(conn: &Connection, bank_id: &str, own: f64) -> Result<f64>
 /// question banks. A council decides only for its own subject field.
 pub fn resolve(conn: &Connection, charter: &Charter, draft: ProposalDraft) -> Result<Change> {
     let field_id = &charter.subject_field_id;
+    let shown = currently_shown(conn)?;
     match draft {
         ProposalDraft::Skill {
             name,
@@ -273,21 +325,19 @@ pub fn resolve(conn: &Connection, charter: &Charter, draft: ProposalDraft) -> Re
         } => {
             let name = checked_name(&name)?;
             let subject = match subject_field(conn, &subject_id)? {
-                Some((field, subject)) if field == *field_id && !hidden(conn, &subject_id)? => {
+                Some((field, subject))
+                    if field == *field_id && in_map(conn, &subject_id, &shown)? =>
+                {
                     subject
                 }
                 _ => return Err(CouncilError::Invalid),
             };
-            if name_taken(conn, "skill", &subject_id, &name, "")? {
+            if name_taken(conn, "skill", &subject_id, &name, &shown)? {
                 return Err(CouncilError::NameTaken);
             }
             let prerequisite = prerequisite_id
                 .as_deref()
-                .map(|id| {
-                    conn.query_row("SELECT name FROM skills WHERE id = ?1", [id], |r| r.get(0))
-                        .optional()?
-                        .ok_or(CouncilError::Invalid)
-                })
+                .map(|id| skill_name(conn, id, field_id, &shown)?.ok_or(CouncilError::Invalid))
                 .transpose()?;
             Ok(Change::Skill {
                 name,
@@ -299,7 +349,7 @@ pub fn resolve(conn: &Connection, charter: &Charter, draft: ProposalDraft) -> Re
         }
         ProposalDraft::Subject { name } => {
             let name = checked_name(&name)?;
-            if name_taken(conn, "subject", field_id, &name, "")? {
+            if name_taken(conn, "subject", field_id, &name, &shown)? {
                 return Err(CouncilError::NameTaken);
             }
             Ok(Change::Subject { name })

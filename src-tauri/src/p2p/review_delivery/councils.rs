@@ -12,7 +12,40 @@ const EVERY: Duration = Duration::from_secs(15);
 const AFTER_FAILURE: Duration = Duration::from_secs(300);
 /// Records per message. Each is a few kilobytes; charters are larger.
 const BATCH: usize = 64;
-const MAX_IDS: usize = 20_000;
+/// Ids per message.
+const PAGE: usize = 2_000;
+/// One swap's time. A large first swap continues on the next turn.
+const SWAP_TIME: Duration = Duration::from_secs(60);
+
+/// The ids held after `after`, up to and including `upto` (to the end when
+/// `None`), in order. Ranges always move forward, so a record one side
+/// refuses can never hold up the ones behind it.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct Page {
+    after: String,
+    upto: Option<String>,
+    held: Vec<String>,
+    /// Councils the sender removed and wants no records of.
+    skip: Vec<String>,
+}
+
+impl Page {
+    fn of(db: &Database, after: String) -> Result<Self> {
+        let mut held: Vec<_> = council::record_ids(db.conn(), &[])?
+            .split_off(&format!("{after}\0"))
+            .into_iter()
+            .take(PAGE + 1)
+            .collect();
+        let more = held.len() > PAGE;
+        held.truncate(PAGE);
+        Ok(Self {
+            upto: held.last().filter(|_| more).cloned(),
+            after,
+            held,
+            skip: council::forgotten(db.conn())?,
+        })
+    }
+}
 
 /// Whether this profile takes part. A learner who still needs a guardian's
 /// approval does not, and neither does a build where councils do not exist.
@@ -25,27 +58,37 @@ fn takes_part(db: &Database) -> Result<bool> {
     Ok(active && council::network().is_ok())
 }
 
-/// The ids worth sending this device: charters first, then everything else.
-fn next(db: &Database, ids: &BTreeSet<String>) -> Result<Vec<String>> {
-    let mut stmt = db.conn().prepare(
-        "SELECT id FROM council_records WHERE id IN (SELECT value FROM json_each(?1))
-          ORDER BY json_extract(record_json,'$.body.type')='charter' DESC, at, id LIMIT ?2",
-    )?;
-    let rows = stmt.query_map(
-        rusqlite::params![serde_json::to_string(ids)?, BATCH as i64],
-        |r| r.get(0),
-    )?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-pub(super) fn answer(db: &Database, theirs: Vec<String>) -> Result<Reply> {
-    ensure!(takes_part(db)? && theirs.len() <= MAX_IDS, "unavailable");
-    let theirs: BTreeSet<_> = theirs.into_iter().collect();
-    let held = council::record_ids(db.conn())?;
-    let send = next(db, &held.difference(&theirs).cloned().collect())?;
+pub(super) fn answer(db: &Database, page: Page) -> Result<Reply> {
+    ensure!(
+        takes_part(db)? && page.held.len() <= PAGE && page.skip.len() <= PAGE,
+        "unavailable"
+    );
+    let in_range = |id: &String| *id > page.after && page.upto.as_ref().is_none_or(|end| id <= end);
+    let theirs: BTreeSet<_> = page
+        .held
+        .iter()
+        .filter(|id| in_range(id))
+        .cloned()
+        .collect();
+    let held = council::record_ids(db.conn(), &[])?;
+    let offered: Vec<_> = council::record_ids(db.conn(), &page.skip)?
+        .into_iter()
+        .filter(|id| in_range(id) && !theirs.contains(id))
+        .collect();
+    let missing: Vec<_> = theirs.difference(&held).cloned().collect();
+    // Stop at whichever side fills its message first; the next page goes on
+    // from there.
+    let full = |ids: &[String]| ids.get(BATCH - 1).filter(|_| ids.len() > BATCH).cloned();
+    let upto = [full(&offered), full(&missing), page.upto]
+        .into_iter()
+        .flatten()
+        .min();
+    let within = |id: &String| upto.as_ref().is_none_or(|end| id <= end);
     Ok(Reply::Councils {
-        records: council::records_by_id(db.conn(), &send)?,
-        wanted: theirs.difference(&held).cloned().collect(),
+        records: council::records_by_id(db.conn(), offered.iter().filter(|id| within(id)))?,
+        wanted: missing.into_iter().filter(within).collect(),
+        upto,
+        skip: council::forgotten(db.conn())?,
     })
 }
 
@@ -76,8 +119,18 @@ impl Client {
             }
             turns.insert(peer, now + EVERY);
         }
-        if let Err(e) = self.swap_councils(peer, did).await {
-            log::debug!("councils: swap with {peer} failed: {e}");
+        let swap = tokio::time::timeout(SWAP_TIME, self.swap_councils(peer, did));
+        // Nothing gained from what a peer sent means asking again soon would
+        // only fetch it again.
+        let wait = match swap.await {
+            Ok(Ok(Swapped { received, stored })) => received > 0 && stored == 0,
+            Ok(Err(e)) => {
+                log::debug!("councils: swap with {peer} failed: {e}");
+                true
+            }
+            Err(_) => false,
+        };
+        if wait {
             self.council_turns
                 .lock()
                 .await
@@ -85,52 +138,64 @@ impl Client {
         }
     }
 
-    async fn swap_councils(&self, peer: PeerId, did: &str) -> Result<()> {
+    async fn swap_councils(&self, peer: PeerId, did: &str) -> Result<Swapped> {
         let key = self.key.clone();
-        let held = self
+        let mut swapped = Swapped::default();
+        let mut page = self
             .run(move |db, _| {
                 if !takes_part(db)? {
                     return Ok(None);
                 }
                 // Seat 1's device signs results even while Community is shut.
-                council::close_finished(db.conn(), &key, chrono::Utc::now().timestamp())?;
-                Ok(Some(council::record_ids(db.conn())?))
+                let conn = db.conn();
+                crate::db::with_typed_transaction(conn, || {
+                    council::close_finished(conn, &key, chrono::Utc::now().timestamp())
+                })?;
+                Page::of(db, String::new()).map(Some)
             })
             .await?;
-        let Some(mut held) = held else {
-            return Ok(());
-        };
-        loop {
-            let ids = held.iter().cloned().collect();
-            let Reply::Councils { records, wanted } = self
-                .exchange(peer, Some(did), Request::CouncilSync(ids))
+        while let Some(asked) = page.take() {
+            let after = asked.after.clone();
+            let Reply::Councils {
+                records,
+                wanted,
+                upto,
+                skip,
+            } = self
+                .exchange(peer, Some(did), Request::CouncilSync(asked))
                 .await?
                 .1
             else {
                 return Err(anyhow!("council records refused"));
             };
-            let full = records.len() == BATCH;
-            let sending = self
+            ensure!(
+                wanted.len() <= BATCH && upto.as_ref().is_none_or(|end| *end > after),
+                "unexpected council answer"
+            );
+            swapped.received += records.len();
+            let (stored, sending, next) = self
                 .run(move |db, _| {
-                    receive(db, &records)?;
-                    let wanted = wanted.into_iter().collect();
-                    Ok(council::records_by_id(db.conn(), &next(db, &wanted)?)?)
+                    let stored = receive(db, &records)?;
+                    let mut held = council::record_ids(db.conn(), &skip)?;
+                    held.retain(|id| wanted.contains(id));
+                    let sending = council::records_by_id(db.conn(), &held)?;
+                    let next = upto.map(|end| Page::of(db, end)).transpose()?;
+                    Ok((stored, sending, next))
                 })
                 .await?;
-            let more = full || sending.len() == BATCH;
+            swapped.stored += stored;
             if !sending.is_empty() {
                 self.exchange(peer, Some(did), Request::CouncilRecords(sending))
                     .await?;
             }
-            // Stop when nothing is left, or when a batch taught us nothing:
-            // what it held was refused and would come again.
-            let after = self
-                .run(|db, _| Ok(council::record_ids(db.conn())?))
-                .await?;
-            if !more || after == held {
-                return Ok(());
-            }
-            held = after;
+            page = next;
         }
+        Ok(swapped)
     }
+}
+
+#[derive(Default)]
+struct Swapped {
+    received: usize,
+    stored: usize,
 }

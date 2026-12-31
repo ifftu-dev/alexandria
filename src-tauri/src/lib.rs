@@ -593,9 +593,16 @@ impl AppState {
             }
         }
 
-        // 5. Close DB.
+        // 5. Close DB, once the next profile can see council records that
+        // arrived here in the background.
         {
             let mut guard = self.db.lock().map_err(|e| e.to_string())?;
+            if let Some(db) = guard.as_ref() {
+                let now = chrono::Utc::now().timestamp();
+                if let Err(e) = council::refresh(db.conn(), &self.app_data_dir, now) {
+                    log::warn!("councils: refresh on lock failed: {e}");
+                }
+            }
             *guard = None;
         }
 

@@ -182,11 +182,22 @@ fn start_adaptive_db(
         });
     }
 
+    // Adaptive attempts are always the learner's own, so a followed council's
+    // mark applies.
+    let own: f64 = conn
+        .query_row(
+            "SELECT pass_threshold FROM question_banks WHERE id = ?1",
+            params![bank_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    let pass_threshold =
+        crate::council::effects::pass_threshold(conn, &bank_id, own).map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT INTO assessment_attempts \
          (id, subject_did, bank_id, skill_id, seed, question_ids, option_orders, \
-          integrity_session_id, started_at, attempt_ordinal) \
-         VALUES (?1, ?2, ?3, ?4, ?5, '[]', '[]', ?6, ?7, ?8)",
+          integrity_session_id, started_at, attempt_ordinal, pass_threshold_snapshot) \
+         VALUES (?1, ?2, ?3, ?4, ?5, '[]', '[]', ?6, ?7, ?8, ?9)",
         params![
             attempt_id,
             subject_did,
@@ -196,6 +207,7 @@ fn start_adaptive_db(
             integrity_session_id,
             now,
             attempt_ordinal as i64,
+            pass_threshold,
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -1097,6 +1109,47 @@ mod tests {
             .execute_batch("DROP TRIGGER fail_next_item;")
             .unwrap();
         assert_eq!(answer(&ctx, &step, true).items_served, 2);
+    }
+
+    #[test]
+    fn an_adaptive_attempt_keeps_the_council_mark_it_started_with() {
+        let ctx = setup();
+        let set = |mark: f64| {
+            ctx.db
+                .conn()
+                .execute(
+                    "INSERT OR REPLACE INTO council_pass_marks (bank_id, pass_threshold, council_id)
+                     VALUES ('bank_a', ?1, 'c')",
+                    [mark],
+                )
+                .unwrap();
+        };
+        set(0.45);
+        SettingsStore::set(ctx.db.conn(), keys::IDENTITY_LOCAL_DID, ctx.did.0.clone()).unwrap();
+        ctx.db
+            .conn()
+            .execute_batch("INSERT INTO integrity_sessions (id, status) VALUES ('live', 'active')")
+            .unwrap();
+        let step = start_adaptive_db(
+            &ctx.db,
+            "skill_rust".into(),
+            Some("live".into()),
+            7,
+            "att-real".into(),
+            NOW.into(),
+        )
+        .unwrap();
+        set(0.9);
+        let kept: f64 = ctx
+            .db
+            .conn()
+            .query_row(
+                "SELECT pass_threshold_snapshot FROM assessment_attempts WHERE id = ?1",
+                [&step.attempt_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, 0.45);
     }
 
     #[test]

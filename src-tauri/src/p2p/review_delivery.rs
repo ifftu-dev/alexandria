@@ -56,9 +56,9 @@ pub(crate) enum Request {
         decision: review::Decision,
     },
     Staff(CourseStaffList),
-    /// Public council records this device holds, by id. The answer lists what
-    /// each side is missing.
-    CouncilSync(Vec<String>),
+    /// Which public council records this device holds in a range of ids. The
+    /// answer says what each side is missing there.
+    CouncilSync(councils::Page),
     CouncilRecords(Vec<CouncilRecord>),
 }
 
@@ -78,6 +78,10 @@ pub(crate) enum Reply {
     Councils {
         records: Vec<CouncilRecord>,
         wanted: Vec<String>,
+        /// The answer is complete up to here; everything asked when `None`.
+        upto: Option<String>,
+        /// Councils this device wants no records of.
+        skip: Vec<String>,
     },
 }
 
@@ -201,7 +205,7 @@ fn handle(db: &Database, local: &str, actor: &str, request: Request) -> Result<R
             }
             Ok(Reply::Ok)
         }
-        Request::CouncilSync(held) => councils::answer(db, held),
+        Request::CouncilSync(page) => councils::answer(db, page),
         Request::CouncilRecords(records) => {
             councils::receive(db, &records)?;
             Ok(Reply::Ok)

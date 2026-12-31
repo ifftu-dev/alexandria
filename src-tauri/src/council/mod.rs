@@ -35,9 +35,12 @@ pub const SEATS: usize = 5;
 pub const NEEDED: usize = 3;
 /// Councils a device accepts from other people, beyond the ones it follows.
 const MAX_COUNCILS: i64 = 32;
-const MAX_RECORDS_PER_COUNCIL: i64 = 5000;
-/// Records one person who holds no seat may add to one council.
-const MAX_RECORDS_PER_GUEST: i64 = 200;
+/// What one member may add to one council: comments, and everything else.
+/// Counted per person, so nobody can use up the room for a vote or a result.
+const MAX_MEMBER_RECORDS: i64 = 1000;
+/// Comments from people who hold no seat: each, and all of them together.
+const MAX_GUEST_RECORDS: i64 = 200;
+const MAX_ALL_GUEST_RECORDS: i64 = 2000;
 
 /// Errors carry stable codes; the screens translate them.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -152,14 +155,7 @@ pub fn ingest(conn: &Connection, record: &CouncilRecord, now: i64) -> Result<boo
             )?;
         }
         (_, Some(charter)) => {
-            let (all, mine): (i64, i64) = conn.query_row(
-                "SELECT COUNT(*), COUNT(CASE WHEN actor = ?2 THEN 1 END)
-                   FROM council_records WHERE council_id = ?1",
-                params![record.council_id, record.actor],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )?;
-            let guest = !charter.members.iter().any(|m| m.did == record.actor);
-            if all >= MAX_RECORDS_PER_COUNCIL || (guest && mine >= MAX_RECORDS_PER_GUEST) {
+            if !has_room(conn, charter, record)? {
                 return Err(CouncilError::Full);
             }
         }
@@ -179,16 +175,43 @@ pub fn ingest(conn: &Connection, record: &CouncilRecord, now: i64) -> Result<boo
     Ok(true)
 }
 
+fn has_room(conn: &Connection, charter: &Charter, record: &CouncilRecord) -> Result<bool> {
+    let member = |did: &str| charter.members.iter().any(|m| m.did == did);
+    let count = |sql: &str, who: &str| -> Result<i64> {
+        Ok(conn.query_row(sql, params![record.council_id, who], |r| r.get(0))?)
+    };
+    if member(&record.actor) {
+        let comment = matches!(record.body, Body::Comment { .. });
+        let mine = count(
+            if comment {
+                "SELECT COUNT(*) FROM council_records WHERE council_id = ?1 AND actor = ?2
+                    AND json_extract(record_json, '$.body.type') = 'comment'"
+            } else {
+                "SELECT COUNT(*) FROM council_records WHERE council_id = ?1 AND actor = ?2
+                    AND json_extract(record_json, '$.body.type') != 'comment'"
+            },
+            &record.actor,
+        )?;
+        return Ok(mine < MAX_MEMBER_RECORDS);
+    }
+    let members: Vec<_> = charter.members.iter().map(|m| &m.did).collect();
+    let mine = count(
+        "SELECT COUNT(*) FROM council_records WHERE council_id = ?1 AND actor = ?2",
+        &record.actor,
+    )?;
+    let guests = count(
+        "SELECT COUNT(*) FROM council_records WHERE council_id = ?1
+            AND actor NOT IN (SELECT value FROM json_each(?2))",
+        &serde_json::to_string(&members)?,
+    )?;
+    Ok(mine < MAX_GUEST_RECORDS && guests < MAX_ALL_GUEST_RECORDS)
+}
+
 /// Store what is valid in a batch from an untrusted source and skip the rest.
-/// Charters go first, so one batch can introduce a council.
+/// Send them in id order, so a batch can introduce a council.
 pub fn ingest_all(conn: &Connection, records: &[CouncilRecord], now: i64) -> Result<usize> {
-    let charter = |r: &&CouncilRecord| matches!(r.body, Body::Charter { .. });
     let mut added = 0;
-    for record in records
-        .iter()
-        .filter(charter)
-        .chain(records.iter().filter(|r| !charter(r)))
-    {
+    for record in records {
         match ingest(conn, record, now) {
             Ok(new) => added += usize::from(new),
             Err(CouncilError::Storage(e)) => return Err(CouncilError::Storage(e)),
@@ -202,12 +225,22 @@ pub fn local_did(conn: &Connection) -> String {
     SettingsStore::get(conn, IDENTITY_LOCAL_DID)
 }
 
-/// Ids of every record this profile holds, except of forgotten councils.
-pub fn record_ids(conn: &Connection) -> Result<BTreeSet<String>> {
+/// Ids of every record this profile holds, except of the councils in `skip`.
+/// Forgotten councils have none.
+pub fn record_ids(conn: &Connection, skip: &[String]) -> Result<BTreeSet<String>> {
     let mut stmt = conn.prepare(
-        "SELECT r.id FROM council_records r JOIN councils c ON c.id = r.council_id
-          WHERE c.state != 'forgotten'",
+        "SELECT id FROM council_records
+          WHERE council_id NOT IN (SELECT value FROM json_each(?1))",
     )?;
+    let ids = stmt
+        .query_map([serde_json::to_string(skip)?], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(ids)
+}
+
+/// Councils this profile removed and wants no records of.
+pub fn forgotten(conn: &Connection) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare("SELECT id FROM councils WHERE state = 'forgotten'")?;
     let ids = stmt
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
@@ -625,8 +658,8 @@ fn publish(
     record.id()
 }
 
-/// Seat 1's part: sign the result of every vote that is over. Returns how
-/// many results were signed; none for anyone else.
+/// Seat 1's part: sign the result of every vote that is over, and apply it
+/// here. Returns how many results were signed; none for anyone else.
 pub fn close_finished(conn: &Connection, key: &HybridSigningKey, now: i64) -> Result<usize> {
     let mut signed = 0;
     for id in council_ids(conn)? {
@@ -648,9 +681,16 @@ pub fn close_finished(conn: &Connection, key: &HybridSigningKey, now: i64) -> Re
             // Members' clocks differ; never sign a result dated before a
             // ballot it counts.
             let at = standing.iter().map(|c| c.at).fold(now, i64::max);
-            publish(conn, key, &id, body, at)?;
-            signed += 1;
+            match publish(conn, key, &id, body, at) {
+                Ok(_) => signed += 1,
+                Err(CouncilError::Storage(e)) => return Err(CouncilError::Storage(e)),
+                // One council's trouble must not hold up the others.
+                Err(e) => log::warn!("council result not signed: {e}"),
+            }
         }
+    }
+    if signed > 0 {
+        effects::rebuild(conn)?;
     }
     Ok(signed)
 }

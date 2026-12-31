@@ -443,7 +443,7 @@ fn anyone_can_comment_until_the_result() {
 }
 
 fn all_records(conn: &Connection) -> Vec<CouncilRecord> {
-    records_by_id(conn, &record_ids(conn).unwrap()).unwrap()
+    records_by_id(conn, &record_ids(conn, &[]).unwrap()).unwrap()
 }
 
 #[test]
@@ -454,10 +454,13 @@ fn records_mean_the_same_in_any_order() {
     let expected = serde_json::to_value(device.see(AMARA, NOW + 30).proposals).unwrap();
     let mut records = all_records(device.conn(AMARA));
     records.sort_by_key(|r| r.signature.clone());
-    let reversed: Vec<_> = records.iter().rev().cloned().collect();
+    let mut reversed: Vec<_> = records.iter().rev().cloned().collect();
+    // Both ways records travel send charters first; the rest is as it comes.
+    let charters_first = |r: &CouncilRecord| !matches!(r.body, Body::Charter { .. });
+    records.sort_by_key(charters_first);
+    reversed.sort_by_key(charters_first);
     for order in [records, reversed] {
         let db = profile(&key(8));
-        // Charters first is all `ingest_all` promises; the rest is as it comes.
         assert_eq!(
             ingest_all(db.conn(), &order, NOW + 30).unwrap(),
             order.len()
@@ -611,6 +614,177 @@ fn junk_in_the_shared_folder_is_ignored() {
 }
 
 #[test]
+fn a_spoiled_file_is_replaced_by_a_profile_that_holds_the_record() {
+    let device = Device::new(true);
+    let id = device.propose(1, skill("Lifetimes"), NOW).unwrap();
+    let file = device
+        .dir
+        .path()
+        .join("council-mailbox")
+        .join(network().unwrap())
+        .join(format!("{id}.json"));
+    let other = std::fs::read_dir(file.parent().unwrap())
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .find(|path| *path != file)
+        .unwrap();
+    for spoiled in [b"{".to_vec(), std::fs::read(other).unwrap()] {
+        std::fs::write(&file, spoiled).unwrap();
+        assert!(device.visit(2, NOW + 1).proposals.is_empty());
+        device.visit(1, NOW + 2);
+        assert!(file.exists());
+    }
+    assert_eq!(device.visit(2, NOW + 3).proposals.len(), 1);
+}
+
+#[test]
+fn guests_cannot_use_up_the_room_for_votes_and_results() {
+    let device = Device::new(true);
+    let conn = device.conn(AMARA);
+    let council = &device.councils[0];
+    // Fill every guest place, as strangers with many identities could.
+    for n in 0..MAX_ALL_GUEST_RECORDS {
+        conn.execute(
+            "INSERT INTO council_records (id, council_id, actor, at, record_json)
+             SELECT 'z' || ?1, council_id, 'did:stranger', at, record_json
+               FROM council_records WHERE council_id = ?2 LIMIT 1",
+            params![n, council],
+        )
+        .unwrap();
+    }
+    let sign = |who: usize, body| {
+        CouncilRecord::sign(
+            &device.keys[who],
+            council,
+            NameSnapshot::default(),
+            NOW,
+            body,
+        )
+        .unwrap()
+    };
+    let comment = |who| {
+        sign(
+            who,
+            Body::Comment {
+                nonce: "n".into(),
+                proposal_id: "p".into(),
+                parent_id: None,
+                body: "hello".into(),
+            },
+        )
+    };
+    assert_eq!(ingest(conn, &comment(LEO), NOW), Err(CouncilError::Full));
+    assert_eq!(ingest(conn, &comment(1), NOW), Ok(true));
+    let vote = sign(
+        1,
+        Body::Vote {
+            proposal_id: "p".into(),
+            ballot: Ballot::For,
+        },
+    );
+    assert_eq!(ingest(conn, &vote, NOW), Ok(true));
+}
+
+#[test]
+fn two_councils_adding_the_same_name_agree_on_every_device() {
+    let keys = keys();
+    let charters = [NOW, NOW + 1].map(|at| setup::test_councils(&keys, true, at).remove(0));
+    let decided = |charter: &CouncilRecord, at: i64| {
+        let sign = |who: usize, body, at| {
+            let name = NameSnapshot::default();
+            CouncilRecord::sign(&keys[who], &charter.council_id, name, at, body).unwrap()
+        };
+        let change = Change::Subject {
+            name: "Compilers".into(),
+        };
+        let proposal = Body::Proposal {
+            nonce: "n".into(),
+            change,
+            summary: "s".into(),
+        };
+        let proposal = sign(1, proposal, at);
+        let proposal_id = proposal.id().unwrap();
+        let open = Body::Open {
+            proposal_id: proposal_id.clone(),
+        };
+        let mut records = vec![charter.clone(), proposal, sign(1, open, at)];
+        let votes: Vec<_> = (0..3)
+            .map(|who| {
+                let vote = Body::Vote {
+                    proposal_id: proposal_id.clone(),
+                    ballot: Ballot::For,
+                };
+                sign(who, vote, at + 1)
+            })
+            .collect();
+        let close = Body::Close {
+            proposal_id,
+            opened_at: at,
+            ballots: votes.iter().map(|v| v.id().unwrap()).collect(),
+            outcome: Outcome::Passed,
+        };
+        records.extend(votes);
+        records.push(sign(0, close, at + 2));
+        records
+    };
+    let first = decided(&charters[0], NOW + 10);
+    let second = decided(&charters[1], NOW + 20);
+    let shown = |order: [&Vec<CouncilRecord>; 2]| -> Vec<String> {
+        let db = profile(&keys[2]);
+        for records in order {
+            ingest_all(db.conn(), records, NOW + 30).unwrap();
+            effects::rebuild(db.conn()).unwrap();
+        }
+        let mut stmt = db
+            .conn()
+            .prepare("SELECT item_id FROM council_taxonomy WHERE hidden = 0")
+            .unwrap();
+        let ids = stmt.query_map([], |r| r.get(0)).unwrap();
+        ids.collect::<rusqlite::Result<_>>().unwrap()
+    };
+    let shown_in_order = shown([&first, &second]);
+    assert_eq!(shown_in_order.len(), 1);
+    assert_eq!(shown_in_order, shown([&second, &first]));
+}
+
+#[test]
+fn a_prerequisite_must_be_in_the_councils_own_skill_map() {
+    let device = Device::new(true);
+    let draft = |name: &str, prerequisite: String| ProposalDraft::Skill {
+        name: name.into(),
+        subject_id: rust_subject(),
+        prerequisite_id: Some(prerequisite),
+    };
+    let other_field: String = device
+        .conn(1)
+        .query_row(
+            "SELECT sk.id FROM skills sk JOIN subjects s ON s.id = sk.subject_id
+              WHERE s.subject_field_id != 'sf_cs' LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        device.propose(1, draft("Lifetimes", other_field), NOW),
+        Err(CouncilError::Invalid)
+    );
+}
+
+#[test]
+fn a_failed_setup_leaves_nothing_behind() {
+    use crate::profile::ProfileManager;
+    let dir = tempfile::tempdir().unwrap();
+    let manager = ProfileManager::open(dir.path()).unwrap();
+    // A file where the shared folder should be: the last step fails.
+    std::fs::write(dir.path().join("council-mailbox"), "").unwrap();
+    let now = chrono::Utc::now().timestamp();
+    assert!(setup::create(&manager, "one password for all", true, now).is_err());
+    assert!(manager.list().is_empty());
+    let left = std::fs::read_dir(dir.path().join("profiles")).unwrap();
+    assert_eq!(left.count(), 0);
+}
+
+#[test]
 fn a_forgotten_council_stays_gone() {
     let device = Device::new(true);
     device.pass(skill("Lifetimes"), NOW);
@@ -723,8 +897,27 @@ async fn two_devices_swap_records_when_they_connect() {
         on(who, vote, now + 2);
     }
 
-    let (first, _amara) = node(amara, 1).await;
-    let (second, leo) = node(profile(&key(6)), 6).await;
+    // Leo removed another council, whose many records must not hold these up.
+    let removed = setup::test_councils(&keys, true, now).remove(2);
+    ingest(amara.conn(), &removed, now).unwrap();
+    for n in 0..150 {
+        let body = Body::Comment {
+            nonce: n.to_string(),
+            proposal_id: "p".into(),
+            parent_id: None,
+            body: "hello".into(),
+        };
+        let name = NameSnapshot::default();
+        let record =
+            CouncilRecord::sign(&keys[n % 5], &removed.council_id, name, now, body).unwrap();
+        ingest(amara.conn(), &record, now).unwrap();
+    }
+    let leo = profile(&key(6));
+    ingest(leo.conn(), &removed, now).unwrap();
+    forget(leo.conn(), &removed.council_id).unwrap();
+
+    let (first, amara) = node(amara, 1).await;
+    let (second, leo) = node(leo, 6).await;
     let address = loop {
         let status = second.status().await.unwrap();
         if let Some(address) = status.listening_addresses.into_iter().next() {
@@ -753,10 +946,12 @@ async fn two_devices_swap_records_when_they_connect() {
     }
     // Seat 1's device signed the result by itself and passed it on.
     assert_eq!(result(), Some(Outcome::Passed));
-    let guard = leo.lock().unwrap();
-    let conn = guard.as_ref().unwrap().conn();
     let subjects = "SELECT COUNT(*) FROM subjects WHERE name='Compilers'";
     let count = |conn: &Connection| -> i64 { conn.query_row(subjects, [], |r| r.get(0)).unwrap() };
+    // Signing in the background applied it to seat 1's own skill map too.
+    assert_eq!(count(amara.lock().unwrap().as_ref().unwrap().conn()), 1);
+    let guard = leo.lock().unwrap();
+    let conn = guard.as_ref().unwrap().conn();
     assert_eq!(count(conn), 0, "not followed yet");
     set_following(conn, &council.council_id, true).unwrap();
     assert_eq!(count(conn), 1);

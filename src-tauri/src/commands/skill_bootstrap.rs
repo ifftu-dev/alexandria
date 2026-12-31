@@ -21,7 +21,7 @@ use serde::Deserialize;
 use crate::commands::goal_templates::SkillSuggestion;
 use crate::db::executor::DatabaseWorkload;
 use crate::domain::vc::{Claim, CredentialType, ProvenanceTier, SkillClaim};
-use crate::goals::jd_parser::{extract_skills, SkillEntry};
+use crate::goals::jd_parser::extract_skills;
 use crate::AppState;
 
 /// What kind of document the skills were extracted from — sets the provenance
@@ -66,40 +66,10 @@ impl DocType {
 const BOOTSTRAP_SCORE: f64 = 0.5;
 const BOOTSTRAP_LEVEL: u8 = 2;
 
-fn load_skill_entries(conn: &Connection) -> Result<Vec<SkillEntry>, String> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, name, synonyms FROM skills
-              WHERE id NOT IN (SELECT item_id FROM council_taxonomy WHERE hidden = 1)",
-        )
-        .map_err(|e| e.to_string())?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, Option<String>>(2)?,
-            ))
-        })
-        .map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    for row in rows {
-        let (id, name, syn) = row.map_err(|e| e.to_string())?;
-        let synonyms = syn
-            .unwrap_or_default()
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
-        out.push(SkillEntry { id, name, synonyms });
-    }
-    Ok(out)
-}
-
 /// Pure: match document text against the taxonomy, returning suggestions with
 /// display names. Shared shape with the JD resolver's suggestions.
 fn suggest_from_text(conn: &Connection, text: &str) -> Result<Vec<SkillSuggestion>, String> {
-    let entries = load_skill_entries(conn)?;
+    let entries = alexandria_studio::skills::skill_entries(conn).map_err(|e| e.to_string())?;
     let names: std::collections::HashMap<&str, &str> = entries
         .iter()
         .map(|e| (e.id.as_str(), e.name.as_str()))
@@ -233,6 +203,9 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
             "CREATE TABLE skills (id TEXT PRIMARY KEY, name TEXT, synonyms TEXT);
+             CREATE TABLE council_taxonomy (item_id TEXT PRIMARY KEY, hidden INTEGER);
+             INSERT INTO skills VALUES ('skill_gone','Express','services');
+             INSERT INTO council_taxonomy VALUES ('skill_gone', 1);
              INSERT INTO skills VALUES ('skill_js','JavaScript','js,node.js');
              INSERT INTO skills VALUES ('skill_sql','SQL','postgres');",
         )
@@ -264,5 +237,6 @@ mod tests {
         let ids: Vec<_> = s.iter().map(|x| x.skill_id.as_str()).collect();
         assert!(ids.contains(&"skill_js") && ids.contains(&"skill_sql"));
         assert!(s.iter().any(|x| x.name == "JavaScript"));
+        assert!(!ids.contains(&"skill_gone"), "its council was unfollowed");
     }
 }
