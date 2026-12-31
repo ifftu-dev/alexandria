@@ -153,7 +153,7 @@ it, and stays on that device:
 | Courses | Ten example courses, two video courses, seven tutorials | The ten example courses |
 | Discussions | Ten example threads with comments and votes, six prompt drafts | None |
 | Classes | Three classrooms you own, three example classes you have joined | None |
-| Governance | The demo council, on test networks, and nine proposal drafts | None |
+| Governance | Nine proposal drafts. Test councils are [set up from Community](#test-councils) | None |
 
 Neither path publishes anything to the network. The former automatic rollout on
 profile activation is off (`AUTO_SEED_DEMO_CONTENT` in
@@ -165,8 +165,8 @@ installed stay in their profile, with any edits.
 Seeded courses are ordinary drafts. To test distribution between devices, open
 one under **Instructor → My courses** and publish it with the normal signed
 publication flow. Connected devices then find it in their catalogue. Seeding a
-course, or opening it, never publishes it. Example threads, joined classes and
-the demo council cannot be published.
+course, or opening it, never publishes it. Example threads and joined classes
+cannot be published.
 
 ### Instructor drafts and the plugin showcase
 
@@ -316,16 +316,44 @@ qualified-voter admission, signed vote receipts and outcomes, verified
 ingestion, and UI. The former local DAO/proposal implementation must not be
 used as a substitute.
 
-On test networks the picker can also seed a demo council, which is separate
-from that genesis. Until then **Community** says that there is no governance
-yet, and links to the trust anchors. It has seven demo people, five seats (you hold one) and
-four proposals: one in discussion, one open for voting, one passed and one
-rejected. You can propose, comment and vote, or step off your seat to see the
-learner view, where you can only comment. Everything stays in tables on
-this device: nothing is signed, synced or sent to a chain, and no result
-changes a real rule, credential or the pinned genesis. Opening **Community**
-never creates the council. On a mainnet profile it stays empty and refuses
-changes, and the picker does not list it.
+### Test councils
+
+On test networks, wherever the [test-data picker](#development-test-data-picker)
+is available, **Community → Set up test councils** creates working councils.
+They are separate from the genesis above and grant no authority.
+
+Setting up creates seven ordinary profiles on this device, all with the password
+you choose, and three councils: Computer Science, Mathematics and Languages.
+The same five people sit on all three.
+
+| Profile | Part |
+|---|---|
+| Amara Okafor | Seat 1; signs each result |
+| Mateo Álvarez, Mei Lin, Priya Raghavan, Ravi Kumar | Seats 2 to 5 |
+| Leo Fischer, Sana Malik | Course authors, off the council |
+
+To carry a proposal through:
+
+1. Unlock a member's profile and propose a skill, a subject or a new pass mark.
+2. Wait for the discussion to end (5 minutes with short waiting times, otherwise
+   2 days), or choose **Open voting now** on a council with short waiting times.
+3. Vote from three members' profiles. Three "for" votes pass a proposal.
+   Voting stops as soon as no vote still to come could change the result. A
+   member who has not voted by the deadline counts as abstaining.
+4. Unlock Amara's profile. Opening **Community** signs the result.
+
+A decision changes only profiles that follow the council. Members follow their
+own councils from the start; anyone else chooses **Follow council**, and can stop
+at any time, which removes the added skills and restores the original pass marks.
+A new pass mark applies to a learner's own new attempts, and earned credentials
+keep their result.
+
+Every proposal, comment, vote and result is a signed record. Profiles on one
+device share them through a folder; devices swap them when they connect. Each
+profile checks every record itself. **Community → Members → Remove from this
+profile** takes a council off that profile for good and out of the shared
+folder; other profiles keep theirs. The profiles are deleted from the profile picker, like any other.
+On a mainnet profile councils do not exist.
 
 ## Development test-data picker
 
@@ -351,14 +379,12 @@ videos, thumbnails, tutorials and example calls, and these three groups:
 - **Classes:** the three classrooms you own, two of them with demo members when
   the picker installs them, and three classes run by demo people that you have
   joined, with channel history. None of them use classroom sync.
-- **Governance:** the demo council described under [Governance](#governance),
-  on test networks only. **Proposal drafts** are a separate group: nine
-  discussion drafts, one per subject field, with that field preselected. They
-  are not council proposals and cannot be voted on.
+- **Proposal drafts:** nine discussion drafts, one per subject field, with that
+  field preselected. They are not council proposals and cannot be voted on.
 
 Demo people are display-only: they have no keys or profiles and never reach
-the network. After seeding, entries in these groups link to their draft, **Discussions**,
-**Classes** or **Community**.
+the network. After seeding, entries in these groups link to their draft, **Discussions**
+or **Classes**.
 
 Development profiles get the required taxonomy, synonyms and global plugins on
 startup; optional content is opt-in rather than added on each unlock.
@@ -383,7 +409,7 @@ offline even with no goal-template rows.
   the seeds they depend on are not selected for you.
 - Commands need an unlocked profile and its active session lease. No attempts,
   credentials, enrolments or signed public discussions are synthesised. The only
-  example votes are the local ones on example threads and in the demo council.
+  example votes are the local ones on example threads.
 
 What a reset does to the three groups:
 
@@ -392,9 +418,8 @@ What a reset does to the three groups:
 | Example thread | The post, its comments and its example votes | The whole thread, if it has a real reply, vote or report |
 | Class, owned or joined | The class, its channels, messages, memberships and group key | The whole class, if it has activity from outside the example: your own message, a real member, a join request, a call or sync state. End an active call first |
 | Prompt or proposal draft | The draft, including your edits | Anything already published from it |
-| Demo council | All its people, proposals, comments and votes, **including your own** | The pinned genesis and everything outside the council |
 
-Reset the council only to remove it; seed it again for a fresh start. A
+Test councils are not seeds, so a reset leaves them alone. A
 published alpha also keeps a question bank you have attempted, because past
 attempts set the wait before the next one. Development builds remove the
 attempts too.

@@ -7,6 +7,19 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
 
 ## [Unreleased]
 
+### Added
+
+- **Test councils** (migration 94 `councils`). On test networks, Community can
+  set up seven real profiles and three councils: Computer Science, Mathematics
+  and Languages. Members sign proposals, comments and votes, and three of five
+  "for" votes pass. A passed skill or pass mark applies to everyone who follows
+  that council, until they stop. Profiles on one device share the records, and
+  devices swap them when they connect.
+
+### Removed
+
+- **The demo council.** Test councils replace it.
+
 ## [0.14.0-alpha] - 2026-12-30
 
 ### Added
