@@ -12,13 +12,13 @@ pub mod clock;
 pub mod cloud;
 pub mod commands;
 pub mod content_store;
+pub mod council;
 pub mod course_notes;
 pub mod course_staff;
 pub mod course_timing;
 pub mod credentials;
 pub mod crypto;
 pub mod db;
-pub mod demo_governance;
 pub mod diag;
 pub mod document_text;
 pub mod domain;
@@ -700,6 +700,16 @@ impl AppState {
         // remembered — a step a demo operator must never have to remember.
         crate::db::bundled::install_bundled_data(database.conn())
             .map_err(|e| format!("bundled data install failed: {e}"))?;
+
+        // Council decisions another profile on this device signed since this
+        // one was last open, so its skill map and pass marks start current.
+        if let Err(e) = council::refresh(
+            database.conn(),
+            &self.app_data_dir,
+            chrono::Utc::now().timestamp(),
+        ) {
+            log::warn!("councils: refresh on unlock failed: {e}");
+        }
 
         {
             let mut guard = self.db.lock().map_err(|e| e.to_string())?;
@@ -2128,15 +2138,15 @@ pub fn run() {
             commands::courses::get_course_completion_policy,
             commands::courses::set_course_completion_policy,
             // Opinions (Field Commentary)
-            commands::demo_governance::demo_governance_view,
-            commands::demo_governance::demo_governance_vote,
-            commands::demo_governance::demo_governance_comment,
-            commands::demo_governance::demo_governance_propose,
-            commands::demo_governance::demo_governance_advance,
-            commands::demo_governance::demo_governance_set_member,
-            commands::demo_governance::demo_governance_clear,
-            commands::demo_governance::demo_governance_reset,
-            commands::demo_governance::demo_governance_assessments,
+            commands::council::council_list,
+            commands::council::council_set_up,
+            commands::council::council_follow,
+            commands::council::council_forget,
+            commands::council::council_propose,
+            commands::council::council_vote,
+            commands::council::council_comment,
+            commands::council::council_open_voting,
+            commands::council::council_assessments,
             commands::discussions::discussion_access,
             commands::discussions::discussion_add_media,
             commands::discussions::list_discussions,

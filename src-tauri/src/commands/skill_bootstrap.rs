@@ -68,7 +68,10 @@ const BOOTSTRAP_LEVEL: u8 = 2;
 
 fn load_skill_entries(conn: &Connection) -> Result<Vec<SkillEntry>, String> {
     let mut stmt = conn
-        .prepare("SELECT id, name, synonyms FROM skills")
+        .prepare(
+            "SELECT id, name, synonyms FROM skills
+              WHERE id NOT IN (SELECT item_id FROM council_taxonomy WHERE hidden = 1)",
+        )
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |r| {

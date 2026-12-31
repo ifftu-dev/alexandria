@@ -293,7 +293,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const { withGoalSetup } = await import('./goalSetupBackend')
   // `?goalSetup=returning|child`: see `goalSetupBackend.ts`.
   const goalSetupScenario = params.get('goalSetup')
-  const baseInvoke = withGoalSetup(withOrganisations(withApplications(withOpportunities(withPresence(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), params), opportunityScenario), params.get('applications')), organisationsScenario), goalSetupScenario)
+  const baseInvoke = withGoalSetup(withOrganisations(withApplications(withOpportunities(withPresence(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community'), params.get('council')), params), opportunityScenario), params.get('applications')), organisationsScenario), goalSetupScenario)
   if (opportunityScenario === 'filled') {
     const settings = await baseInvoke('list_settings') as { key: string; current_value: string }[]
     const targets = JSON.parse(settings.find(entry => entry.key === 'learner.targets')?.current_value ?? '[]') as unknown[]
@@ -459,10 +459,11 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/discussions', name: 'opinions', component: () => import('@/pages/opinions/Index.vue') },
     { path: '/discussions/new', name: 'opinion-create', component: () => import('@/pages/opinions/New.vue') },
     { path: '/discussions/:id', name: 'opinion-detail', component: () => import('@/pages/opinions/Detail.vue') },
-    { path: '/community', name: 'community', component: () => import('@/pages/governance/demo/Community.vue') },
-    { path: '/community/proposals/new', name: 'community-new', component: () => import('@/pages/governance/demo/NewProposal.vue') },
-    { path: '/community/proposals/:id', name: 'community-proposal', component: () => import('@/pages/governance/demo/Proposal.vue') },
-    { path: '/community/council', name: 'community-council', component: () => import('@/pages/governance/demo/Council.vue') },
+    { path: '/community', name: 'community', component: () => import('@/pages/governance/council/Community.vue') },
+    { path: '/community/proposals/new', name: 'community-new', component: () => import('@/pages/governance/council/NewProposal.vue') },
+    { path: '/community/proposals/:id', name: 'community-proposal', component: () => import('@/pages/governance/council/Proposal.vue') },
+    { path: '/community/setup', name: 'community-setup', component: () => import('@/pages/governance/council/SetUp.vue') },
+    { path: '/community/council', name: 'community-council', component: () => import('@/pages/governance/council/Members.vue') },
     { path: '/instructor/courses', component: () => import('@/pages/instructor/MyCourses.vue') },
     { path: '/instructor/team', name: 'instructor-team', component: () => import('@/pages/instructor/TeachingTeam.vue') },
     { path: '/instructor/inbox', name: 'instructor-inbox', component: () => import('@/pages/instructor/Inbox.vue') },

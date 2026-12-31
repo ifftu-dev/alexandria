@@ -357,6 +357,7 @@
     "hours": "{n} گھنٹے",
     "yesterday": "کل",
     "days": "{n} دن",
+    "spanMinutes": "{count} منٹ | {count} منٹ",
     "spanHours": "{count} گھنٹہ | {count} گھنٹے",
     "spanDays": "{count} دن | {count} دن"
   },

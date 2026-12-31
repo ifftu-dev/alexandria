@@ -271,7 +271,9 @@ fn skill_name(conn: &Connection, id: &str) -> Result<Option<String>, String> {
 
 fn skill_named(conn: &Connection, name: &str) -> Result<Option<SkillRef>, String> {
     conn.query_row(
-        "SELECT id, name FROM skills WHERE lower(name) = lower(?1) ORDER BY id LIMIT 1",
+        "SELECT id, name FROM skills WHERE lower(name) = lower(?1)
+            AND id NOT IN (SELECT item_id FROM council_taxonomy WHERE hidden = 1)
+          ORDER BY id LIMIT 1",
         [name],
         |r| {
             Ok(SkillRef {

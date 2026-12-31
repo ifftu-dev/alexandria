@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { DemoProposalKind } from '@/types'
-defineProps<{ kind: DemoProposalKind; size?: 'sm' | 'md' }>()
+import type { ProposalKind } from './useCouncils'
+defineProps<{ kind: ProposalKind; size?: 'sm' | 'md' }>()
 </script>
 <template>
   <span class="kind-icon flex shrink-0 items-center justify-center rounded-xl" :class="[size === 'sm' ? 'h-9 w-9' : 'h-11 w-11', kind]" aria-hidden="true">

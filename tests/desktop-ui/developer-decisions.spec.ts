@@ -40,7 +40,7 @@ for (const [device, viewport] of [['desktop', { width: 1280, height: 800 }], ['p
     await page.locator('[data-settings-list]').getByText('Developer', { exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Test data', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Seed everything' })).toBeVisible()
-    for (const name of ['Example discussion', 'Example class', 'Community council (demo)']) await expect(page.getByText(name, { exact: true })).toBeVisible()
+    for (const name of ['Example discussion', 'Example class']) await expect(page.getByText(name, { exact: true })).toBeVisible()
     await expect(page.getByRole('switch', { name: 'Use local decisions only' })).toHaveCount(0)
     await expect(page.getByText('Alexandria Cloud address')).toHaveCount(0)
 

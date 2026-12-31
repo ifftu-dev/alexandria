@@ -868,9 +868,11 @@ fn start_attempt_core(
         let request_floor = match (stored_request_policy, request_policy) {
             (Some(policy), _) => policy.min_trust_profile,
             (None, Some(policy)) => {
+                // Someone else now relies on it, so the bank's own mark holds.
                 conn.execute(
-                    "UPDATE assessment_attempts SET request_policy_json = ?2 WHERE id = ?1",
-                    params![existing_id, request_policy_json(policy)?],
+                    "UPDATE assessment_attempts SET request_policy_json = ?2,
+                            pass_threshold_snapshot = ?3 WHERE id = ?1",
+                    params![existing_id, request_policy_json(policy)?, pass_threshold],
                 )
                 .map_err(|e| e.to_string())?;
                 policy.min_trust_profile
@@ -921,6 +923,23 @@ fn start_attempt_core(
             policy_floor,
             false,
         )
+    };
+
+    // A followed council's mark applies to a learner's own new attempts. An
+    // attempt someone else asked for keeps the bank's mark, and one already
+    // started keeps the mark it started with.
+    let pass_threshold = if is_resumed {
+        conn.query_row(
+            "SELECT COALESCE(pass_threshold_snapshot, ?2) FROM assessment_attempts WHERE id = ?1",
+            params![attempt_id, pass_threshold],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?
+    } else if role.is_none() && request_policy.is_none() {
+        crate::council::effects::pass_threshold(conn, &bank_id, pass_threshold)
+            .map_err(|e| e.to_string())?
+    } else {
+        pass_threshold
     };
 
     // Build served questions with options reordered per the shuffle.

@@ -1,9 +1,9 @@
-import type { DemoBallot, DemoGovernanceView, DemoPerson, DemoProposal, DemoProposalDraft, DiscussionItem, PersonRef, SubjectFieldInfo } from '@/types'
+import { councilBackend } from './councilBackend'
+import type { DiscussionItem, PersonRef, SubjectFieldInfo } from '@/types'
 
-// Discussions and the demo council for the shell fixture. `community=filled`
-// gives a full discussion feed, `community=empty` gives nothing at all; the
-// demo council is always available and follows the backend's rules (seat
-// holders vote once, only members propose, 3 of 5 "for" votes pass).
+// Discussions for the shell fixture, plus the councils of `councilBackend`.
+// `community=filled` gives a full discussion feed, `community=empty` gives
+// nothing at all.
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>
 
@@ -56,123 +56,10 @@ const comments: DiscussionItem[] = [
   item('m1', 't-merge', 't-merge', 'cs', people.mei, 20, 'Nice summary. The recurrence diagram helps.', 2),
 ]
 
-function governance() {
-  const demo = (id: string, display_name: string | null, username: string | null, seat: number | null, days: number, is_you = false): DemoPerson =>
-    ({ id, display_name, username, is_you, seat, joined_at: now - days * 86400 })
-  const folks: DemoPerson[] = [
-    demo('demo-amara', 'Amara Okafor', 'amara', 1, 18), demo('demo-mateo', 'Mateo Álvarez', 'mateo', 2, 18),
-    demo('demo-mei', 'Mei Lin', 'meilin', 3, 17), demo('demo-priya', 'Priya Raghavan', 'priya', 4, 16),
-    demo('demo-you', null, null, 5, 11, true), demo('demo-ravi', null, 'ravi_k', null, 11), demo('demo-unnamed', null, null, null, 9),
-  ]
-  const ballots = new Map<string, Map<string, { ballot: DemoBallot, at: number }>>()
-  const cast = (p: string, who: string, ballot: DemoBallot, at: number) => {
-    if (!ballots.has(p)) ballots.set(p, new Map())
-    ballots.get(p)!.set(who, { ballot, at })
-  }
-  const scripted: [string, DemoBallot, number][] = [['demo-amara', 'for', 2], ['demo-mateo', 'for', 5], ['demo-mei', 'against', 9], ['demo-priya', 'abstain', 20], ['demo-ravi', 'for', 12]]
-  type Row = Omit<DemoProposal, 'status' | 'votes' | 'tally'> & { outcome: 'passed' | 'rejected' | null }
-  let rows: Row[] = []
-  const comment = (id: string, parent: string | null, author: string, hours: number, body: string) => ({ id, parent_id: parent, author_id: author, body, created_at: now + hours * H })
-  function seed() {
-    ballots.clear()
-    rows = [
-      { id: 'demo-p-ownership', kind: 'taxonomy', change: { adds: 'skill', name: 'Ownership and Borrowing', field: 'Computer Science', field_icon: '💻', subject: 'Programming Languages', prerequisite: 'Rust Programming' },
-        summary: 'Ownership is where most learners get stuck in Rust. A separate skill lets courses teach and assess it on its own.', proposer_id: 'demo-mateo',
-        created_at: now - 80 * H, voting_opens_at: now - 32 * H, voting_closes_at: now + 40 * H, outcome: null,
-        comments: [comment('c1', null, 'demo-mei', -70, 'Should this sit under Rust Programming, or be a general memory-safety skill?'),
-          comment('c2', 'c1', 'demo-mateo', -66, 'Rust first. A general memory-safety skill could be its own proposal, so this one stays small.'),
-          comment('c3', null, 'demo-ravi', -40, 'As a learner: yes please. The borrow checker took me weeks.'),
-          comment('c4', null, 'demo-priya', -26, 'Rust Programming as the prerequisite makes sense.')] },
-      { id: 'demo-p-bigo', kind: 'pass_mark', change: { assessment: 'Big-O & complexity', field_icon: '💻', from_percent: 70, to_percent: 80 },
-        summary: 'Learners can pass the current check without the questions on recursion. 80% matches the other algorithm checks.', proposer_id: 'demo-priya',
-        created_at: now - 20 * H, voting_opens_at: now + 28 * H, voting_closes_at: now + 100 * H, outcome: null,
-        comments: [comment('c5', null, 'demo-amara', -10, 'Could we see how many recent attempts would fail at 80% first?'), comment('c6', null, 'demo-unnamed', -6, '80% feels fair if the practice set covers recursion too.')] },
-      { id: 'demo-p-compilers', kind: 'taxonomy', change: { adds: 'subject', name: 'Compilers', field: 'Computer Science', field_icon: '💻' },
-        summary: 'Three courses already teach parsing and code generation, with nowhere to file their skills.', proposer_id: 'demo-amara',
-        created_at: now - 300 * H, voting_opens_at: now - 252 * H, voting_closes_at: now - 180 * H, outcome: 'passed',
-        comments: [comment('c7', null, 'demo-mei', -290, 'Long overdue. Happy to review the first course.')] },
-      { id: 'demo-p-javascript', kind: 'pass_mark', change: { assessment: 'JavaScript fundamentals', field_icon: '🌐', from_percent: 70, to_percent: 50 },
-        summary: 'Make the first JavaScript check easier for beginners.', proposer_id: 'demo-mei',
-        created_at: now - 260 * H, voting_opens_at: now - 212 * H, voting_closes_at: now - 140 * H, outcome: 'rejected', comments: [] },
-    ]
-    cast('demo-p-ownership', 'demo-amara', 'for', now - 30 * H); cast('demo-p-ownership', 'demo-mateo', 'for', now - 29 * H); cast('demo-p-ownership', 'demo-mei', 'against', now - 20 * H)
-    for (const [who, b, after] of scripted) cast('demo-p-bigo', who, b, now + (28 + after) * H)
-    for (const who of ['demo-amara', 'demo-mateo', 'demo-mei', 'demo-priya', 'demo-you', 'demo-ravi']) cast('demo-p-compilers', who, 'for', now - 250 * H)
-    for (const [who, b] of [['demo-amara', 'against'], ['demo-mateo', 'against'], ['demo-mei', 'for'], ['demo-priya', 'against'], ['demo-you', 'abstain'], ['demo-ravi', 'abstain']] as const) cast('demo-p-javascript', who, b, now - 210 * H)
-  }
-  seed()
-  const seats = () => folks.filter(p => p.seat !== null).sort((a, b) => a.seat! - b.seat!)
-  const me = () => folks.find(p => p.is_you)!
-  function project(row: Row, at: number): DemoProposal {
-    const votes = seats().map(s => { const v = ballots.get(row.id)?.get(s.id); return v && v.at <= Math.min(at, row.voting_closes_at) ? { person_id: s.id, ballot: v.ballot, cast_at: v.at } : { person_id: s.id, ballot: null, cast_at: null } })
-    const tally = { yes: votes.filter(v => v.ballot === 'for').length, no: votes.filter(v => v.ballot === 'against').length, abstain: votes.filter(v => v.ballot === 'abstain').length, pending: votes.filter(v => !v.ballot).length }
-    const status = row.outcome ?? (at < row.voting_opens_at ? 'discussion' : 'voting')
-    return { ...row, status, votes, tally, comments: row.comments.filter(c => c.created_at <= at) }
-  }
-  const t = () => Math.floor(Date.now() / 1000)
-  const settle = () => { for (const row of rows) if (!row.outcome && row.voting_closes_at <= t()) row.outcome = project(row, row.voting_closes_at).tally.yes >= 3 ? 'passed' : 'rejected' }
-  const refuse = (code: string) => { throw new Error(`demo_governance.${code}`) }
-  const member = () => me().seat !== null || refuse('not_member')
-  const find = (id: unknown) => rows.find(r => r.id === id) ?? refuse('not_found') as never
-  return async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
-    settle()
-    switch (command) {
-      case 'demo_governance_view': {
-        const view: DemoGovernanceView = { active: true, network_id: 'preprod', member: me().seat !== null, seats: 5, needed: 3, discussion_hours: 48, voting_hours: 72,
-          people: structuredClone(folks), proposals: rows.map(r => project(r, t())).sort((a, b) => b.created_at - a.created_at), now: t() }
-        return view
-      }
-      case 'demo_governance_vote': {
-        member(); const row = find(args?.proposalId)
-        if (project(row, t()).status !== 'voting') refuse('not_voting')
-        if (ballots.get(row.id)?.has('demo-you')) refuse('already_voted')
-        cast(row.id, 'demo-you', args?.ballot as DemoBallot, t()); return null
-      }
-      case 'demo_governance_comment': {
-        const row = find(args?.proposalId)
-        if (row.outcome) refuse('closed')
-        const id = `c-${Math.random().toString(36).slice(2)}`
-        row.comments.push({ id, parent_id: (args?.parentId as string | null) ?? null, author_id: 'demo-you', body: String(args?.body), created_at: t() })
-        return id
-      }
-      case 'demo_governance_propose': {
-        member(); const draft = args?.draft as DemoProposalDraft
-        const id = `demo-p-${rows.length + 1}`
-        const change = draft.kind === 'pass_mark'
-          ? { assessment: 'Big-O & complexity', field_icon: '💻', from_percent: 70, to_percent: draft.to_percent ?? 70 }
-          : { adds: draft.adds ?? 'skill', name: draft.name ?? '', field: 'Computer Science', field_icon: '💻', subject: draft.adds === 'subject' ? null : 'Programming Languages', prerequisite: draft.prerequisite_id ? 'Memory Management' : null }
-        rows.unshift({ id, kind: draft.kind, change, summary: draft.summary, proposer_id: 'demo-you', created_at: t(), voting_opens_at: t() + 48 * H, voting_closes_at: t() + 120 * H, outcome: null, comments: [] })
-        for (const [who, b, after] of scripted) cast(id, who, b, t() + (48 + after) * H)
-        return id
-      }
-      case 'demo_governance_advance': {
-        member(); const row = find(args?.proposalId)
-        if (t() < row.voting_opens_at) {
-          row.voting_opens_at = t(); row.voting_closes_at = t() + 72 * H
-          for (const v of ballots.get(row.id)?.values() ?? []) v.at = Math.min(v.at, t())
-        } else { row.voting_closes_at = t(); settle() }
-        return null
-      }
-      case 'demo_governance_set_member': {
-        const you = me(); const ravi = folks.find(p => p.id === 'demo-ravi')!
-        if (args?.member) { ravi.seat = null; you.seat = 5 } else { you.seat = null; ravi.seat = 5 }
-        return null
-      }
-      case 'demo_governance_clear': rows = []; return null
-      case 'demo_governance_reset': seed(); return null
-      case 'demo_governance_assessments': return [
-        { bank_id: 'qb_bigo', label: 'Big-O & complexity', skill_name: 'Big-O Notation', field_icon: '💻', pass_percent: 70, recent_scores: [0.6, 0.7, 0.8, 0.9, 1, 0.75, 0.65, 0.85] },
-        { bank_id: 'qb_js', label: 'JavaScript fundamentals', skill_name: 'JavaScript', field_icon: '🌐', pass_percent: 70, recent_scores: [] },
-      ]
-    }
-    return undefined
-  }
-}
-
-export function withCommunity(base: Invoke, feed: string | null): Invoke {
-  const council = governance()
+export function withCommunity(base: Invoke, feed: string | null, viewer: string | null): Invoke {
+  const council = councilBackend((viewer ?? 'member') as Parameters<typeof councilBackend>[0])
   return async (command, args) => {
-    if (command.startsWith('demo_governance_')) return council(command, args)
+    if (command.startsWith('council_')) return council(command, args)
     if (!feed) return base(command, args)
     switch (command) {
       case 'list_subject_fields': return structuredClone(fields)

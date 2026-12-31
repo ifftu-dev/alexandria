@@ -1,14 +1,13 @@
 {
-  "chip": "Demo",
   "you": "You",
   "someone": "Community member",
   "authorTag": "Proposer",
   "councilTag": "Council",
   "trustAnchors": "Governance trust anchors",
   "banner": {
-    "title": "Demo — will be cleared.",
-    "long": "This council, its proposals and votes are test data for {network}, kept on this device. Nothing here changes the real skill map or pass marks.",
-    "short": "Test data for {network}; it changes nothing real."
+    "title": "Test council. One person runs every seat.",
+    "long": "Votes are signed, and decisions take effect for people who follow this council.",
+    "short": "Decisions are real for its followers."
   },
   "inactive": {
     "title": "No governance here yet",
@@ -30,7 +29,8 @@
     "voting": "Voting · {left} left",
     "discussion": "Discussion · vote in {left}",
     "passed": "Passed",
-    "rejected": "Rejected"
+    "rejected": "Rejected",
+    "counting": "Waiting for the result"
   },
   "stage": {
     "label": "Stage",
@@ -53,10 +53,11 @@
     "notYet": "Not yet",
     "forHint": "Make this change",
     "againstHint": "Keep things as they are",
-    "abstainHint": "Count me, no side"
+    "abstainHint": "Count me, no side",
+    "none": "Did not vote"
   },
   "list": {
-    "intro": "Proposals to change the skill map and pass marks, decided by the council.",
+    "intro": "Each council decides skills and pass marks in its subject.",
     "newProposal": "New proposal",
     "new": "New",
     "tabs": {
@@ -81,51 +82,45 @@
     },
     "tabEmptyOpen": "New proposals show up here while they are discussed and voted on.",
     "tabEmptyClosed": "Proposals move here when voting closes.",
-    "learnerNote": "Only council members propose and vote. Anyone can join a proposal's discussion."
+    "learnerNote": "Only council members propose and vote. Anyone can join a proposal's discussion.",
+    "councils": "Council",
+    "noCouncils": "No councils here yet",
+    "noCouncilsSetUp": "Create three test councils and the seven people to play.",
+    "noCouncilsBody": "Councils appear here when a device that has them connects."
   },
   "council": {
-    "name": "Demo council",
-    "title": "Council",
+    "name": "{name} council",
     "members": "Members",
     "countMember": "{count} members",
     "countLearner": "{count} members · they vote",
     "rule": "{count} members · {needed} “for” votes pass a proposal.",
     "youAreMember": "You are a member",
     "learnerNote": "You can read and discuss. Council members propose and vote.",
-    "intro": "{count} members decide demo proposals. {needed} “for” votes pass one.",
+    "intro": "{count} members decide proposals in this subject. {needed} “for” votes pass one.",
     "memberBanner": "You are on this council. Your vote counts on every open proposal.",
     "learnerBanner": "You are not on the council. Anyone can read proposals and join their discussion.",
-    "chair": "Chair",
-    "member": "Member",
-    "joined": "joined {date}",
+    "member": "Seat {seat}",
     "votesCast": "votes cast",
     "rules": "Rules",
     "ruleVotes": "{needed} of {seats} “for” votes pass a proposal.",
-    "ruleTime": "{discussion} days of discussion, then {voting} days of voting.",
+    "ruleTime": "Discussion lasts {discussion}, then voting up to {voting}.",
     "rulePublic": "Votes are public and shown with each member's name. A vote can't be changed.",
     "ruleWho": "Council members propose and vote; learners read and discuss.",
-    "tryTitle": "Try both sides",
-    "tryLearner": "Step off the council to see what learners see. A demo member takes your seat.",
-    "tryMember": "Take your seat back to propose and vote.",
-    "stepOff": "View as a learner",
-    "rejoin": "Rejoin the council",
-    "aboutTitle": "About this demo",
-    "aboutBody": "Set up to try governance on {network}. The other members are demo names, not real people. Proposals, votes and comments stay on this device and are cleared before launch.",
-    "clear": "Clear proposals",
-    "reset": "Restore sample",
-    "clearTitle": "Clear demo proposals?",
-    "clearBody": "Removes every demo proposal, vote and comment on this device. The council stays.",
-    "resetTitle": "Restore the sample demo?",
-    "resetBody": "Removes everything in the demo on this device and brings back the sample council and proposals."
+    "signer": "Seat 1 · signs results",
+    "ruleEarly": "Voting ends early once the result can't change. A missing vote counts as abstain.",
+    "ruleSigner": "{name} signs the result, and every follower's app recounts it.",
+    "forget": "Remove from this profile",
+    "forgetTitle": "Remove the {name} council?",
+    "forgetBody": "Its proposals, votes and changes leave this profile. Other profiles keep them. You can't add it back here."
   },
   "how": {
     "title": "How a proposal works",
     "discuss": "Discuss",
-    "discussBody": "{discussion} days to ask questions and suggest changes.",
+    "discussBody": "{discussion} to ask questions and suggest changes.",
     "vote": "Vote",
-    "voteBody": "{voting} days. Each member casts one vote.",
+    "voteBody": "Up to {voting}. Each member casts one vote.",
     "result": "Result",
-    "resultBody": "The result is recorded. In the demo, nothing real changes."
+    "resultBody": "A passed change applies to everyone who follows the council."
   },
   "proposal": {
     "notFound": "This proposal is not on this device",
@@ -144,7 +139,7 @@
     "placeholder": "Add to the discussion",
     "label": "Comment",
     "replyLabel": "Reply",
-    "local": "Demo comments stay on this device.",
+    "local": "Your comment is signed and public.",
     "emptyOpen": "No comments yet. Ask a question or suggest a change.",
     "emptyClosed": "No one commented before the vote."
   },
@@ -153,28 +148,29 @@
     "yours": "Your vote",
     "opensIn": "Voting opens in {left}. Until then, ask questions or suggest changes below.",
     "closesIn": "Closes in {left}. One vote per member.",
-    "openNow": "Demo: open voting now",
-    "closeNow": "Demo: close voting now",
+    "openNow": "Open voting now",
     "youVoted": "You voted {ballot}",
-    "final": "Recorded · can't be changed",
-    "onTrack": "On track to pass when voting closes in {left}.",
+    "final": "Signed · can't be changed",
     "moreNeeded": "{count} more “for” votes needed. | {count} more “for” vote needed. | {count} more “for” votes needed.",
     "cast": "Cast vote",
     "councilVote": "Council vote",
     "councilVotes": "Council votes",
     "learnerNote": "Closes in {left}. Only council members vote; you can still join the discussion.",
     "confirmTitle": "Cast a “{ballot}” vote?",
-    "confirmBody": "Your vote is shown with your name to everyone who opens this proposal. You can't change it afterwards. In the demo it stays on this device.",
+    "confirmBody": "Your vote is signed and shown with your name. You can't change it.",
     "confirm": "Cast vote",
-    "proposal": "Proposal"
+    "proposal": "Proposal",
+    "counting": "Voting is over. {name} signs the result the next time their profile opens Community.",
+    "signedAs": "Signed as {name}.",
+    "notCounted": "Not counted"
   },
   "result": {
     "passed": "Passed {yes}–{no}",
     "rejected": "Rejected {yes}–{no}",
-    "wouldAdd": "If this were real, the new entry would join the shared skill map.",
-    "wouldChangeMark": "If this were real, the new pass mark would apply to new attempts.",
     "nothingChanged": "Nothing changes.",
-    "local": "This is the demo: the real skill map and pass marks are untouched."
+    "added": "The new entry is in the skill map of everyone who follows this council.",
+    "markChanged": "The new pass mark applies to new attempts by everyone who follows this council.",
+    "notFollowing": "You don't follow it, so nothing changes for you."
   },
   "new": {
     "title": "New proposal",
@@ -193,14 +189,13 @@
       "sampleSkill": "Memory Management",
       "newSkill": "New skill"
     },
-    "onlyTwo": "The demo has these two kinds. Council members vote; {needed} of {seats} pass it.",
+    "onlyTwo": "Council members vote; {needed} of {seats} pass it.",
     "addA": "Add a",
     "adds": {
       "skill": "Skill",
       "subject": "Subject"
     },
     "name": "Name",
-    "field": "Field",
     "subject": "Subject",
     "after": "Comes after",
     "noPrerequisite": "Nothing before it",
@@ -223,12 +218,13 @@
     "untilDate": "Now – {date}",
     "nextDiscuss": "Discussion: the council and learners can comment.",
     "nextVote": "Voting: {needed} of {seats} council votes pass it.",
-    "nextResult": "Result recorded. In the demo, nothing real changes.",
+    "nextResult": "Result: a passed change applies to the council's followers.",
     "membersOnly": "Only council members propose",
-    "membersOnlyBody": "Rejoin the demo council to try proposing."
+    "membersOnlyBody": "Open a council member's profile to propose.",
+    "noAssessments": "This subject has no assessments yet."
   },
   "errors": {
-    "inactive": "The demo council runs on test networks only.",
+    "inactive": "Councils run on test networks only.",
     "notMember": "Only council members can do that.",
     "notFound": "That proposal is not on this device.",
     "notVoting": "Voting is not open on this proposal.",
@@ -236,6 +232,32 @@
     "closed": "This proposal is closed.",
     "invalid": "Something in the proposal is missing or out of range.",
     "nameTaken": "That name is already in the skill map here.",
-    "generic": "That didn't work. Try again."
+    "generic": "That didn't work. Try again.",
+    "full": "This council has too many records."
+  },
+  "follow": {
+    "on": "Following",
+    "off": "Not following",
+    "onBody": "Its decisions change your skill map and pass marks.",
+    "offBody": "Follow this council to apply its decisions to your skill map and pass marks.",
+    "start": "Follow council",
+    "stop": "Stop following"
+  },
+  "setup": {
+    "title": "Set up test councils",
+    "intro": "Creates seven real profiles on this device. You switch between them to play each part.",
+    "member": "Council · seat {seat}",
+    "author": "Course author",
+    "password": "Password for all seven",
+    "passwordHint": "At least {count} characters.",
+    "short": "Short waiting times",
+    "shortOn": "Discussion lasts 5 minutes, and a member can open voting sooner.",
+    "shortOff": "Discussion lasts 2 days and voting up to 3 days.",
+    "create": "Create profiles and councils",
+    "creating": "Creating seven profiles. This can take a minute.",
+    "doneTitle": "Seven profiles are ready",
+    "doneBody": "Lock this profile, then open any of them with the password you chose. Start with a council member to propose a change.",
+    "choose": "Choose a profile",
+    "unavailable": "Test councils can't be set up here"
   }
 }

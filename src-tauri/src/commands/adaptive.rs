@@ -567,10 +567,14 @@ fn finalize_adaptive_pass(
         return Err("adaptive attempt has not reached its stopping rule".into());
     }
 
+    // The mark this attempt started with; a later change applies to later
+    // attempts.
     let threshold: f64 = conn
         .query_row(
-            "SELECT pass_threshold FROM question_banks WHERE id = ?1",
-            params![bank_id],
+            "SELECT COALESCE(a.pass_threshold_snapshot, b.pass_threshold)
+               FROM assessment_attempts a JOIN question_banks b ON b.id = a.bank_id
+              WHERE a.id = ?1",
+            params![attempt_id],
             |r| r.get(0),
         )
         .unwrap_or(0.7);

@@ -357,6 +357,7 @@
     "hours": "{n} h",
     "yesterday": "Hier",
     "days": "{n} j",
+    "spanMinutes": "{count} minute | {count} minutes",
     "spanHours": "{count} heure | {count} heures",
     "spanDays": "{count} jour | {count} jours"
   },

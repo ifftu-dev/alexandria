@@ -1,14 +1,13 @@
 {
-  "chip": "Demo",
   "you": "Tú",
   "someone": "Miembro de la comunidad",
   "authorTag": "Proponente",
   "councilTag": "Consejo",
   "trustAnchors": "Anclas de confianza de gobernanza",
   "banner": {
-    "title": "Demo: se borrará.",
-    "long": "Este consejo, sus propuestas y votos son datos de prueba de {network}, guardados en este dispositivo. Nada de esto cambia el mapa de habilidades real ni las notas de aprobado.",
-    "short": "Datos de prueba de {network}; no cambia nada real."
+    "title": "Consejo de prueba. Una sola persona ocupa todos los puestos.",
+    "long": "Los votos van firmados y las decisiones se aplican a quienes siguen este consejo.",
+    "short": "Las decisiones son reales para quienes lo siguen."
   },
   "inactive": {
     "title": "Todavía no hay gobernanza aquí",
@@ -30,7 +29,8 @@
     "voting": "Votación · quedan {left}",
     "discussion": "Debate · votación en {left}",
     "passed": "Aprobada",
-    "rejected": "Rechazada"
+    "rejected": "Rechazada",
+    "counting": "A la espera del resultado"
   },
   "stage": {
     "label": "Etapa",
@@ -53,10 +53,11 @@
     "notYet": "Aún no",
     "forHint": "Hacer este cambio",
     "againstHint": "Dejar las cosas como están",
-    "abstainHint": "Cuéntame, sin tomar partido"
+    "abstainHint": "Cuéntame, sin tomar partido",
+    "none": "No votó"
   },
   "list": {
-    "intro": "Propuestas para cambiar el mapa de habilidades y las notas de aprobado, decididas por el consejo.",
+    "intro": "Cada consejo decide las habilidades y las notas de aprobado de su materia.",
     "newProposal": "Nueva propuesta",
     "new": "Nueva",
     "tabs": {
@@ -81,51 +82,45 @@
     },
     "tabEmptyOpen": "Las nuevas propuestas aparecen aquí mientras se debaten y votan.",
     "tabEmptyClosed": "Las propuestas pasan aquí cuando se cierra la votación.",
-    "learnerNote": "Solo los miembros del consejo proponen y votan. Cualquiera puede unirse al debate de una propuesta."
+    "learnerNote": "Solo los miembros del consejo proponen y votan. Cualquiera puede unirse al debate de una propuesta.",
+    "councils": "Consejo",
+    "noCouncils": "Aún no hay consejos aquí",
+    "noCouncilsSetUp": "Crea tres consejos de prueba y las siete personas que vas a interpretar.",
+    "noCouncilsBody": "Los consejos aparecen aquí cuando se conecta un dispositivo que los tiene."
   },
   "council": {
-    "name": "Consejo de demostración",
-    "title": "Consejo",
+    "name": "Consejo de {name}",
     "members": "Miembros",
     "countMember": "{count} miembros",
     "countLearner": "{count} miembros · ellos votan",
     "rule": "{count} miembros · {needed} votos «a favor» aprueban una propuesta.",
     "youAreMember": "Eres miembro",
     "learnerNote": "Puedes leer y debatir. Los miembros del consejo proponen y votan.",
-    "intro": "{count} miembros deciden las propuestas de demostración. {needed} votos «a favor» aprueban una.",
+    "intro": "{count} miembros deciden las propuestas de esta materia. {needed} votos «a favor» aprueban una.",
     "memberBanner": "Formas parte de este consejo. Tu voto cuenta en cada propuesta abierta.",
     "learnerBanner": "No formas parte del consejo. Cualquiera puede leer las propuestas y unirse a su debate.",
-    "chair": "Presidencia",
-    "member": "Miembro",
-    "joined": "se unió el {date}",
+    "member": "Puesto {seat}",
     "votesCast": "votos emitidos",
     "rules": "Reglas",
     "ruleVotes": "{needed} de {seats} votos «a favor» aprueban una propuesta.",
-    "ruleTime": "{discussion} días de debate y luego {voting} días de votación.",
+    "ruleTime": "El debate dura {discussion} y después la votación, hasta {voting}.",
     "rulePublic": "Los votos son públicos y se muestran con el nombre de cada miembro. Un voto no se puede cambiar.",
     "ruleWho": "Los miembros del consejo proponen y votan; los estudiantes leen y debaten.",
-    "tryTitle": "Prueba los dos lados",
-    "tryLearner": "Deja el consejo para ver lo que ven los estudiantes. Un miembro de demostración ocupará tu puesto.",
-    "tryMember": "Recupera tu puesto para proponer y votar.",
-    "stepOff": "Ver como estudiante",
-    "rejoin": "Volver al consejo",
-    "aboutTitle": "Sobre esta demostración",
-    "aboutBody": "Preparada para probar la gobernanza en {network}. Los demás miembros son nombres de demostración, no personas reales. Las propuestas, votos y comentarios se quedan en este dispositivo y se borran antes del lanzamiento.",
-    "clear": "Borrar propuestas",
-    "reset": "Restaurar ejemplo",
-    "clearTitle": "¿Borrar las propuestas de demostración?",
-    "clearBody": "Elimina todas las propuestas, votos y comentarios de demostración de este dispositivo. El consejo se mantiene.",
-    "resetTitle": "¿Restaurar la demostración de ejemplo?",
-    "resetBody": "Elimina todo lo de la demostración en este dispositivo y recupera el consejo y las propuestas de ejemplo."
+    "signer": "Puesto 1 · firma los resultados",
+    "ruleEarly": "La votación termina antes si el resultado ya no puede cambiar. Un voto que falta cuenta como abstención.",
+    "ruleSigner": "{name} firma el resultado y la app de cada seguidor vuelve a contarlo.",
+    "forget": "Quitar de este perfil",
+    "forgetTitle": "¿Quitar el consejo de {name}?",
+    "forgetBody": "Sus propuestas, votos y cambios salen de este perfil. Los demás perfiles los conservan. No podrás volver a añadirlo aquí."
   },
   "how": {
     "title": "Cómo funciona una propuesta",
     "discuss": "Debatir",
-    "discussBody": "{discussion} días para hacer preguntas y sugerir cambios.",
+    "discussBody": "{discussion} para hacer preguntas y sugerir cambios.",
     "vote": "Votar",
-    "voteBody": "{voting} días. Cada miembro emite un voto.",
+    "voteBody": "Hasta {voting}. Cada miembro emite un voto.",
     "result": "Resultado",
-    "resultBody": "Se registra el resultado. En la demostración no cambia nada real."
+    "resultBody": "Un cambio aprobado se aplica a todas las personas que siguen el consejo."
   },
   "proposal": {
     "notFound": "Esta propuesta no está en este dispositivo",
@@ -144,7 +139,7 @@
     "placeholder": "Añadir al debate",
     "label": "Comentario",
     "replyLabel": "Respuesta",
-    "local": "Los comentarios de demostración se quedan en este dispositivo.",
+    "local": "Tu comentario va firmado y es público.",
     "emptyOpen": "Todavía no hay comentarios. Haz una pregunta o sugiere un cambio.",
     "emptyClosed": "Nadie comentó antes de la votación."
   },
@@ -153,28 +148,29 @@
     "yours": "Tu voto",
     "opensIn": "La votación empieza en {left}. Hasta entonces, haz preguntas o sugiere cambios abajo.",
     "closesIn": "Se cierra en {left}. Un voto por miembro.",
-    "openNow": "Demo: abrir la votación ahora",
-    "closeNow": "Demo: cerrar la votación ahora",
+    "openNow": "Abrir la votación ahora",
     "youVoted": "Votaste {ballot}",
-    "final": "Registrado · no se puede cambiar",
-    "onTrack": "Va camino de aprobarse cuando la votación se cierre en {left}.",
+    "final": "Firmado · no se puede cambiar",
     "moreNeeded": "Se necesitan {count} votos «a favor» más. | Se necesita {count} voto «a favor» más. | Se necesitan {count} votos «a favor» más.",
     "cast": "Emitir voto",
     "councilVote": "Votación del consejo",
     "councilVotes": "Votos del consejo",
     "learnerNote": "Se cierra en {left}. Solo votan los miembros del consejo; aun así puedes unirte al debate.",
     "confirmTitle": "¿Votar «{ballot}»?",
-    "confirmBody": "Tu voto se muestra con tu nombre a todas las personas que abran esta propuesta. No podrás cambiarlo después. En la demostración se queda en este dispositivo.",
+    "confirmBody": "Tu voto va firmado y se muestra con tu nombre. No podrás cambiarlo.",
     "confirm": "Emitir voto",
-    "proposal": "Propuesta"
+    "proposal": "Propuesta",
+    "counting": "La votación ha terminado. {name} firmará el resultado la próxima vez que su perfil abra Comunidad.",
+    "signedAs": "Firmas como {name}.",
+    "notCounted": "No contado"
   },
   "result": {
     "passed": "Aprobada {yes}–{no}",
     "rejected": "Rechazada {yes}–{no}",
-    "wouldAdd": "Si esto fuera real, la nueva entrada se uniría al mapa de habilidades compartido.",
-    "wouldChangeMark": "Si esto fuera real, la nueva nota de aprobado se aplicaría a los nuevos intentos.",
     "nothingChanged": "No cambia nada.",
-    "local": "Esto es la demostración: el mapa de habilidades real y las notas de aprobado no se tocan."
+    "added": "La nueva entrada está en el mapa de habilidades de quienes siguen este consejo.",
+    "markChanged": "La nueva nota de aprobado se aplica a los nuevos intentos de quienes siguen este consejo.",
+    "notFollowing": "No lo sigues, así que nada cambia para ti."
   },
   "new": {
     "title": "Nueva propuesta",
@@ -193,14 +189,13 @@
       "sampleSkill": "Gestión de memoria",
       "newSkill": "Nueva habilidad"
     },
-    "onlyTwo": "La demostración tiene estos dos tipos. Votan los miembros del consejo; {needed} de {seats} la aprueban.",
+    "onlyTwo": "Votan los miembros del consejo; {needed} de {seats} la aprueban.",
     "addA": "Añadir",
     "adds": {
       "skill": "Habilidad",
       "subject": "Materia"
     },
     "name": "Nombre",
-    "field": "Campo",
     "subject": "Materia",
     "after": "Va después de",
     "noPrerequisite": "Nada antes",
@@ -223,12 +218,13 @@
     "untilDate": "Ahora – {date}",
     "nextDiscuss": "Debate: el consejo y los estudiantes pueden comentar.",
     "nextVote": "Votación: {needed} de {seats} votos del consejo la aprueban.",
-    "nextResult": "Se registra el resultado. En la demostración no cambia nada real.",
+    "nextResult": "Resultado: un cambio aprobado se aplica a quienes siguen el consejo.",
     "membersOnly": "Solo proponen los miembros del consejo",
-    "membersOnlyBody": "Vuelve al consejo de demostración para probar a proponer."
+    "membersOnlyBody": "Abre el perfil de un miembro del consejo para proponer.",
+    "noAssessments": "Esta materia aún no tiene evaluaciones."
   },
   "errors": {
-    "inactive": "El consejo de demostración solo funciona en redes de prueba.",
+    "inactive": "Los consejos solo funcionan en redes de prueba.",
     "notMember": "Solo los miembros del consejo pueden hacer eso.",
     "notFound": "Esa propuesta no está en este dispositivo.",
     "notVoting": "La votación no está abierta en esta propuesta.",
@@ -236,6 +232,32 @@
     "closed": "Esta propuesta está cerrada.",
     "invalid": "Falta algo en la propuesta o está fuera de rango.",
     "nameTaken": "Ese nombre ya está en el mapa de habilidades aquí.",
-    "generic": "No ha funcionado. Inténtalo de nuevo."
+    "generic": "No ha funcionado. Inténtalo de nuevo.",
+    "full": "Este consejo tiene demasiados registros."
+  },
+  "follow": {
+    "on": "Siguiendo",
+    "off": "No lo sigues",
+    "onBody": "Sus decisiones cambian tu mapa de habilidades y tus notas de aprobado.",
+    "offBody": "Sigue este consejo para aplicar sus decisiones a tu mapa de habilidades y tus notas de aprobado.",
+    "start": "Seguir el consejo",
+    "stop": "Dejar de seguir"
+  },
+  "setup": {
+    "title": "Crear consejos de prueba",
+    "intro": "Crea siete perfiles reales en este dispositivo. Cambias de uno a otro para interpretar cada papel.",
+    "member": "Consejo · puesto {seat}",
+    "author": "Autoría de cursos",
+    "password": "Contraseña para los siete",
+    "passwordHint": "Al menos {count} caracteres.",
+    "short": "Esperas cortas",
+    "shortOn": "El debate dura 5 minutos y un miembro puede abrir antes la votación.",
+    "shortOff": "El debate dura 2 días y la votación, hasta 3 días.",
+    "create": "Crear perfiles y consejos",
+    "creating": "Creando siete perfiles. Puede tardar un minuto.",
+    "doneTitle": "Los siete perfiles están listos",
+    "doneBody": "Bloquea este perfil y abre cualquiera de ellos con la contraseña que elegiste. Empieza por un miembro del consejo para proponer un cambio.",
+    "choose": "Elegir un perfil",
+    "unavailable": "Aquí no se pueden crear consejos de prueba"
   }
 }

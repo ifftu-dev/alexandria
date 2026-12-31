@@ -244,6 +244,24 @@ impl ProfileManager {
         self.create_initialized(display_name, avatar, network_id, false, |_| Ok(()))
     }
 
+    /// Create a password profile that is complete before it is listed. If
+    /// `initialize` fails, nothing is left behind.
+    pub(crate) fn create_prepared(
+        &self,
+        display_name: &str,
+        initialize: impl FnOnce(&ProfilePaths) -> Result<(), String>,
+    ) -> Result<ProfilePaths, ProfileError> {
+        let network =
+            embedded_preprod().map_err(|e| ProfileError::NetworkProfile(e.to_string()))?;
+        self.create_initialized(
+            display_name,
+            Avatar::default(),
+            &network.network_id,
+            false,
+            initialize,
+        )
+    }
+
     pub(crate) fn create_local_child(
         &self,
         display_name: &str,

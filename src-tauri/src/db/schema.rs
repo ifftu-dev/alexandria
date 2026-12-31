@@ -283,8 +283,7 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Classroom people by DID and the per-classroom group key. See
     // `crate::classroom::keys`.
     (85, "classroom_identity", include_str!("classroom_identity.sql")),
-    // Local demo council and proposals for test networks. See
-    // `crate::demo_governance`.
+    // Local demo council and proposals. Dropped by 94.
     (86, "demo_governance", include_str!("demo_governance.sql")),
     // Opportunities the learner opened, with employer facts. Device-local;
     // never synced. See `crate::commands::opportunities`.
@@ -315,6 +314,9 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "notebook_anchors_and_video_signals",
         include_str!("notebook_anchors_and_video_signals.sql"),
     ),
+    // Signed test-council records, and what followed councils changed here.
+    // Drops the display-only demo council of 86. See `crate::council`.
+    (94, "councils", include_str!("councils.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

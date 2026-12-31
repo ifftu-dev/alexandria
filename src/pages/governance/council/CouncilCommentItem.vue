@@ -4,14 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { shortAge } from '@/utils/shortAge'
 import { AppButton } from '@/components/ui'
 import PersonAvatar from './PersonAvatar.vue'
-import { personById, personName } from './useDemoGovernance'
-import type { DemoComment, DemoGovernanceView } from '@/types'
+import { personById, personName } from './useCouncils'
+import type { CouncilComment, CouncilView } from '@/types'
 
-defineOptions({ name: 'DemoCommentItem' })
-const props = defineProps<{ comment: DemoComment; all: DemoComment[]; view: DemoGovernanceView; proposerId: string; open: boolean; busy: boolean; depth: number }>()
+defineOptions({ name: 'CouncilCommentItem' })
+const props = defineProps<{ comment: CouncilComment; all: CouncilComment[]; council: CouncilView; now: number; proposerId: string; open: boolean; busy: boolean; depth: number }>()
 const emit = defineEmits<{ reply: [parentId: string, body: string, done: () => void] }>()
 const { t, locale } = useI18n()
-const author = computed(() => personById(props.view, props.comment.author_id))
+const author = computed(() => personById(props.council, props.comment.author_id))
 const children = computed(() => props.all.filter(c => c.parent_id === props.comment.id))
 const collapsed = ref(false)
 const replying = ref(false)
@@ -29,7 +29,7 @@ function send() {
       <span v-if="comment.author_id === proposerId" class="rounded bg-primary/10 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-primary-text">{{ $t('governance.authorTag') }}</span>
       <span v-else-if="author?.seat" class="rounded bg-muted px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{{ $t('governance.councilTag') }}</span>
       <span aria-hidden="true">·</span>
-      <time :datetime="new Date(comment.created_at * 1000).toISOString()">{{ shortAge(t, locale, comment.created_at, view.now) }}</time>
+      <time :datetime="new Date(comment.created_at * 1000).toISOString()">{{ shortAge(t, locale, comment.created_at, now) }}</time>
       <button v-if="children.length" type="button" :aria-expanded="!collapsed" :aria-label="$t('opinions.threads.collapse')" class="ms-auto flex h-6 w-6 items-center justify-center rounded hover:bg-muted" @click="collapsed = !collapsed">{{ collapsed ? '+' : '−' }}</button>
     </div>
     <template v-if="!collapsed">
@@ -41,7 +41,7 @@ function send() {
         <textarea v-model="body" rows="2" maxlength="4000" :aria-label="$t('governance.discussion.replyLabel')" class="input w-full text-sm" />
         <div class="flex gap-3"><AppButton type="submit" size="sm" :disabled="busy || !body.trim()">{{ $t('opinions.threads.reply') }}</AppButton><button type="button" class="text-xs text-muted-foreground" @click="replying = false">{{ $t('common.actions.cancel') }}</button></div>
       </form>
-      <DemoCommentItem v-for="child in children" :key="child.id" :comment="child" :all="all" :view="view" :proposer-id="proposerId" :open="open" :busy="busy" :depth="depth + 1" @reply="(id, text, done) => emit('reply', id, text, done)" />
+      <CouncilCommentItem v-for="child in children" :key="child.id" :comment="child" :all="all" :council="council" :now="now" :proposer-id="proposerId" :open="open" :busy="busy" :depth="depth + 1" @reply="(id, text, done) => emit('reply', id, text, done)" />
     </template>
   </article>
 </template>
