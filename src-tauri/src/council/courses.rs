@@ -152,6 +152,7 @@ mod tests {
     use super::*;
     use crate::content_store::course::sign_course_document;
     use crate::domain::course_document::*;
+    use crate::domain::people::{NameSnapshot, TeachingRole, TeachingRosterMember};
     use crate::p2p::signing::sign_gossip_message;
 
     const LESSON: &[u8] = b"<p>Slide it left until it fits.</p>";
@@ -163,12 +164,18 @@ mod tests {
     }
 
     fn signed_course(key: &ed25519_dalek::SigningKey) -> Vec<u8> {
+        let author = crate::crypto::did::test_hybrid(key);
+        let owner = TeachingRosterMember::new(
+            author.short_did().as_str(),
+            TeachingRole::Owner,
+            NameSnapshot::default(),
+        );
         let payload = CourseDocumentPayload {
             version: COURSE_DOCUMENT_VERSION,
             course_id: "sorting".into(),
             author_address: "stake_author".into(),
-            author_did: None,
-            author_did_document: None,
+            author_did: Some(author.short_did().clone()),
+            author_did_document: Some(author.long_did().as_str().into()),
             title: "Sorting".into(),
             description: None,
             thumbnail_hash: None,
@@ -180,7 +187,7 @@ mod tests {
             kind: "course".into(),
             completion_policy: None,
             tutor_policy: Default::default(),
-            teaching_roster: vec![],
+            teaching_roster: vec![owner],
         };
         serde_json::to_vec(&sign_course_document(&payload, key).unwrap()).unwrap()
     }

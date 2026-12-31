@@ -551,15 +551,8 @@ fn ready_to_open(
 ) -> Result<Option<Vec<String>>> {
     let charter = super::Council::load(conn, council_id)?.charter;
     let case = load(conn, &charter, council_id, case_id)?;
-    let Some(ask) = case.as_ref().and_then(|c| c.ask.as_ref()) else {
-        return Ok(None);
-    };
-    let panel = ask.reviews.get(..PANEL).unwrap_or_default();
-    let mine = panel.iter().any(|r| r.who == you && r.opened.is_none());
-    // A clock that is behind must not sign an opening dated before the last
-    // review it opens against.
-    let signed = panel.iter().all(|r| r.at <= now);
-    Ok((mine && signed).then(|| panel.iter().map(|r| r.id.clone()).collect()))
+    let ask = case.as_ref().and_then(|c| c.ask.as_ref());
+    Ok(ask.and_then(|ask| ask.to_open(you, now)))
 }
 
 /// This device's part in its cases: read the ones it was given a key to, open

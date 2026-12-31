@@ -242,7 +242,11 @@ fn the_view_set_is_exact() {
     views.sort();
     assert_eq!(
         views,
-        ["current_reputation_assertions", "meaning_documents"]
+        [
+            "council_stopped_courses",
+            "current_reputation_assertions",
+            "meaning_documents"
+        ]
     );
 }
 

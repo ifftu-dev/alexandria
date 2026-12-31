@@ -274,6 +274,7 @@ impl Case {
         order.sort_by_cached_key(|did| draw_place(&self.id, draw, response_id.as_deref(), did));
 
         let opens_to_all = self.wait_from(entry.at, self.review_secs);
+        let closes = self.wait_from(opens_to_all + 1, self.review_secs);
         let mut reviews: Vec<Review> = Vec::new();
         for (commit_id, commit) in entries {
             let CaseBody::Commit { ask_id, hash } = &commit.body else {
@@ -287,7 +288,7 @@ impl Case {
                 });
             if ask_id != id
                 || !invited
-                || commit.at < entry.at
+                || !(entry.at..closes).contains(&commit.at)
                 || reviews.iter().any(|r| r.who == commit.actor)
             {
                 continue;
@@ -317,21 +318,27 @@ impl Case {
                 }),
             });
         }
-        let ends = match reviews.get(PANEL - 1) {
-            Some(last) => self.wait_from(last.at, self.review_secs),
-            None => self.wait_from(opens_to_all + 1, self.review_secs),
-        };
-        let panel = reviews.iter().take(PANEL);
-        let split = panel.clone().filter(|r| r.opened.is_some()).count() == PANEL
-            && majority(panel).is_none();
-        Some(Ask {
+        // Once three are signed only the reviewers' own apps are awaited, which
+        // nobody can move on from. A case that ran out stays closed.
+        let ends = reviews
+            .get(PANEL - 1)
+            .map_or(closes, |last| last.at + self.review_secs);
+        for review in &mut reviews {
+            review.opened = review.opened.take().filter(|o| o.at < ends);
+        }
+        let mut ask = Ask {
             id: id.clone(),
             order,
             reviews,
-            split,
+            split: false,
             opens_to_all,
             ends,
-        })
+        };
+        let panel = ask.panel();
+        ask.split = panel.len() == PANEL
+            && panel.iter().all(|r| r.opened.is_some())
+            && majority(panel.into_iter()).is_none();
+        Some(ask)
     }
 
     /// How many of the drawn members may review from the start, seen from
@@ -542,9 +549,7 @@ impl Case {
         );
         let waits = match stage {
             CaseStage::Reply => reporter && !ready,
-            CaseStage::Review | CaseStage::Opening | CaseStage::Appeal => {
-                author || reporter || member
-            }
+            CaseStage::Review | CaseStage::Appeal => author || reporter || member,
             _ => false,
         };
         allow(self.short && waits, CaseCan::MoveOn);
@@ -553,30 +558,58 @@ impl Case {
 }
 
 impl Ask {
-    /// The ruling two agreeing reviewers opened. Every opened review names the
-    /// three signed ones it was opened against; the set most reviewers name
-    /// counts, so a review signed after reading the others changes nothing.
-    fn ruling(&self, charter: &Charter) -> Option<Ruling> {
-        let mut named: BTreeMap<&BTreeSet<String>, usize> = BTreeMap::new();
+    /// The three reviews that count. Every opened review names the three signed
+    /// ones it was opened against, and the first set two reviewers opened is
+    /// final: a review signed after reading those changes nothing. Until then,
+    /// the first three signed.
+    fn panel(&self) -> Vec<&Review> {
+        let mut named: BTreeMap<&BTreeSet<String>, Vec<i64>> = BTreeMap::new();
         for opened in self.reviews.iter().filter_map(|r| r.opened.as_ref()) {
-            *named.entry(&opened.commits).or_default() += 1;
+            named.entry(&opened.commits).or_default().push(opened.at);
         }
-        let mut panels: Vec<_> = named.into_iter().collect();
-        panels.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-        panels.into_iter().find_map(|(commits, _)| {
-            let panel = self.reviews.iter().filter(|r| commits.contains(&r.id));
-            if panel.clone().count() != PANEL || commits.len() != PANEL {
-                return None;
-            }
-            let (finding, at) = majority(panel.clone())?;
-            let agrees = |r: &&Review| r.opened.as_ref().is_some_and(|o| o.finding == finding);
-            Some(Ruling {
-                finding,
-                at,
-                agreed: panel.clone().filter(agrees).count(),
-                reviewers: panel.map(|r| r.who.clone()).collect(),
-                appeal_until: at + appeal_secs(charter),
+        let first = named
+            .into_iter()
+            .filter_map(|(commits, mut at)| {
+                at.sort_unstable();
+                let panel: Vec<_> = self
+                    .reviews
+                    .iter()
+                    .filter(|r| commits.contains(&r.id))
+                    .collect();
+                let valid = panel.len() == PANEL && commits.len() == PANEL;
+                Some((*at.get(MAJORITY - 1)?, panel)).filter(|_| valid)
             })
+            .min_by_key(|(at, _)| *at);
+        match first {
+            Some((_, panel)) => panel,
+            None => self.reviews.iter().take(PANEL).collect(),
+        }
+    }
+
+    /// The reviews `you` open yours against, if it is time to.
+    pub fn to_open(&self, you: &str, now: i64) -> Option<Vec<String>> {
+        let panel = self.panel();
+        let mine = panel.iter().any(|r| r.who == you && r.opened.is_none());
+        // A clock that is behind must not sign an opening dated before the last
+        // review it opens against.
+        let signed = panel.len() == PANEL && panel.iter().all(|r| r.at <= now);
+        (mine && signed && now < self.ends).then(|| panel.iter().map(|r| r.id.clone()).collect())
+    }
+
+    /// The ruling two agreeing reviewers opened.
+    fn ruling(&self, charter: &Charter) -> Option<Ruling> {
+        let panel = self.panel();
+        if panel.len() < PANEL {
+            return None;
+        }
+        let (finding, at) = majority(panel.iter().copied())?;
+        let agrees = |r: &&&Review| r.opened.as_ref().is_some_and(|o| o.finding == finding);
+        Some(Ruling {
+            finding,
+            at,
+            agreed: panel.iter().filter(agrees).count(),
+            reviewers: panel.iter().map(|r| r.who.clone()).collect(),
+            appeal_until: at + appeal_secs(charter),
         })
     }
 }

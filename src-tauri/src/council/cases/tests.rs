@@ -896,3 +896,51 @@ fn leaving_a_council_forgets_its_reports() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+#[test]
+fn a_spare_reviewer_cannot_turn_three_answers_into_a_ruling() {
+    let device = Device::new(true);
+    let findings = [Finding::Copied, Finding::Credit, Finding::NotCopied];
+    let (id, drawn) = device.ruled(findings, NOW);
+    let who = drawn[3];
+    // Late enough for any member to step in.
+    let late = NOW + DAY + 10;
+    let ask = device.case(who, &id).ask.unwrap();
+    let hash =
+        entry::review_hash(&id, &ask.id, &device.did(who), Finding::Copied, "Yes.", "s").unwrap();
+    let ask_id = ask.id.clone();
+    let commit = device
+        .write(who, &id, CaseBody::Commit { ask_id, hash }, late)
+        .unwrap();
+    let mut commits: Vec<_> = ask.reviews[..2].iter().map(|r| r.id.clone()).collect();
+    commits.push(commit);
+    let open = CaseBody::Open {
+        commits,
+        finding: Finding::Copied,
+        reason: "Yes.".into(),
+        salt: "s".into(),
+    };
+    device.write(who, &id, open, late + 1).unwrap();
+    device.settle_all(late + 2);
+    let leo = device.see(LEO, late + 3);
+    assert_eq!((leo.stage, leo.split), (CaseStage::NoRuling, true));
+    assert!(leo.ruling.is_none() && !leo.public);
+}
+
+#[test]
+fn a_case_that_ran_out_stays_closed() {
+    let device = Device::new(true);
+    let (id, drawn) = device.asked(NOW);
+    for who in &drawn[..3] {
+        device.review(*who, &id, Finding::Copied, NOW + 3).unwrap();
+        // Signed and closed the app before the others were done.
+    }
+    let mut open = device.see(drawn[2], NOW + 4);
+    assert_eq!(open.stage, CaseStage::Opening);
+    assert!(!open.can.contains(&CaseCan::MoveOn));
+    // The other two come back after the day they had to open theirs.
+    device.settle_all(NOW + DAY + 4);
+    open = device.see(LEO, NOW + DAY + 5);
+    assert_eq!((open.stage, open.split), (CaseStage::NoRuling, false));
+    assert!(open.ruling.is_none());
+}
