@@ -328,25 +328,30 @@ fn available_while_waiting(command: &str) -> bool {
 }
 
 /// Refuse `command` on a profile that waits for its guardian, or whose state
-/// cannot be read. Read for each command, because a profile waits again when
-/// its last guardian link ends.
+/// cannot be read. Judged for each command, because a profile waits again
+/// when its last guardian link ends, by the state kept in memory
+/// ([`crate::db::Activation`]): a long database job must not hold up the
+/// thread commands arrive on. Only a state that is not known is read.
 fn require_activated(state: &AppState, command: &str) -> Result<(), String> {
     if available_while_waiting(command) {
         return Ok(());
     }
     // A child's notebook opened offline goes online only by unlocking again.
-    if state
-        .active
-        .read()
-        .map_err(|_| "notebook unavailable")?
-        .as_ref()
-        .is_some_and(|profile| profile.offline_family_session)
-    {
-        return Err("Unlock the activated notebook before using this feature.".into());
-    }
-    let guard = state.db.lock().map_err(|_| "database unavailable")?;
-    let db = guard.as_ref().ok_or("notebook locked")?;
-    if !crate::outbound::active(db.conn())? {
+    let known = {
+        let profile = state.active.read().map_err(|_| "notebook unavailable")?;
+        if profile.as_ref().is_some_and(|p| p.offline_family_session) {
+            return Err("Unlock the activated notebook before using this feature.".into());
+        }
+        profile.as_ref().and_then(|p| p.activation.known())
+    };
+    let active = match known {
+        Some(active) => active,
+        None => {
+            let guard = state.db.lock().map_err(|_| "database unavailable")?;
+            guard.as_ref().ok_or("notebook locked")?.read_activation()?
+        }
+    };
+    if !active {
         return Err(WAITING.into());
     }
     Ok(())
@@ -434,11 +439,33 @@ pub(crate) mod tests {
         db
     }
 
+    /// Publishes the database in `state` as the open profile `name`.
+    fn open_profile(state: &AppState, name: &str) {
+        let paths = state
+            .profile_manager
+            .create(name, Default::default())
+            .unwrap();
+        state.publish_active_profile(paths, false).unwrap();
+    }
+
+    /// [`require_activated`] while another thread holds the database.
+    fn admitted_under_lock(state: &AppState, command: &'static str) -> Result<(), String> {
+        std::thread::scope(|scope| {
+            let guard = state.db.lock().unwrap();
+            let (send, receive) = std::sync::mpsc::channel();
+            scope.spawn(move || send.send(require_activated(state, command)));
+            let answer = receive.recv_timeout(std::time::Duration::from_secs(5));
+            drop(guard);
+            answer.expect("admission waited for the database")
+        })
+    }
+
     fn waiting_app() -> (tempfile::TempDir, AppState) {
         let directory = tempfile::TempDir::new().unwrap();
         let state = super::super::lifecycle_tests::state_in(directory.path());
         let state = Arc::try_unwrap(state).unwrap_or_else(|_| panic!("unique app state"));
         *state.db.lock().unwrap() = Some(profile("pending_guardian"));
+        open_profile(&state, "Learner");
         (directory, state)
     }
 
@@ -522,6 +549,92 @@ pub(crate) mod tests {
             assert!(require_activated(&state, "chat_start_run").is_err());
             require_activated(&state, "guardian_list_links").unwrap();
         }
+    }
+
+    #[tokio::test]
+    async fn admission_follows_the_guardian_link_without_waiting_for_the_database() {
+        let (_directory, state) = waiting_app();
+        let operations = state.profile_operations.clone();
+        operations
+            .activate(async { Ok(()) }, async { Ok(()) })
+            .await
+            .unwrap();
+        let session = operations.session().unwrap();
+        let job = |run: fn(&rusqlite::Connection) -> Result<(), String>| {
+            state.db_executor.execute(
+                crate::db::executor::DatabaseWorkload::Background,
+                operations.admit(&session).unwrap(),
+                "test",
+                move |db| run(db.conn()),
+            )
+        };
+        assert!(admitted_under_lock(&state, "application_submit").is_err());
+        job(|conn| {
+            conn.execute_batch(
+                "UPDATE local_identity SET birthdate = '2015-01-01', activation_state = 'active';
+                 INSERT INTO guardian_links (id, side, peer_did, shared_key, status)
+                     VALUES ('link', 'ward', 'did:key:z', zeroblob(32), 'active');",
+            )
+            .map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        admitted_under_lock(&state, "application_submit").unwrap();
+        job(|conn| crate::p2p::guardian::apply_revocation(conn, "link"))
+            .await
+            .unwrap();
+        assert_eq!(
+            admitted_under_lock(&state, "application_submit").unwrap_err(),
+            WAITING
+        );
+        admitted_under_lock(&state, "guardian_list_links").unwrap();
+        // A job that changes it back but fails leaves it as it was.
+        job(|conn| {
+            crate::db::with_transaction(conn, || {
+                conn.execute("UPDATE local_identity SET activation_state = 'active'", [])
+                    .map_err(|e| e.to_string())?;
+                Err::<(), String>("stopped".into())
+            })
+        })
+        .await
+        .unwrap_err();
+        assert!(admitted_under_lock(&state, "application_submit").is_err());
+    }
+
+    #[test]
+    fn a_revocation_outside_the_executor_closes_the_next_command() {
+        let (_directory, state) = waiting_app();
+        {
+            let guard = state.db.lock().unwrap();
+            guard
+                .as_ref()
+                .unwrap()
+                .conn()
+                .execute_batch(
+                    "UPDATE local_identity SET birthdate = '2015-01-01', activation_state = 'active';
+                     INSERT INTO guardian_links (id, side, peer_did, shared_key, status)
+                         VALUES ('link', 'ward', 'did:key:z', zeroblob(32), 'active');",
+                )
+                .unwrap();
+        }
+        require_activated(&state, "application_submit").unwrap();
+        crate::p2p::guardian::apply_revocation(
+            state.db.lock().unwrap().as_ref().unwrap().conn(),
+            "link",
+        )
+        .unwrap();
+        assert!(require_activated(&state, "application_submit").is_err());
+    }
+
+    #[test]
+    fn a_profile_opened_next_is_judged_by_its_own_state() {
+        let (_directory, state) = waiting_app();
+        *state.db.lock().unwrap() = Some(profile("active"));
+        open_profile(&state, "Adult");
+        admitted_under_lock(&state, "application_submit").unwrap();
+        *state.db.lock().unwrap() = Some(profile("pending_guardian"));
+        open_profile(&state, "Child");
+        assert!(admitted_under_lock(&state, "application_submit").is_err());
     }
 
     #[test]

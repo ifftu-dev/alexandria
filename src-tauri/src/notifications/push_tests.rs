@@ -56,6 +56,7 @@ async fn open_named(state: &AppState, name: &str) {
     *state.keystore.lock().await = Some(vault);
     *state.active.write().unwrap() = Some(crate::ActiveProfile {
         offline_family_session: false,
+        activation: Default::default(),
         id: paths.id.clone(),
         paths,
     });
@@ -406,6 +407,7 @@ async fn locking_while_native_token_is_pending_does_not_wait_or_register_in_a_ne
     *state.keystore.lock().await = Some(vault);
     *state.active.write().unwrap() = Some(crate::ActiveProfile {
         offline_family_session: false,
+        activation: Default::default(),
         id: paths.id.clone(),
         paths,
     });

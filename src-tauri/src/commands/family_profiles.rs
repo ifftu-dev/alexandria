@@ -498,6 +498,7 @@ mod tests {
             id: paths.id.clone(),
             paths,
             offline_family_session: true,
+            activation: Default::default(),
         });
         let db = crate::db::Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();

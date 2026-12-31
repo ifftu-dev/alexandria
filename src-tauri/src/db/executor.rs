@@ -250,7 +250,7 @@ impl DatabaseExecutor {
                     // Contain a panic while the guard is still held: unwinding
                     // through it would poison the shared profile database and
                     // fail every later operation until the app restarts.
-                    catch_unwind(AssertUnwindSafe(|| operation(database))).unwrap_or_else(|_| {
+                    let result = catch_unwind(AssertUnwindSafe(|| operation(database))).unwrap_or_else(|_| {
                         log::error!("database operation {label} panicked");
                         if !database.conn().is_autocommit() {
                             if let Err(error) = database.conn().execute_batch("ROLLBACK") {
@@ -260,7 +260,9 @@ impl DatabaseExecutor {
                             }
                         }
                         Err(format!("database operation {label} panicked"))
-                    })
+                    });
+                    database.renew_activation();
+                    result
                 });
                 let execution = execution_started.elapsed();
                 let _ = result_tx.send(result);

@@ -1,3 +1,4 @@
+mod activation;
 pub mod bundled;
 pub(crate) mod executor;
 pub(crate) mod governance_genesis;
@@ -8,6 +9,8 @@ mod schema_tests;
 #[cfg(test)]
 mod scoring_adversarial_tests;
 pub(crate) mod scoring_inputs;
+
+pub(crate) use activation::Activation;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
 use std::path::Path;
@@ -32,6 +35,7 @@ pub enum DbError {
 /// Wraps a SQLite connection with Alexandria-specific operations.
 pub struct Database {
     conn: Connection,
+    activation: Activation,
 }
 
 impl Database {
@@ -51,7 +55,10 @@ impl Database {
         // Enable foreign keys.
         conn.pragma_update(None, "foreign_keys", "ON")?;
 
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            activation: Activation::default(),
+        })
     }
 
     /// Open (or create) a SQLCipher-encrypted database at the given path.
@@ -76,7 +83,10 @@ impl Database {
         // Enable foreign keys.
         conn.pragma_update(None, "foreign_keys", "ON")?;
 
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            activation: Activation::default(),
+        })
     }
 
     /// Open an unencrypted in-memory database. Used by tests and by
@@ -87,7 +97,10 @@ impl Database {
     pub fn open_in_memory() -> Result<Self, DbError> {
         let conn = Connection::open_in_memory()?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            activation: Activation::default(),
+        })
     }
 
     /// Detect whether a database file is unencrypted (legacy).
@@ -111,12 +124,40 @@ impl Database {
 
     /// Run all schema migrations.
     pub fn run_migrations(&self) -> Result<(), DbError> {
-        run_migrations_on_connection(&self.conn).map(|_| ())
+        run_migrations_on_connection(&self.conn)?;
+        self.activation.watch(&self.conn)?;
+        Ok(())
     }
 
     #[cfg(test)]
     fn run_migrations_from(&self, migrations: &[(i64, &str, &str)]) -> Result<(), DbError> {
         run_migrations_from_connection(&self.conn, migrations).map(|_| ())
+    }
+
+    /// A handle on whether this profile is in use, readable without the
+    /// database.
+    pub(crate) fn activation(&self) -> Activation {
+        self.activation.clone()
+    }
+
+    /// Whether this profile is in use, rather than waiting for its guardian,
+    /// kept for the next reader unless a change is not committed yet.
+    pub(crate) fn read_activation(&self) -> Result<bool, crate::outbound::Refusal> {
+        if let Some(active) = self.activation.known() {
+            return Ok(active);
+        }
+        let active = crate::outbound::active(&self.conn)?;
+        if self.conn.is_autocommit() {
+            self.activation.keep(active);
+        }
+        Ok(active)
+    }
+
+    /// Reads the activation again if this connection wrote it.
+    pub(crate) fn renew_activation(&self) {
+        if self.activation.forgotten() {
+            let _ = self.read_activation();
+        }
     }
 
     /// Get a reference to the underlying connection.

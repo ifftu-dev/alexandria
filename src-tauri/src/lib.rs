@@ -95,6 +95,8 @@ pub struct ActiveProfile {
     pub id: ProfileId,
     pub paths: ProfilePaths,
     pub(crate) offline_family_session: bool,
+    /// Whether it waits for its guardian, as its open database last said.
+    pub(crate) activation: db::Activation,
 }
 
 /// Shared application state accessible from all Tauri commands.
@@ -456,13 +458,28 @@ impl AppState {
         paths: ProfilePaths,
         offline_family_session: bool,
     ) -> Result<(), String> {
+        let activation = {
+            let guard = self.db.lock().map_err(|e| e.to_string())?;
+            guard.as_ref().map(db::Database::activation)
+        }
+        .unwrap_or_default();
         let mut guard = self.active.write().map_err(|e| e.to_string())?;
         log::info!("profile {} initialized", paths.id);
         *guard = Some(ActiveProfile {
             id: paths.id.clone(),
             paths,
             offline_family_session,
+            activation,
         });
+        self.renew_activation()
+    }
+
+    /// Makes sure the state commands are admitted by is known, after writing
+    /// the profile's identity outside the executor.
+    pub(crate) fn renew_activation(&self) -> Result<(), String> {
+        if let Some(db) = self.db.lock().map_err(|e| e.to_string())?.as_ref() {
+            db.renew_activation();
+        }
         Ok(())
     }
 

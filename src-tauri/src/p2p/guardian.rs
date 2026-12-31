@@ -3393,7 +3393,7 @@ pub fn revoke_local_link(
     })
 }
 
-fn apply_revocation(conn: &Connection, link_id: &str) -> Result<(), String> {
+pub(crate) fn apply_revocation(conn: &Connection, link_id: &str) -> Result<(), String> {
     crate::db::with_transaction(conn, || {
         let side: String = conn
             .query_row(
