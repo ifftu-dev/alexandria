@@ -99,7 +99,7 @@ async function run(action: CouncilReportAction) {
             <h2 class="text-sm font-semibold">{{ $t('governance.case.reviewers') }}</h2>
             <ul class="mt-1 divide-y divide-border/50">
               <li v-for="x in r.reviews" :key="x.person_id" class="py-2.5">
-                <div class="flex items-center gap-2.5"><PersonAvatar :person="person(x.person_id)" :size="26" /><span class="min-w-0 flex-1 truncate text-sm">{{ personName(t, person(x.person_id)) }}<span v-if="person(x.person_id)?.is_you" class="text-muted-foreground"> ({{ $t('governance.you') }})</span></span><span class="text-xs font-medium text-muted-foreground">{{ x.finding ? $t(`governance.finding.${x.finding}`) : $t(x.signed ? 'governance.case.signed' : 'governance.ballot.notYet') }}</span></div>
+                <div class="flex flex-wrap items-center gap-x-2.5"><PersonAvatar :person="person(x.person_id)" :size="26" /><span class="min-w-0 flex-auto truncate text-sm">{{ personName(t, person(x.person_id)) }}<span v-if="person(x.person_id)?.is_you" class="text-muted-foreground"> ({{ $t('governance.you') }})</span></span><span class="text-xs font-medium text-muted-foreground" :class="{ 'ps-9': x.finding }">{{ x.finding ? $t(`governance.finding.${x.finding}`) : $t(x.signed ? 'governance.case.signed' : 'governance.ballot.notYet') }}</span></div>
                 <p v-if="x.reason" class="mt-1 break-words ps-9 text-xs leading-relaxed text-muted-foreground">{{ x.reason }}</p>
               </li>
             </ul>
