@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod classroom;
 pub mod completion;
 pub mod council;
+pub mod council_case;
 pub mod course;
 pub mod course_document;
 pub mod course_staff;

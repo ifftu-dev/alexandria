@@ -96,12 +96,18 @@ async fn run(
             lease,
             "palette.meaning_search",
             move |db| {
-                Ok(search(
+                let mut results = search(
                     db.conn(),
                     &query,
                     embedding.as_ref().map(|(r, v)| (r.as_str(), v)),
                     substrings,
-                ))
+                );
+                let stopped = crate::council::effects::stopped_courses(db.conn())
+                    .map_err(|e| e.to_string())?;
+                results
+                    .hits
+                    .retain(|hit| !super::keyword_search::is_stopped(&stopped, &hit.entry));
+                Ok(results)
             },
         )
         .await

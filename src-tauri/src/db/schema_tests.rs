@@ -767,6 +767,7 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (92, "status_list_purposes".into()),
             (93, "notebook_anchors_and_video_signals".into()),
             (94, "councils".into()),
+            (95, "council_cases".into()),
         ]
     );
     let applied_at: String = db

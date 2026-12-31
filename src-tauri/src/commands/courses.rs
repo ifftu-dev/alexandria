@@ -52,7 +52,11 @@ fn list_courses_db(
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
-    Ok(courses)
+    let stopped = crate::council::effects::stopped_courses(db.conn()).map_err(|e| e.to_string())?;
+    Ok(courses
+        .into_iter()
+        .filter(|course| !stopped.contains(&course.id))
+        .collect())
 }
 
 /// The columns [`map_course_row`] reads. The owner DID falls back to this
@@ -448,6 +452,19 @@ async fn prepare_course_document(
                     }
                 }
             }
+        }
+        let mut shared = prepared.public_lesson_hashes.clone();
+        shared.push(prepared.result.content_hash.clone());
+        if let Err(e) = crate::council::courses::leave(
+            &state.app_data_dir,
+            &state.content_node,
+            &announcement.course_id,
+            &signed_ann,
+            shared,
+        )
+        .await
+        {
+            log::warn!("Could not pass the course on to this device's other profiles: {e}");
         }
         let p2p_node = state.p2p_node.lock().await;
         if let Some(ref node) = *p2p_node {

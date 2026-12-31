@@ -30,6 +30,9 @@ pub enum EnrollmentError {
     AlreadyEnrolled,
     #[error("this upload records progress when evidence is saved or a grade is released")]
     ReviewProgress,
+    /// A council this learner follows ruled that the course was copied.
+    #[error("course.stopped_by_council")]
+    StoppedByCouncil,
     #[error("no such enrolment")]
     NotEnrolled,
     #[error("that lesson is not in this enrolment's course")]
@@ -154,6 +157,10 @@ pub fn enroll(db: &crate::db::Database, course_id: &str) -> Result<Enrollment, E
 
     if already_enrolled {
         return Err(EnrollmentError::AlreadyEnrolled);
+    }
+
+    if crate::council::effects::stopped_courses(db.conn())?.contains(course_id) {
+        return Err(EnrollmentError::StoppedByCouncil);
     }
 
     let id = entity_id(&[&stake_address, course_id, &course_document_cid]);

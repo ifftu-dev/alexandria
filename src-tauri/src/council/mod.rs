@@ -10,11 +10,14 @@
 //!   checked again before it is stored.
 //! - Three of five "for" votes pass a proposal. Seat 1 signs the result and
 //!   everyone else recounts it from the ballots it lists.
+//! - Copying reports are sealed records of their own ([`cases`]).
 //! - A decision changes only profiles that follow the council ([`effects`]).
 //!
 //! This is not the qualification council of `alexandria-verify`, which needs
 //! seven members and grants authority. A test council grants none.
 
+pub mod cases;
+pub mod courses;
 pub mod effects;
 pub mod mailbox;
 pub mod record;
@@ -66,6 +69,12 @@ pub enum CouncilError {
     BadRecord,
     #[error("council.full")]
     Full,
+    #[error("council.too_large")]
+    TooLarge,
+    #[error("council.paused")]
+    Paused,
+    #[error("council.already_reported")]
+    AlreadyReported,
     #[error("council.storage: {0}")]
     Storage(String),
 }
@@ -156,7 +165,11 @@ pub fn ingest(conn: &Connection, record: &CouncilRecord, now: i64) -> Result<boo
             )?;
         }
         (_, Some(charter)) => {
-            if !has_room(conn, charter, record)? {
+            if record.in_case() {
+                if !cases::admit(conn, charter, record)? {
+                    return Ok(false);
+                }
+            } else if !has_room(conn, charter, record)? {
                 return Err(CouncilError::Full);
             }
         }
@@ -187,6 +200,7 @@ fn has_room(conn: &Connection, charter: &Charter, record: &CouncilRecord) -> Res
             Body::Vote { .. } => ("vote", every_proposal),
             Body::Open { .. } => ("open", every_proposal),
             Body::Close { .. } => ("close", every_proposal),
+            Body::Sealed { .. } | Body::Reveal { .. } => return Ok(false),
         };
         let mine: i64 = conn.query_row(
             "SELECT COUNT(*) FROM council_records WHERE council_id = ?1 AND actor = ?2
@@ -206,6 +220,7 @@ fn has_room(conn: &Connection, charter: &Charter, record: &CouncilRecord) -> Res
     )?;
     let guests = count(
         "SELECT COUNT(*) FROM council_records WHERE council_id = ?1
+            AND actor NOT GLOB 'case:*'
             AND actor NOT IN (SELECT value FROM json_each(?2))",
         &serde_json::to_string(&members)?,
     )?;
@@ -318,7 +333,8 @@ impl Council {
             .optional()?
             .ok_or(CouncilError::NotFound)?;
         let mut stmt = conn.prepare(
-            "SELECT id, record_json FROM council_records WHERE council_id = ?1 ORDER BY at, id",
+            "SELECT id, record_json FROM council_records
+              WHERE council_id = ?1 AND actor NOT GLOB 'case:*' ORDER BY at, id",
         )?;
         let records = stmt
             .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -411,7 +427,10 @@ impl Council {
                     ballots,
                     outcome,
                 } => closes.push((record.at, proposal_id, opened_at, ballots, outcome)),
-                Body::Charter { .. } | Body::Proposal { .. } => {}
+                Body::Charter { .. }
+                | Body::Proposal { .. }
+                | Body::Sealed { .. }
+                | Body::Reveal { .. } => {}
             }
         }
         for proposal in proposals.values_mut() {
@@ -700,6 +719,22 @@ pub fn close_finished(conn: &Connection, key: &HybridSigningKey, now: i64) -> Re
     Ok(signed)
 }
 
+/// Everything this device owes its councils: sign the results that are due and
+/// do its part in copying reports. `open` reads what was sealed to this
+/// person; without it, new reports wait.
+pub fn settle(
+    conn: &Connection,
+    sign: &HybridSigningKey,
+    open: Option<&x_wing::DecapsulationKey>,
+    now: i64,
+) -> Result<()> {
+    close_finished(conn, sign, now)?;
+    if cases::attend(conn, sign, open, now)? {
+        effects::rebuild(conn)?;
+    }
+    Ok(())
+}
+
 pub fn council_ids(conn: &Connection) -> Result<Vec<String>> {
     let mut stmt = conn.prepare("SELECT id FROM councils WHERE state != 'forgotten'")?;
     let ids = stmt
@@ -722,6 +757,10 @@ pub fn forget(conn: &Connection, council_id: &str) -> Result<()> {
     set_state(conn, council_id, "forgotten")?;
     conn.execute(
         "DELETE FROM council_records WHERE council_id = ?1",
+        [council_id],
+    )?;
+    conn.execute(
+        "DELETE FROM council_cases WHERE council_id = ?1",
         [council_id],
     )?;
     Ok(())

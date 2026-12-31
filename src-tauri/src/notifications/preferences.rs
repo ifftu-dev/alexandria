@@ -162,6 +162,7 @@ pub fn allows_kind(conn: &Connection, kind: NotificationKind) -> bool {
         | K::GuardianApprovalAllowed
         | K::GuardianApprovalDeclined
         | K::GuardianApprovalWithdrawn
+        | K::CouncilReport
         | K::Generic => true,
     }
 }

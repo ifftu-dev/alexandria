@@ -72,7 +72,11 @@ fn search_catalog_db(
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
-    Ok(entries)
+    let stopped = crate::council::effects::stopped_courses(db.conn()).map_err(|e| e.to_string())?;
+    Ok(entries
+        .into_iter()
+        .filter(|entry| !stopped.contains(&entry.course_id))
+        .collect())
 }
 
 #[derive(serde::Serialize)]
@@ -846,6 +850,11 @@ pub async fn hydrate_catalog_courses(
     course_id: Option<String>,
 ) -> Result<u32, String> {
     let targeted = course_id.is_some();
+    if !targeted {
+        if let Err(e) = collect_shared_courses(&state).await {
+            log::warn!("courses from this device's other profiles skipped: {e}");
+        }
+    }
     let max = limit.unwrap_or(200).min(500) as usize;
     let rows: Vec<CatalogHydrateRow> = state
         .db_executor
@@ -927,6 +936,49 @@ pub async fn hydrate_catalog_courses(
     }
 
     Ok(hydrated)
+}
+
+/// Add the courses this device's other profiles published to the catalog.
+async fn collect_shared_courses(state: &State<'_, AppState>) -> Result<(), String> {
+    let known = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Background,
+            state.profile_lease(),
+            "catalog.shared-known",
+            |db| {
+                let mut stmt = db
+                    .conn()
+                    .prepare("SELECT signature FROM catalog")
+                    .map_err(|e| e.to_string())?;
+                let known = stmt
+                    .query_map([], |r| r.get(0))
+                    .and_then(|rows| rows.collect())
+                    .map_err(|e| e.to_string());
+                known
+            },
+        )
+        .await?;
+    let found = crate::council::courses::collect(&state.app_data_dir, &state.content_node, &known)
+        .await
+        .map_err(|e| e.to_string())?;
+    if found.is_empty() {
+        return Ok(());
+    }
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Background,
+            state.profile_lease(),
+            "catalog.shared-courses",
+            move |db| {
+                for message in &found {
+                    crate::p2p::catalog::handle_catalog_message(db, message)?;
+                }
+                Ok(())
+            },
+        )
+        .await
 }
 
 pub(crate) fn hydrate_catalog_course_db(

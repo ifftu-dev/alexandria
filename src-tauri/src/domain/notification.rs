@@ -47,6 +47,9 @@ vocabulary! {
         InterviewFeedbackSent => "interview_feedback_sent",
         /// Written feedback after an interview is past its deadline.
         InterviewFeedbackOverdue => "interview_feedback_overdue",
+        /// A copying report before a council needs an answer from this person,
+        /// or was decided.
+        CouncilReport => "council_report",
         /// The fallback for a stored kind this build does not know.
         Generic => "generic",
     }

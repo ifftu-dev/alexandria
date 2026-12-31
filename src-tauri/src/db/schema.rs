@@ -317,6 +317,8 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Signed test-council records, and what followed councils changed here.
     // Drops the display-only demo council of 86. See `crate::council`.
     (94, "councils", include_str!("councils.sql")),
+    // Copying reports: keys to sealed cases, and courses councils stopped.
+    (95, "council_cases", include_str!("council_cases.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

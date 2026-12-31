@@ -3,8 +3,10 @@
 
 use alexandria_verify::vc::sign::HybridSigningKey;
 
+use rusqlite::{params, Connection};
+
 use super::{effects, ingest, mailbox, network, record, CouncilError, Result, SEATS};
-use crate::crypto::{keystore::Keystore, wallet};
+use crate::crypto::{hash::entity_id, keystore::Keystore, wallet};
 use crate::db::Database;
 use crate::domain::council::*;
 use crate::domain::people::NameSnapshot;
@@ -46,6 +48,66 @@ const PEOPLE: [Person; 7] = [
     person("Ravi Kumar", "ravi_k", "1981-09-09", LEARNER),
     person("Leo Fischer", "leo", "1994-05-18", AUTHOR),
     person("Sana Malik", "sana", "1989-12-05", AUTHOR),
+];
+
+/// A course an author has written but not published.
+struct Draft {
+    author: &'static str,
+    title: &'static str,
+    description: &'static str,
+    chapter: &'static str,
+    lessons: [(&'static str, &'static [&'static str]); 2],
+}
+
+/// Two drafts that share some sentences, so publishing both leaves a copying
+/// report to try.
+const DRAFTS: [Draft; 2] = [
+    Draft {
+        author: "sana",
+        title: "Algorithms, Step by Step",
+        description: "Sorting methods you can act out by hand, one step at a time.",
+        chapter: "Sorting by hand",
+        lessons: [
+            (
+                "Insertion sort",
+                &[
+                    "Most of us already know a sorting method: the one we use on a hand of cards.",
+                    "Insertion sort works the way most people sort a hand of cards: take one, and slide it left until it fits.",
+                    "It is quick for short lists, and for lists that are almost in order already.",
+                ],
+            ),
+            (
+                "Merge sort",
+                &[
+                    "Merge sort splits the list in half, sorts each half, and zips the two back together.",
+                    "Splitting is free. The zip does all the work.",
+                ],
+            ),
+        ],
+    },
+    Draft {
+        author: "leo",
+        title: "Sorting for Beginners",
+        description: "Two ways to sort a list, tried first with playing cards.",
+        chapter: "Sorting with cards",
+        lessons: [
+            (
+                "Insertion sort",
+                &[
+                    "Insertion sort works the way most people sort a hand of cards: take one, and slide it left until it fits.",
+                    "Try it now with five cards and count how many times you move one.",
+                    "It is quick for short lists and for lists that are almost in order already.",
+                ],
+            ),
+            (
+                "Merge sort",
+                &[
+                    "Merge sort splits the list in half, sorts each half, and zips the two back together.",
+                    "Splitting costs nothing. All the work happens in the zip.",
+                ],
+            ),
+        ],
+    },
 ];
 
 const COUNCILS: [(&str, &str); 3] = [
@@ -168,8 +230,50 @@ fn prepare(
         for charter in charters {
             ingest(conn, charter, now).map_err(|e| e.to_string())?;
         }
+        for draft in DRAFTS.iter().filter(|d| d.author == person.username) {
+            write_draft(conn, draft, person, wallet).map_err(|e| e.to_string())?;
+        }
         effects::rebuild(conn).map_err(|e| e.to_string())
     })
+}
+
+/// Leave a course in its author's drafts, for them to publish.
+fn write_draft(
+    conn: &Connection,
+    draft: &Draft,
+    person: &Person,
+    wallet: &wallet::Wallet,
+) -> rusqlite::Result<()> {
+    let id = entity_id(&[&wallet.stake_address, draft.title]);
+    conn.execute(
+        "INSERT INTO courses (id, title, description, author_address, author_name,
+                              author_username, tags, skill_ids, kind)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'course')",
+        params![
+            id,
+            draft.title,
+            draft.description,
+            wallet.stake_address,
+            person.name,
+            person.username,
+            r#"["algorithms"]"#,
+            r#"["skill_sorting"]"#
+        ],
+    )?;
+    let chapter = entity_id(&[&id, draft.chapter]);
+    conn.execute(
+        "INSERT INTO course_chapters (id, course_id, title, position) VALUES (?1, ?2, ?3, 0)",
+        params![chapter, id, draft.chapter],
+    )?;
+    for ((title, paragraphs), position) in draft.lessons.iter().zip(0..) {
+        let text: String = paragraphs.iter().map(|p| format!("<p>{p}</p>")).collect();
+        conn.execute(
+            "INSERT INTO course_elements (id, chapter_id, title, element_type, content_inline, position)
+             VALUES (?1, ?2, ?3, 'text', ?4, ?5)",
+            params![entity_id(&[&chapter, title]), chapter, title, text, position],
+        )?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

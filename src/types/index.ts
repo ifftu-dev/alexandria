@@ -4842,6 +4842,7 @@ export interface CouncilView {
   created_at: number
   people: CouncilPerson[]
   proposals: CouncilProposal[]
+  reports: CouncilReport[]
 }
 
 export interface CouncilPerson {
@@ -4896,6 +4897,121 @@ export interface CouncilAssessment {
   label: string
   pass_percent: number
   recent_scores: number[]
+}
+
+// ---- Copying reports (mirrors domain/council_case.rs) ----
+
+export type CouncilFinding = 'copied' | 'credit' | 'not_copied'
+export type CouncilReportStage = 'reply' | 'review' | 'opening' | 'ruled' | 'appeal' | 'no_ruling' | 'withdrawn'
+export type CouncilReportCan = 'reply' | 'fix' | 'withdraw' | 'ask' | 'step_aside' | 'review' | 'appeal' | 'decide' | 'check' | 'move_on'
+
+export type CouncilReportAction =
+  | { type: 'reply'; text: string }
+  | { type: 'review'; finding: CouncilFinding; reason: string }
+  | { type: 'appeal'; reason: string }
+  | { type: 'decide'; overturn: boolean }
+  | { type: 'check'; ok: boolean }
+  | { type: 'fix' | 'withdraw' | 'ask' | 'step_aside' | 'move_on' }
+
+export interface CouncilReport {
+  id: string
+  stage: CouncilReportStage
+  deadline: number | null
+  created_at: number
+  public: boolean
+  course: CouncilReportCourse
+  source: CouncilReportCourse
+  matches: CouncilReportMatch[]
+  statement: string
+  reply: string | null
+  fixed_at: number | null
+  reviews: CouncilReview[]
+  own_review: { finding: CouncilFinding; reason: string } | null
+  ruling: { finding: CouncilFinding; agreed: number; at: number } | null
+  split: boolean
+  appeal: CouncilAppeal | null
+  appeal_until: number | null
+  fix_accepted: boolean | null
+  fixed_lessons: CouncilLessonText[]
+  can: CouncilReportCan[]
+}
+
+export interface CouncilReportCourse {
+  id: string
+  title: string
+  author_id: string
+  published_at: number
+}
+
+export interface CouncilReportMatch {
+  lesson: string
+  paragraph: number
+  text: string
+  source_lesson: string
+  source_paragraph: number
+  source_text: string
+}
+
+export interface CouncilReview {
+  person_id: string
+  signed: boolean
+  finding: CouncilFinding | null
+  reason: string | null
+}
+
+export interface CouncilAppeal {
+  reason: string
+  at: number
+  panel: { person_id: string; signed: boolean }[]
+  overturned: boolean | null
+}
+
+export interface CouncilLessonText {
+  id: string
+  title: string
+  paragraphs: string[]
+}
+
+export interface CouncilReportOptions {
+  council_id: string
+  reply_secs: number
+  author_name: string | null
+  course: CouncilCitableCourse
+  own: CouncilCitableCourse[]
+  paused_until: number | null
+}
+
+export interface CouncilCitableCourse {
+  id: string
+  title: string
+  published_at: number
+  lessons: CouncilLessonText[]
+}
+
+/** A pair of matching paragraphs, counted from 0 in each lesson. */
+export interface CouncilReportPair {
+  lesson_id: string
+  paragraph: number
+  source_lesson_id: string
+  source_paragraph: number
+}
+
+/** What a course page says about copying. */
+export interface CourseCopying {
+  can_report: boolean
+  report: { council_id: string; report_id: string } | null
+  ruling: CourseCopyingRuling | null
+}
+
+export interface CourseCopyingRuling {
+  council_id: string
+  report_id: string
+  council: string
+  at: number
+  source_id: string
+  source_title: string
+  source_author: string | null
+  blocks_you: boolean
 }
 
 export interface SeedResource {

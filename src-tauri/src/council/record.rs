@@ -2,14 +2,15 @@
 
 use alexandria_verify::did::{Did, IdentityPublicKeys};
 use alexandria_verify::vc::sign::HybridSigningKey;
-use ed25519_dalek::{Signature, Signer};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::Serialize;
 
+use super::cases::CaseKey;
 use super::{CouncilError, Result, NEEDED, SEATS};
 use crate::domain::council::*;
 
-/// Largest record accepted from a peer or the device mailbox. A charter with
-/// five long-form DIDs is the biggest honest one.
+/// Largest record accepted from a peer or the device mailbox: a charter with
+/// five long-form DIDs, or a whole lesson cited in a copying report.
 pub const MAX_RECORD_BYTES: usize = 128 * 1024;
 const MAX_OTHER_BYTES: usize = 48 * 1024;
 pub const MAX_SUMMARY_CHARS: usize = 2000;
@@ -18,27 +19,48 @@ pub const MAX_NAME_CHARS: usize = 80;
 pub const PASS_PERCENT: std::ops::RangeInclusive<u32> = 30..=95;
 const MAX_ID_CHARS: usize = 128;
 const MAX_PERIOD_SECS: i64 = 90 * 24 * 3600;
+/// Most people one statement can hand the case key to: the council's members.
+const MAX_KEYS: usize = SEATS;
+/// Starts the actor of a copying report's records, which are signed by a key
+/// of their own.
+pub(super) const CASE_PREFIX: &str = "case:";
 const RECORD_DOMAIN: &[u8] = b"alexandria-test-council-record/1\n";
 const CHARTER_DOMAIN: &[u8] = b"alexandria-test-council-charter/1\n";
 
-fn canonical(domain: &[u8], value: &impl Serialize) -> Result<Vec<u8>> {
+pub(super) fn canonical(domain: &[u8], value: &impl Serialize) -> Result<Vec<u8>> {
     let mut bytes = domain.to_vec();
     bytes.extend(serde_json_canonicalizer::to_vec(value)?);
     Ok(bytes)
 }
 
-fn hash(bytes: &[u8]) -> String {
+pub(super) fn hash(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
 }
 
-fn sign_bytes(key: &HybridSigningKey, bytes: &[u8]) -> String {
-    hex::encode(key.ed25519().sign(bytes).to_bytes())
+pub(super) fn sign_bytes(key: &SigningKey, bytes: &[u8]) -> String {
+    hex::encode(key.sign(bytes).to_bytes())
 }
 
-fn check_signature(did: &str, document: Option<&str>, bytes: &[u8], signature: &str) -> Result<()> {
-    let key = IdentityPublicKeys::resolve_from_did_or_doc(&Did(did.to_owned()), document)
-        .map_err(|_| CouncilError::BadRecord)?
-        .ed25519;
+/// The key behind a case's name, which is all that name says.
+fn case_signer(actor: &str) -> Option<VerifyingKey> {
+    let bytes = hex::decode(actor.strip_prefix(CASE_PREFIX)?).ok()?;
+    VerifyingKey::from_bytes(&bytes.try_into().ok()?).ok()
+}
+
+pub(super) fn check_signature(
+    did: &str,
+    document: Option<&str>,
+    bytes: &[u8],
+    signature: &str,
+) -> Result<()> {
+    let key = match case_signer(did) {
+        Some(key) => key,
+        None => {
+            IdentityPublicKeys::resolve_from_did_or_doc(&Did(did.to_owned()), document)
+                .map_err(|_| CouncilError::BadRecord)?
+                .ed25519
+        }
+    };
     let signature = hex::decode(signature)
         .ok()
         .and_then(|bytes| Signature::from_slice(&bytes).ok())
@@ -53,7 +75,10 @@ pub fn council_id(charter: &Charter) -> Result<String> {
 
 /// One member's signature over the charter.
 pub fn sign_charter(charter: &Charter, key: &HybridSigningKey) -> Result<String> {
-    Ok(sign_bytes(key, &canonical(CHARTER_DOMAIN, charter)?))
+    Ok(sign_bytes(
+        key.ed25519(),
+        &canonical(CHARTER_DOMAIN, charter)?,
+    ))
 }
 
 impl CouncilRecord {
@@ -104,8 +129,37 @@ impl CouncilRecord {
             body,
             signature: String::new(),
         };
+        record.signature = sign_bytes(key.ed25519(), &record.signing_bytes()?);
+        Ok(record)
+    }
+
+    pub(super) fn case_actor(key: &VerifyingKey) -> String {
+        format!("{CASE_PREFIX}{}", hex::encode(key.as_bytes()))
+    }
+
+    pub(super) fn sign_for_case(
+        key: &SigningKey,
+        council_id: &str,
+        at: i64,
+        body: Body,
+    ) -> Result<Self> {
+        let mut record = Self {
+            v: 1,
+            council_id: council_id.to_owned(),
+            actor: Self::case_actor(&key.verifying_key()),
+            actor_document: None,
+            actor_name: Default::default(),
+            at,
+            body,
+            signature: String::new(),
+        };
         record.signature = sign_bytes(key, &record.signing_bytes()?);
         Ok(record)
+    }
+
+    /// Whether this belongs to a copying report.
+    pub(super) fn in_case(&self) -> bool {
+        self.actor.starts_with(CASE_PREFIX)
     }
 
     /// Check everything that needs no other record: size, shape, bounds,
@@ -114,7 +168,7 @@ impl CouncilRecord {
     pub fn verify(&self, charter: Option<&Charter>, network_id: &str, now: i64) -> Result<String> {
         let bytes = self.signing_bytes()?;
         let max_bytes = match self.body {
-            Body::Charter { .. } => MAX_RECORD_BYTES,
+            Body::Charter { .. } | Body::Sealed { .. } => MAX_RECORD_BYTES,
             _ => MAX_OTHER_BYTES,
         };
         if self.v != 1 || bytes.len() > max_bytes || self.at < 0 || self.at > now + 300 {
@@ -155,7 +209,8 @@ impl CouncilRecord {
                 parent_id,
                 body,
             } => {
-                is_id(nonce)
+                !self.in_case()
+                    && is_id(nonce)
                     && is_id(proposal_id)
                     && parent_id.as_deref().is_none_or(is_id)
                     && text(body, MAX_COMMENT_CHARS)
@@ -171,6 +226,20 @@ impl CouncilRecord {
                     && is_id(proposal_id)
                     && ballots.len() <= SEATS
                     && ballots.iter().all(|b| is_id(b))
+            }
+            // Shown as nothing until a key opens it, so it may not say who.
+            Body::Sealed { keys, data } => {
+                self.in_case()
+                    && self.actor_document.is_none()
+                    && self.actor_name.is_empty()
+                    && keys.len() <= MAX_KEYS
+                    && keys.iter().chain([data]).all(|part| is_base64(part))
+            }
+            Body::Reveal { key } => {
+                self.in_case()
+                    && self.actor_document.is_none()
+                    && self.actor_name.is_empty()
+                    && CaseKey::parse(key).is_some_and(|key| key.case_id() == self.actor)
             }
             Body::Charter { .. } => false,
         };
@@ -256,7 +325,14 @@ pub fn text(value: &str, max_chars: usize) -> bool {
         && !value.chars().any(|c| c.is_control() && c != '\n')
 }
 
-fn is_id(value: &str) -> bool {
+fn is_base64(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+}
+
+pub(super) fn is_id(value: &str) -> bool {
     !value.is_empty() && value.len() <= MAX_ID_CHARS && value.bytes().all(|b| b.is_ascii_graphic())
 }
 

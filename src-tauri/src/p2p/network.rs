@@ -524,6 +524,13 @@ pub struct KnownPeer {
     pub addresses: Vec<String>,
 }
 
+/// The profile's keys for the private connection to its peers.
+pub(crate) struct ReviewKeys {
+    pub sign: alexandria_verify::vc::sign::HybridSigningKey,
+    /// Opens what was sealed to this person.
+    pub open: Option<x_wing::DecapsulationKey>,
+}
+
 /// Start the libp2p swarm.
 ///
 /// `db` is the active profile's inbound database handle. Every database
@@ -551,7 +558,7 @@ pub(crate) async fn start_node_with_db(
     known_peers: Vec<KnownPeer>,
     db: Option<InboundDatabase>,
     dht_server: bool,
-    review_key: Option<alexandria_verify::vc::sign::HybridSigningKey>,
+    review_keys: Option<ReviewKeys>,
 ) -> Result<P2pNode, NetworkError> {
     start_configured_node(
         keypair,
@@ -560,7 +567,7 @@ pub(crate) async fn start_node_with_db(
         db,
         dht_server,
         false,
-        review_key,
+        review_keys,
         WireProtocols::active().clone(),
     )
     .await
@@ -634,7 +641,10 @@ pub async fn start_review_loopback_node(
         Some(db),
         false,
         true,
-        Some(key),
+        Some(ReviewKeys {
+            sign: key,
+            open: None,
+        }),
         WireProtocols::active().clone(),
     )
     .await
@@ -648,7 +658,7 @@ async fn start_configured_node(
     db: Option<InboundDatabase>,
     dht_server: bool,
     loopback_only: bool,
-    review_key: Option<alexandria_verify::vc::sign::HybridSigningKey>,
+    review_keys: Option<ReviewKeys>,
     protocols: WireProtocols,
 ) -> Result<P2pNode, NetworkError> {
     let peer_id = keypair.public().to_peer_id();
@@ -898,11 +908,14 @@ async fn start_configured_node(
     // Spawn the swarm event loop. The db handle (None for tests /
     // dev tooling, populated by every production call site) lets
     // the loop answer inbound requests through bounded executor jobs.
-    let review_key = review_key.map(Arc::new);
-    let review_client = review_key
-        .clone()
-        .zip(db.clone())
-        .map(|(key, db)| ReviewClient::new(command_tx.clone(), peer_id, key, db, event_tx.clone()));
+    let (review_key, open) = match review_keys {
+        Some(ReviewKeys { sign, open }) => (Some(Arc::new(sign)), open),
+        None => (None, None),
+    };
+    let review_client = review_key.clone().zip(db.clone()).map(|(key, db)| {
+        ReviewClient::new(command_tx.clone(), peer_id, key, db, event_tx.clone())
+            .with_open_key(open)
+    });
     let review_worker = review_client.clone().map(|c| tokio::spawn(c.drive()));
     let task = tokio::spawn(swarm_event_loop(
         swarm,
