@@ -19,12 +19,10 @@ use zeroize::{Zeroize, Zeroizing};
 
 /// Encrypted vault filename.
 const VAULT_FILENAME: &str = "vault.bin";
-/// Random salt filename (generated once per vault).
-const SALT_FILENAME: &str = "vault_salt.bin";
-/// Salt length in bytes.
-const SALT_LEN: usize = 32;
 /// AES-GCM nonce length (96 bits).
 const NONCE_LEN: usize = 12;
+/// AES-GCM authentication tag length.
+const TAG_LEN: usize = 16;
 
 #[derive(Error, Debug)]
 pub enum KeystoreError {
@@ -34,6 +32,10 @@ pub enum KeystoreError {
     VaultNotFound(PathBuf),
     #[error("incorrect password")]
     IncorrectPassword,
+    /// The vault's files are not what any password could open. The reason is
+    /// for logs.
+    #[error("this profile's vault is damaged and cannot be opened")]
+    Damaged(String),
     #[error("vault is locked")]
     VaultLocked,
     #[error("IO error: {0}")]
@@ -44,12 +46,24 @@ pub enum KeystoreError {
     MnemonicNotFound,
 }
 
+impl From<super::UnlockError> for KeystoreError {
+    fn from(error: super::UnlockError) -> Self {
+        match error {
+            super::UnlockError::IncorrectPassword => Self::IncorrectPassword,
+            super::UnlockError::Damaged(reason) => Self::Damaged(reason),
+            super::UnlockError::Io(error) => Self::Io(error),
+        }
+    }
+}
+
 /// Portable keystore backed by AES-256-GCM + Argon2id.
 ///
 /// Stores the BIP-39 mnemonic phrase in an encrypted file.
 /// Same threat model as the Stronghold-based desktop keystore:
 /// - At rest: AES-256-GCM authenticated encryption
 /// - Password: Argon2id with 64 MB memory, 3 iterations, 4 lanes
+/// - Verification: a password is right only if the key derived from it
+///   decrypts the vault; nothing else on disk depends on the password
 pub struct Keystore {
     vault_dir: PathBuf,
     /// Decrypted mnemonic — held in memory while unlocked.
@@ -87,10 +101,9 @@ impl Keystore {
             return Err(KeystoreError::VaultAlreadyExists(vault_file));
         }
 
-        std::fs::create_dir_all(vault_dir)?;
+        crate::private_files::create_dir(vault_dir)?;
 
-        let salt = generate_salt();
-        write_salt_with_hmac(vault_dir, &salt, password)?;
+        let salt = super::vault_salt::create(vault_dir)?;
         let master = derive_key(password, &salt)?;
 
         log::info!("portable keystore created");
@@ -107,12 +120,24 @@ impl Keystore {
     ///
     /// Decrypts the vault file and loads the mnemonic into memory.
     pub fn open(vault_dir: &Path, password: &str) -> Result<Self, KeystoreError> {
-        let family = super::family_unlock::read(vault_dir, password)
-            .map_err(|_| KeystoreError::IncorrectPassword)?;
-        let vault_password = family
-            .as_ref()
-            .map_or(password, |(_, inner)| inner.as_str());
-        let mut opened = Self::open_vault(vault_dir, vault_password)?;
+        Self::open_with_family(vault_dir, password).inspect_err(|error| {
+            if let KeystoreError::Damaged(reason) = error {
+                log::error!("vault at {} is damaged: {reason}", vault_dir.display());
+            }
+        })
+    }
+
+    fn open_with_family(vault_dir: &Path, password: &str) -> Result<Self, KeystoreError> {
+        let Some((_, inner)) = super::family_unlock::read(vault_dir, password)? else {
+            return Self::open_vault(vault_dir, password);
+        };
+        let mut opened = Self::open_vault(vault_dir, &inner).map_err(|error| match error {
+            // The unlock record accepted the password, so the vault is at fault.
+            KeystoreError::IncorrectPassword => {
+                KeystoreError::Damaged("the vault does not match its unlock record".into())
+            }
+            other => other,
+        })?;
         opened.password = Zeroizing::new(password.to_string());
         Ok(opened)
     }
@@ -123,13 +148,13 @@ impl Keystore {
             return Err(KeystoreError::VaultNotFound(vault_file));
         }
 
-        let salt = read_and_verify_salt(vault_dir, password)?;
+        let salt = super::vault_salt::read(vault_dir)?;
 
         let master = derive_key(password, &salt)?;
         let ciphertext = std::fs::read(&vault_file)?;
 
-        if ciphertext.len() < NONCE_LEN {
-            return Err(KeystoreError::Crypto("vault file too short".into()));
+        if ciphertext.len() < NONCE_LEN + TAG_LEN {
+            return Err(KeystoreError::Damaged("vault file too short".into()));
         }
 
         let nonce = Nonce::from_slice(&ciphertext[..NONCE_LEN]);
@@ -141,7 +166,7 @@ impl Keystore {
             .map_err(|_| KeystoreError::IncorrectPassword)?;
 
         let mnemonic = String::from_utf8(plaintext)
-            .map_err(|e| KeystoreError::Crypto(format!("invalid UTF-8: {e}")))?;
+            .map_err(|e| KeystoreError::Damaged(format!("invalid UTF-8: {e}")))?;
 
         log::info!("portable keystore unlocked");
 
@@ -191,7 +216,7 @@ impl Keystore {
         output.extend_from_slice(&nonce_bytes);
         output.extend_from_slice(&ciphertext);
 
-        std::fs::write(self.vault_dir.join(VAULT_FILENAME), &output)?;
+        crate::private_files::write(&self.vault_dir.join(VAULT_FILENAME), &output)?;
         Ok(())
     }
 
@@ -199,10 +224,7 @@ impl Keystore {
     ///
     /// Uses constant-time comparison to prevent timing side-channels.
     pub fn check_password(&self, candidate: &str) -> Result<(), KeystoreError> {
-        if super::family_unlock::read(&self.vault_dir, candidate)
-            .map_err(|_| KeystoreError::IncorrectPassword)?
-            .is_some()
-        {
+        if super::family_unlock::read(&self.vault_dir, candidate)?.is_some() {
             return Ok(());
         }
         use subtle::ConstantTimeEq;
@@ -280,15 +302,6 @@ fn derive_subkey(master: &[u8; 32], info: &[u8]) -> [u8; 32] {
     subkey
 }
 
-/// Generate a cryptographically random 32-byte salt.
-fn generate_salt() -> [u8; SALT_LEN] {
-    use rand::rngs::OsRng;
-    use rand::RngCore;
-    let mut salt = [0u8; SALT_LEN];
-    OsRng.fill_bytes(&mut salt);
-    salt
-}
-
 /// Generate a cryptographically random 12-byte nonce.
 fn generate_nonce() -> [u8; NONCE_LEN] {
     use rand::rngs::OsRng;
@@ -296,66 +309,6 @@ fn generate_nonce() -> [u8; NONCE_LEN] {
     let mut nonce = [0u8; NONCE_LEN];
     OsRng.fill_bytes(&mut nonce);
     nonce
-}
-
-/// HMAC-SHA256 tag length for salt integrity verification.
-const HMAC_LEN: usize = 32;
-
-/// Compute HMAC-SHA256 of the salt, keyed by the password.
-fn compute_salt_hmac(password: &str, salt: &[u8]) -> [u8; HMAC_LEN] {
-    use hmac::{Hmac, Mac};
-    use sha2::Sha256;
-
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(password.as_bytes())
-        .expect("HMAC can take key of any size");
-    mac.update(salt);
-    let result = mac.finalize();
-    let mut out = [0u8; HMAC_LEN];
-    out.copy_from_slice(&result.into_bytes());
-    out
-}
-
-/// Write salt + HMAC tag to the salt file.
-fn write_salt_with_hmac(
-    vault_dir: &Path,
-    salt: &[u8],
-    password: &str,
-) -> Result<(), KeystoreError> {
-    let tag = compute_salt_hmac(password, salt);
-    let mut data = Vec::with_capacity(SALT_LEN + HMAC_LEN);
-    data.extend_from_slice(salt);
-    data.extend_from_slice(&tag);
-    std::fs::write(vault_dir.join(SALT_FILENAME), &data)?;
-    Ok(())
-}
-
-/// Read the salt file and verify its integrity HMAC.
-///
-/// The file is salt + HMAC, 64 bytes. The pre-HMAC 32-byte format is not
-/// supported: it is refused rather than accepted without verification.
-fn read_and_verify_salt(vault_dir: &Path, password: &str) -> Result<Vec<u8>, KeystoreError> {
-    let salt_path = vault_dir.join(SALT_FILENAME);
-    let data = std::fs::read(&salt_path).map_err(|_| {
-        KeystoreError::Crypto(format!("salt file missing at {}", salt_path.display()))
-    })?;
-
-    if data.len() == SALT_LEN + HMAC_LEN {
-        let (salt, stored_tag) = data.split_at(SALT_LEN);
-        let expected_tag = compute_salt_hmac(password, salt);
-        if stored_tag != expected_tag {
-            // The HMAC is keyed by the entered password, so a mismatch is
-            // indistinguishable from an incorrect password at unlock time.
-            // Report it as a wrong password rather than claim tampering.
-            return Err(KeystoreError::IncorrectPassword);
-        }
-        Ok(salt.to_vec())
-    } else {
-        Err(KeystoreError::Crypto(format!(
-            "unsupported salt file: {} bytes, expected {} (salt + integrity HMAC)",
-            data.len(),
-            SALT_LEN + HMAC_LEN
-        )))
-    }
 }
 
 #[cfg(test)]
@@ -397,7 +350,7 @@ mod tests {
             created.derive_content_key(),
         );
 
-        let salt = read_and_verify_salt(directory.path(), "testpassword").expect("salt");
+        let salt = fs::read(directory.path().join("vault_salt.bin")).expect("salt");
         let params = argon2::Params::new(64 * 1024, 3, 4, Some(32)).unwrap();
         let mut master = [0u8; 32];
         argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
@@ -490,9 +443,6 @@ mod tests {
         ks.lock().expect("lock failed");
 
         let result = Keystore::open(&dir, "wrongpassword");
-        // The variant is the point. An HMAC mismatch is what a wrong password
-        // produces, and reporting it as corruption or tampering would send a
-        // user who mistyped towards believing their vault was attacked.
         assert!(
             matches!(result, Err(KeystoreError::IncorrectPassword)),
             "expected IncorrectPassword"
@@ -502,35 +452,88 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_legacy_salt_file_is_refused() {
+    fn a_vault_with_an_earlier_salt_file_opens_and_keeps_only_the_salt() {
         let dir = tempfile::TempDir::new().expect("temporary vault");
-        // `create` alone does not write the vault file; storing and locking
-        // does. Without this, `open` fails on the missing vault before it ever
-        // reads the salt, and the refusal below is never reached. That is how
-        // this test stayed wrong: it was compiled only for mobile targets, so
-        // nothing ever ran it.
-        let mut keystore = Keystore::create(dir.path(), "testpassword").expect("create failed");
-        keystore.store_mnemonic("test").expect("store failed");
-        keystore.lock().expect("lock failed");
-        assert!(
-            dir.path().join(VAULT_FILENAME).exists(),
-            "setup must produce a vault, or the salt check is never exercised"
-        );
-        let salt_path = dir.path().join(SALT_FILENAME);
-        let current = fs::read(&salt_path).expect("read salt");
-        fs::write(&salt_path, &current[..SALT_LEN]).expect("write pre-HMAC salt");
+        create_with_mnemonic(dir.path(), "testpassword");
+        let salt_path = dir.path().join("vault_salt.bin");
+        let salt = fs::read(&salt_path).expect("read salt");
+        let earlier = [salt.as_slice(), &[5u8; 32]].concat();
 
-        let error = Keystore::open(dir.path(), "testpassword").expect_err("must refuse");
+        for password in ["wrongpassword", "testpassword"] {
+            fs::write(&salt_path, &earlier).expect("write earlier salt file");
+            let opened = Keystore::open(dir.path(), password);
+            assert_eq!(opened.is_ok(), password == "testpassword");
+            assert_eq!(fs::read(&salt_path).expect("read salt"), salt);
+        }
+    }
 
-        assert!(
-            format!("{error}").contains("unsupported salt file"),
-            "{error}"
-        );
-        assert_eq!(
-            fs::read(&salt_path).expect("salt still readable").len(),
-            SALT_LEN,
-            "the refused file must be left as it was"
-        );
+    #[test]
+    fn a_damaged_vault_is_not_reported_as_a_wrong_password() {
+        let dir = tempfile::TempDir::new().expect("temporary vault");
+        create_with_mnemonic(dir.path(), "testpassword");
+        let vault_path = dir.path().join(VAULT_FILENAME);
+        let vault = fs::read(&vault_path).expect("read vault");
+
+        fs::write(&vault_path, &vault[..10]).expect("truncate vault");
+        assert!(matches!(
+            Keystore::open(dir.path(), "testpassword"),
+            Err(KeystoreError::Damaged(_))
+        ));
+
+        fs::write(&vault_path, &vault).expect("restore vault");
+        fs::remove_file(dir.path().join("vault_salt.bin")).expect("remove salt");
+        let error = Keystore::open(dir.path(), "testpassword").expect_err("no salt");
+        assert!(matches!(error, KeystoreError::Damaged(_)));
+        assert!(!error.to_string().contains("password"));
+    }
+
+    #[test]
+    fn a_family_vault_that_does_not_match_its_unlock_record_is_damaged() {
+        let dir = tempfile::TempDir::new().expect("temporary vault");
+        create_with_mnemonic(dir.path(), "inner password");
+        super::super::family_unlock::install(
+            dir.path(),
+            crate::profile::UnlockMode::AdultAssisted,
+            "assisted password",
+            &super::super::family_unlock::random_vault_password(),
+        )
+        .expect("install unlock record");
+
+        assert!(matches!(
+            Keystore::open(dir.path(), "wrongpassword"),
+            Err(KeystoreError::IncorrectPassword)
+        ));
+        assert!(matches!(
+            Keystore::open(dir.path(), "assisted password"),
+            Err(KeystoreError::Damaged(_))
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn vault_files_are_readable_by_the_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::TempDir::new().expect("temporary folder");
+        let dir = root.path().join("vault");
+        create_with_mnemonic(&dir, "testpassword");
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700);
+        let files: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(files.len(), 2, "{files:?}");
+        for file in files {
+            assert_eq!(mode(&file), 0o600, "{}", file.display());
+        }
+    }
+
+    fn create_with_mnemonic(dir: &Path, password: &str) {
+        #[allow(unused_mut)]
+        let mut keystore = Keystore::create(dir, password).expect("create vault");
+        keystore
+            .store_mnemonic("test mnemonic")
+            .expect("store mnemonic");
     }
 
     #[test]

@@ -19,7 +19,20 @@ pub mod keystore;
 #[allow(dead_code)]
 #[path = "keystore_portable.rs"]
 mod keystore_portable_on_desktop;
+pub mod vault_salt;
 pub mod wallet;
+
+/// Why the files in a vault folder did not yield the vault.
+#[derive(thiserror::Error, Debug)]
+pub enum UnlockError {
+    #[error("incorrect password")]
+    IncorrectPassword,
+    /// The files are not what any password could open. The reason is for logs.
+    #[error("this profile's vault is damaged and cannot be opened")]
+    Damaged(String),
+    #[error("IO error: {0}")]
+    Io(#[from] std::io::Error),
+}
 
 pub fn is_family_vault(dir: &std::path::Path) -> std::io::Result<bool> {
     family_unlock::exists(dir)

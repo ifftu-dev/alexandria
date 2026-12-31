@@ -64,14 +64,11 @@ pub fn open_db_with_key(ctx: &ProjectContext, db_key: [u8; 32]) -> Result<Connec
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
-        .context("Failed to decrypt database — wrong password?")?;
+        .context("The vault's key does not open the database")?;
     Ok(conn)
 }
 
 /// Open the database for read/write commands that never sign anything.
-///
-/// Derives the database key directly from the salt file, which is cheaper
-/// than unlocking Stronghold and is all a non-signing command needs.
 pub fn open_db(ctx: &ProjectContext, password_file: Option<&Path>) -> Result<Connection> {
     ensure_vault(ctx)?;
     let password = get_password(password_file)?;
@@ -107,7 +104,7 @@ pub fn unlock_with_password(ctx: &ProjectContext, password: &str) -> Result<Sign
 
     let keystore = Keystore::open(&ctx.vault_dir(), password)
         .map_err(|e| anyhow::anyhow!("{e}"))
-        .context("Failed to unlock the vault — wrong password?")?;
+        .context("Failed to unlock the vault")?;
 
     let mnemonic = keystore
         .retrieve_mnemonic()

@@ -84,14 +84,20 @@ impl ProfilePaths {
         }
     }
 
-    /// Create all per-profile subdirectories. Idempotent.
+    /// Create the profile folder and its subfolders, readable by the owner
+    /// only. Idempotent.
     pub fn ensure_dirs(&self) -> std::io::Result<()> {
-        std::fs::create_dir_all(&self.vault_dir)?;
-        std::fs::create_dir_all(&self.iroh_dir)?;
-        std::fs::create_dir_all(&self.plugins_dir)?;
-        std::fs::create_dir_all(&self.video_cache_dir)?;
-        std::fs::create_dir_all(&self.packages_dir)?;
-        std::fs::create_dir_all(&self.package_cache_dir)?;
+        for dir in [
+            &self.root,
+            &self.vault_dir,
+            &self.iroh_dir,
+            &self.plugins_dir,
+            &self.video_cache_dir,
+            &self.packages_dir,
+            &self.package_cache_dir,
+        ] {
+            crate::private_files::create_dir(dir)?;
+        }
         Ok(())
     }
 

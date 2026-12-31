@@ -10,4 +10,5 @@
 
 pub mod credential_trust;
 pub mod crypto;
+pub mod private_files;
 pub mod profile;

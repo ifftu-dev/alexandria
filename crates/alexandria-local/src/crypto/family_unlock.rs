@@ -9,7 +9,7 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use rand::{rngs::OsRng, RngCore};
 use zeroize::Zeroizing;
 
-use super::content_crypto;
+use super::{content_crypto, UnlockError};
 use crate::profile::UnlockMode;
 
 const FILENAME: &str = "family_unlock_v1";
@@ -59,20 +59,26 @@ pub fn picker_mode(dir: &Path) -> Result<UnlockMode> {
     decode_mode(byte[0])
 }
 
-pub fn read(dir: &Path, password: &str) -> Result<Option<(UnlockMode, Zeroizing<String>)>> {
+pub fn read(
+    dir: &Path,
+    password: &str,
+) -> Result<Option<(UnlockMode, Zeroizing<String>)>, UnlockError> {
+    let damaged = |reason: String| UnlockError::Damaged(format!("family unlock record: {reason}"));
     let bytes = match std::fs::read(dir.join(FILENAME)) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         result => result?,
     };
     if bytes.len() != 1 + SALT_LEN + 1 + 12 + 64 + 16 {
-        bail!("invalid family unlock record");
+        return Err(damaged(format!("{} bytes", bytes.len())));
     }
     let (header, ciphertext) = bytes.split_at(1 + SALT_LEN);
-    let mode = decode_mode(header[0])?;
-    let key = wrapping_key(password, header)?;
-    let plaintext = content_crypto::decrypt(&key, ciphertext)?
-        .ok_or_else(|| anyhow!("invalid family unlock"))?;
-    Ok(Some((mode, Zeroizing::new(String::from_utf8(plaintext)?))))
+    let mode = decode_mode(header[0]).map_err(|e| damaged(e.to_string()))?;
+    let key = wrapping_key(password, header).map_err(std::io::Error::other)?;
+    let plaintext = content_crypto::decrypt(&key, ciphertext)
+        .map_err(|_| UnlockError::IncorrectPassword)?
+        .ok_or_else(|| damaged("unknown version".into()))?;
+    let inner = String::from_utf8(plaintext).map_err(|e| damaged(e.to_string()))?;
+    Ok(Some((mode, Zeroizing::new(inner))))
 }
 
 pub struct PreparedUnlock {
