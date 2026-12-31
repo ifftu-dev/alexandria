@@ -242,6 +242,15 @@ swift-rs = { path = "patches/swift-rs" }
 # UIKit retains freed memory a moment later and the app dies in objc_retain
 # before its first frame. Our patch autoreleases the return instead.
 tao = { path = "patches/tao" }
+# wry 0.55.1 verbatim, except that a main-frame initialization script runs only
+# in the main frame on Windows and Android too, as it does on the other
+# platforms. WebView2 and Android run document-start scripts in every frame, so
+# the script checks `window.top` first, the Windows `ipc` object does the same,
+# and an Android WebView without document-start scripts gets them written into
+# the main page only. Upstream (0.58.3) has no setting for this. Re-copy from
+# the registry on every bump and re-apply; `check:tauri-commands` fails when
+# the lockfile stops using this copy.
+wry = { path = "patches/wry" }
 # uplc 1.1.24 verbatim (minus test snapshots), except its Cargo.toml declares
 # rust-version = "1.94.1" (inherited from the Aiken workspace) while using no
 # language or std feature past 1.91.0. Lowering rust-version to 1.91.0 lets
