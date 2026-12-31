@@ -114,10 +114,13 @@ Checked against the code on 2026-12-31. Milestone 1 is built, including private 
 | [08 Corrections and reconsideration](instructor-submissions-and-review/08-grade-corrections-and-reconsideration.md) | 32, 33 | None |
 | [09 Individual deadlines and attempts](instructor-submissions-and-review/09-individual-deadlines-and-attempts.md) | 7 | None |
 | [10 Review notifications](instructor-submissions-and-review/10-review-notifications.md) | 37 | None |
-| [11 Filters and bulk release](instructor-submissions-and-review/11-queue-filters-and-bulk-release.md) | 26, 36 | 10 |
-| [12 Questions and lesson proposals](instructor-submissions-and-review/12-learner-questions-and-lesson-proposals.md) | 32, 34, 35 | 10 |
-| [13 Other assessed plugins](instructor-submissions-and-review/13-other-assessed-plugins.md) | 3, 6, 8, 22–24, 30, 31 | 11 |
-| [14 Accessible authoring](instructor-submissions-and-review/14-accessible-authoring-and-publication.md) | 1, 2, 9–11, 19 | None |
-| [15 Native cross-device acceptance](instructor-submissions-and-review/15-native-cross-device-acceptance.md) | 12–18, 20–23, 29 | 07, physical devices |
+| [11 Filters and bulk release](instructor-submissions-and-review/11-queue-filters-and-bulk-release.md) | 26, 36 | None |
+| [12 Questions and lesson proposals](instructor-submissions-and-review/12-learner-questions-and-lesson-proposals.md) | 32, 34, 35 | None |
+| [13 Automatic and mixed results](instructor-submissions-and-review/13-automatic-and-mixed-results.md) | 3, 8, 24, 30, 31 | None |
+| [14 Accessible authoring](instructor-submissions-and-review/14-accessible-authoring.md) | 1, 2, 10, 11, 19 | None |
+| [15 Native cross-device acceptance](instructor-submissions-and-review/15-native-cross-device-acceptance.md) | 12–16, 18, 20–23 | 07, physical devices |
+| [16 Phone evidence viewers](instructor-submissions-and-review/16-phone-evidence-viewers.md) | 22–24 | 13 |
+| [17 Equivalent demonstrations](instructor-submissions-and-review/17-equivalent-demonstrations.md) | 6 | 13 |
+| [18 Course updates for enrolled learners](instructor-submissions-and-review/18-course-updates-for-enrolled-learners.md) | 9 | None |
 
-Suggested order: 07, 15, 08, 10, 09, 11, 12, 14, 13. The spec becomes `implemented` when all are done.
+Suggested order: 07, 15, 08, 10, 09, 11, 13, 16, 14, 18, 12, 17. Missing hardware for 15 does not hold up the others. The spec becomes `implemented` when all are done.

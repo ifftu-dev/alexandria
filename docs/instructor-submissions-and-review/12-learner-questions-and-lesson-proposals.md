@@ -4,7 +4,7 @@ Triage: ready-for-agent
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/instructor-submissions-and-review-spec.md
-Blocked by: alexandria/docs/instructor-submissions-and-review/10-review-notifications.md
+Blocked by: none
 
 Spec sections: *Solution* (Subsequent coverage), *Implementation Decisions*, *Testing Decisions*; stories 32, 34, 35.
 

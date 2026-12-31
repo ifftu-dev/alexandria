@@ -10,18 +10,21 @@ Spec sections: *Solution* (Subsequent coverage), *Implementation Decisions*, *Te
 
 ## What to build
 
-The notification kinds cover interviews, guardians, classrooms and applications. Nothing announces review work, so staff and learners must open the app and look.
+Private delivery already raises deduplicated notices for a ready submission, an assignment, an escalation, a replacement request, a requested revision and a released grade. They all use the generic kind, so they cannot be controlled or grouped separately.
 
-- Add kinds for: work ready to claim, a review assigned to you, an escalation to answer, a revision requested, a grade released, a grade corrected, and a deadline approaching with nothing submitted.
-- Send each one only to the person who owns the next step. Unclaimed work notifies staff who may claim it, grouped per course rather than per submission.
-- Raise them locally when private delivery brings the change in. Do not send course, learner, score or feedback text through a push provider.
-- Open the exact attempt, or the filtered queue for a grouped notice.
-- Follow the existing notification settings, and clear a notice once the step is done on this device.
+- Give the existing notices their own kinds, with their own settings. Keep their triggers and duplicate handling.
+- Add notices for reconsideration requests and answers, corrected grades, and learner questions as tickets 08 and 12 land.
+- Remind a learner of an approaching deadline with nothing submitted. Schedule this on the learner's device and check it at unlock; no delivery triggers it.
+- Group unclaimed work per course rather than per submission.
+- Clear a notice when the step is done, including when another staff member or device did it and this device reconnects.
+- Do not send course, learner, score or feedback text through a push provider.
 
 ## Acceptance criteria
 
-- [ ] Each kind reaches its owner once, including after a duplicate delivery or a restart.
-- [ ] A claimed item stops notifying the other staff.
+- [ ] Every existing notice still arrives once after a duplicate delivery and after a restart, under its own kind.
+- [ ] Turning one kind off leaves the others on.
+- [ ] Claiming an item clears its notice for other staff once they reconnect.
+- [ ] A deadline reminder appears offline, once, and not after a submission.
 - [ ] A removed TA receives nothing further for that course.
 - [ ] No private field appears in any push payload.
 - [ ] Every action works at 320–430 px and on desktop, in light and dark themes, and every new string exists in all shipped locales.
