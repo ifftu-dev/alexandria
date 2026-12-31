@@ -237,6 +237,27 @@ it('asks the guardian of a learner under 18, waits, and shows the receipt once i
   expect(wrapper.emitted('submitted')).toHaveLength(1)
 })
 
+it('leads to the application when it ended before it was sent', async () => {
+  for (const waited of [false, true]) {
+    state.push.mockClear()
+    state.minor.value = waited
+    const { wrapper, become } = await toSend(waited ? 'awaiting_guardian' : 'closed')
+    const label = waited ? 'organisations.requests.access.ask' : 'applications.apply.send'
+    await wrapper.findAll('button').find((b) => b.text() === label)!.trigger('click')
+    await flushPromises()
+    if (waited) {
+      become('withdrawn')
+      state.mine.value = [{ id: 'req-1', status: 'approved', decided_by_name: 'Jo' }]
+      await flushPromises()
+    }
+    expect(wrapper.find('[data-testid=apply-receipt]').exists()).toBe(false)
+    expect(wrapper.emitted('submitted')).toBeUndefined()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(state.push).toHaveBeenCalledWith({ name: 'application', params: { id: detail().application.id } })
+    wrapper.unmount()
+  }
+})
+
 it('returns to the editable draft, saying so, when the guardian does not allow it', async () => {
   state.minor.value = true
   const { wrapper, become } = await toSend('awaiting_guardian')

@@ -530,12 +530,16 @@ pub fn employer_view(detail: &ApplicationDetail) -> EmployerViewPreview {
 }
 
 /// Send the draft with its staged credentials. Answers the application with
-/// Cloud's receipt, or waiting for a guardian when one has to allow it first.
+/// Cloud's receipt, waiting for a guardian when one has to allow it first, or
+/// closed or withdrawn when it ended on Cloud before it was sent.
 pub(crate) async fn submit(ctx: Ctx<'_>, id: &str) -> Result<Application, String> {
     let _turn = turn(id).await;
     settle_submission(ctx, id).await?;
     let held = ctx.held(id).await?;
-    if held.application.state == ApplicationState::Submitted {
+    if matches!(
+        held.application.state,
+        ApplicationState::Submitted | ApplicationState::Closed | ApplicationState::Withdrawn
+    ) {
         return Ok(held.application);
     }
     // Decided once more when the draft turns out to have changed on Cloud.
@@ -589,11 +593,18 @@ async fn send_submission(ctx: Ctx<'_>, id: &str) -> Result<bool, String> {
             _ => Err(errors::UNAVAILABLE.into()),
         },
         Err(PortalError::RevisionConflict { .. }) => {
-            let read = p.read().await.map_err(code)?;
-            if submitted(&read) {
-                record_submission(ctx, id, read.revision).await?;
-                return Ok(true);
-            }
+            let read = match p.read().await {
+                Ok(read) => Some(read),
+                Err(PortalError::Gone) => None,
+                Err(error) => return Err(code(error)),
+            };
+            let read = match read {
+                Some(read) if read.status == "draft" => read,
+                past => {
+                    record_outcome(ctx, id, past.as_ref()).await?;
+                    return Ok(true);
+                }
+            };
             let id2 = id.to_string();
             ctx.db("applications.submit.changed", move |c| {
                 crate::db::with_transaction(c, || {
@@ -614,70 +625,72 @@ async fn send_submission(ctx: Ctx<'_>, id: &str) -> Result<bool, String> {
         }
         Err(error) => {
             settle_submission(ctx, id).await?;
-            let held = ctx.held(id).await?;
-            if held.application.state == ApplicationState::Submitted {
-                Ok(true)
-            } else {
-                Err(code(error))
+            match ctx.held(id).await?.application.state {
+                ApplicationState::Draft | ApplicationState::AwaitingGuardian => Err(code(error)),
+                _ => Ok(true),
             }
         }
     }
 }
 
-/// Whether what Cloud read back is a submission: the employer can close one,
-/// and a draft whose listing closed reads as closed too.
+/// Whether what Cloud says of an application is a submission: the employer can
+/// close one, and a draft whose listing closed is closed too.
+fn is_submission(status: &str, submitted_at: Option<&str>) -> bool {
+    status == "submitted" || (status == "closed" && submitted_at.is_some())
+}
+
 fn submitted(read: &portal::ReadReply) -> bool {
-    read.status == "submitted" || (read.status == "closed" && read.submitted_at.is_some())
+    is_submission(&read.status, read.submitted_at.as_deref())
+}
+
+/// Keep what became of an application that is no draft on Cloud: a submission
+/// with its receipt, else that it was closed or withdrawn before it was sent.
+/// Without `read` Cloud no longer knows it, so nobody can read or send it.
+async fn record_outcome(
+    ctx: Ctx<'_>,
+    id: &str,
+    read: Option<&portal::ReadReply>,
+) -> Result<(), String> {
+    let (state, revision) = match read {
+        Some(read) if submitted(read) => return record_submission(ctx, id, read.revision).await,
+        Some(read) => (state_of(&read.status), Some(read.revision)),
+        None => (ApplicationState::Withdrawn, None),
+    };
+    let id = id.to_string();
+    ctx.taking_back()
+        .db("applications.ended", move |c| {
+            guardian::ended(c, &id, state, revision, chrono::Utc::now())
+        })
+        .await
 }
 
 /// Find out from Cloud what became of a submission whose outcome is not
-/// known. Nothing to do without one; fails while Cloud cannot say. One found
-/// there is recorded in any state the profile is in, so that a withdrawal it
-/// owes can be sent; a draft is only saved again by a profile that may.
+/// known. Nothing to do without one; fails while Cloud cannot say. What is
+/// found there is recorded in any state the profile is in, so that a
+/// withdrawal it owes can be sent. A draft is saved again before it is one
+/// here, which only a profile that may send does: that gives it a new
+/// revision, so a submission still on its way no longer matches.
 async fn settle_submission(ctx: Ctx<'_>, id: &str) -> Result<(), String> {
     let back = ctx.taking_back();
     let held = back.held(id).await?;
     if held.submit_key.is_none() {
         return Ok(());
     }
-    let p = portal(&held);
-    let read = match p.read().await {
-        Ok(read) => read,
-        // Cloud no longer knows the application, so nobody can read it.
-        Err(PortalError::Gone) => return not_sent(back, id, None).await,
+    let read = match portal(&held).read().await {
+        Ok(read) if read.status == "draft" => read,
+        Ok(read) => return record_outcome(back, id, Some(&read)).await,
+        Err(PortalError::Gone) => return record_outcome(back, id, None).await,
         Err(error) => return Err(code(error)),
     };
-    if submitted(&read) {
-        return record_submission(back, id, read.revision).await;
-    }
-    let id2 = id.to_string();
-    let stands = back
-        .db("applications.submit.stands", move |c| {
-            guardian::stands(c, &id2, chrono::Utc::now())
-        })
-        .await?;
-    if stands || read.status != "draft" {
-        return not_sent(back, id, Some(read.revision)).await;
-    }
-    // Saving the draft as it is gives it a new revision, so a submission
-    // still on its way no longer matches.
     let held = ctx.held(id).await?;
-    match portal(&held)
+    let revision = portal(&held)
         .change(&Change::Save(&held.form), Uuid::new_v4(), read.revision)
         .await
-    {
-        Ok(revision) => not_sent(ctx, id, Some(revision)).await,
-        Err(error) => Err(code(error)),
-    }
-}
-
-async fn not_sent(ctx: Ctx<'_>, id: &str, revision: Option<i64>) -> Result<(), String> {
+        .map_err(code)?;
     let id = id.to_string();
     ctx.db("applications.submit.not_sent", move |c| {
         crate::db::with_transaction(c, || {
-            if let Some(revision) = revision {
-                store::set_revision(c, &id, revision)?;
-            }
+            store::set_revision(c, &id, revision)?;
             guardian::not_sent(c, &id)
         })
     })
@@ -740,7 +753,7 @@ async fn record_submission(ctx: Ctx<'_>, id: &str, revision: i64) -> Result<(), 
 }
 
 /// Send the waiting applications a guardian allowed (or only `only`).
-/// Answers how many were sent.
+/// Answers how many were sent, or found to have ended on Cloud before that.
 pub(crate) async fn submit_approved(ctx: Ctx<'_>, only: Option<&str>) -> Result<usize, String> {
     let only = only.map(str::to_string);
     let allowed = ctx
@@ -748,15 +761,17 @@ pub(crate) async fn submit_approved(ctx: Ctx<'_>, only: Option<&str>) -> Result<
             guardian::review(c, only.as_deref(), chrono::Utc::now())
         })
         .await?;
-    let mut sent = 0;
+    let mut done = 0;
     for id in allowed {
         match submit(ctx, &id).await {
-            Ok(application) if application.state == ApplicationState::Submitted => sent += 1,
-            Ok(_) => {}
+            Ok(application) => match application.state {
+                ApplicationState::Draft | ApplicationState::AwaitingGuardian => {}
+                _ => done += 1,
+            },
             Err(error) => log::debug!("approved application: {error}"),
         }
     }
-    Ok(sent)
+    Ok(done)
 }
 
 /// Stop one share without withdrawing. Shows as stopping until Cloud
@@ -969,15 +984,21 @@ pub(crate) async fn sync(ctx: Ctx<'_>, id: &str) -> Result<(ApplicationDetail, N
         // Until Cloud has said what became of a submission there is no public
         // state to keep.
         let timeline = match settled {
-            true => portal(&held).timeline().await.ok(),
-            false => None,
+            true => portal(&held).timeline().await,
+            false => Err(PortalError::Unavailable),
         };
+        let unsent = matches!(
+            held.application.state,
+            ApplicationState::Draft | ApplicationState::AwaitingGuardian
+        );
+        if unsent && matches!(timeline, Err(PortalError::Gone)) {
+            record_outcome(ctx, id, None).await?;
+        }
+        let timeline = timeline.ok();
         match (held.application.state, &timeline) {
             (ApplicationState::Submitted, _) => finish_shares(ctx, &held).await?,
             // A submission this device has no record of.
-            (ApplicationState::Draft | ApplicationState::AwaitingGuardian, Some(t))
-                if t.submitted_at.is_some() =>
-            {
+            (_, Some(t)) if unsent && is_submission(&t.status, t.submitted_at.as_deref()) => {
                 let read = portal(&held).read().await.map_err(code)?;
                 if submitted(&read) {
                     record_submission(ctx, id, read.revision).await?;
@@ -988,10 +1009,17 @@ pub(crate) async fn sync(ctx: Ctx<'_>, id: &str) -> Result<(ApplicationDetail, N
         if let Some(timeline) = &timeline {
             let (id2, at, t) = (id.to_string(), now(), timeline.clone());
             ctx.db("applications.synced", move |c| {
+                let state = state_of(&t.status);
+                if matches!(
+                    state,
+                    ApplicationState::Closed | ApplicationState::Withdrawn
+                ) {
+                    guardian::reopen(c, &id2, chrono::Utc::now())?;
+                }
                 store::set_synced(
                     c,
                     &id2,
-                    state_of(&t.status),
+                    state,
                     (&t.current_stage.key, &t.current_stage.label),
                     t.receipt_id.as_deref(),
                     &portal::kept_events(&t.events),

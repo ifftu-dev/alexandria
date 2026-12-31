@@ -45,6 +45,8 @@ struct Portal {
     refuse_no_show: bool,
     /// Take submissions but answer them with 503: the answer is lost.
     lose_submit: bool,
+    /// Leave the submission's date out of the timeline while set.
+    undated: bool,
     /// Answer `read` and `timeline` with 503 while set.
     unreadable: bool,
     /// Answer disclosure reads with 503 while set.
@@ -107,7 +109,7 @@ impl Portal {
                     json!({
                         "status": self.status,
                         "receiptId": "ABCD-EFGH-JKMN",
-                        "submittedAt": "2026-12-20T10:00:00Z",
+                        "submittedAt": if self.undated { Value::Null } else { json!("2026-12-20T10:00:00Z") },
                         "currentStage": {"key": "submitted", "label": "Submitted"},
                         "events": events,
                     }),
@@ -1406,9 +1408,120 @@ async fn a_submission_seen_on_cloud_without_a_standing_approval_is_withdrawn() {
     f.answer(&id, GuardianAnswer::Withdraw).await;
     assert_eq!(f.state(&id).await, ApplicationState::Draft);
     f.portal.lock().unwrap().status = "submitted".into();
+    let (detail, _) = sync(f.ctx(), &id).await.unwrap();
+    assert_eq!(f.cloud_status(), "withdrawn");
+    assert_eq!(detail.application.state, ApplicationState::Withdrawn);
+    assert_eq!(
+        detail.application.public_stage.as_deref(),
+        Some("withdrawn")
+    );
+}
+
+#[tokio::test]
+async fn a_submission_cloud_gives_no_date_for_is_still_one() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    f.answer(&id, GuardianAnswer::Withdraw).await;
+    {
+        let mut portal = f.portal.lock().unwrap();
+        portal.status = "submitted".into();
+        portal.undated = true;
+    }
     sync(f.ctx(), &id).await.unwrap();
     assert_eq!(f.cloud_status(), "withdrawn");
     assert_eq!(f.state(&id).await, ApplicationState::Withdrawn);
+}
+
+#[tokio::test]
+async fn an_allowed_application_that_ended_on_cloud_is_over_here_and_not_sent_again() {
+    for (status, expected) in [
+        ("closed", ApplicationState::Closed),
+        ("withdrawn", ApplicationState::Withdrawn),
+        ("gone", ApplicationState::Withdrawn),
+    ] {
+        for newer in [false, true] {
+            let f = Fixture::supervised(16).await;
+            let id = f.allowed().await;
+            {
+                let mut portal = f.portal.lock().unwrap();
+                match status {
+                    "gone" => portal.token_hash = None,
+                    status => portal.status = status.into(),
+                }
+                portal.revision += i64::from(newer);
+            }
+            // The learner's pages are told to read it again.
+            assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 1);
+            let detail = f.ctx().detail(&id).await.unwrap();
+            assert_eq!(detail.application.state, expected, "{status} {newer}");
+            assert!(detail.application.submitted_at.is_none());
+            assert!(detail.shares.iter().all(|s| s.phase == SharePhase::Revoked));
+            let sent = f.submissions();
+            let asked = f.requests();
+            assert_eq!(sent, 1);
+            assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 0);
+            assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+            assert_eq!(f.requests(), asked);
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_application_that_ended_while_a_guardian_is_asked_takes_the_request_back() {
+    for (status, expected) in [
+        ("closed", ApplicationState::Closed),
+        ("gone", ApplicationState::Withdrawn),
+    ] {
+        let f = Fixture::supervised(16).await;
+        let id = f.drafted().await;
+        submit(f.ctx(), &id).await.unwrap();
+        {
+            let mut portal = f.portal.lock().unwrap();
+            match status {
+                "gone" => portal.token_hash = None,
+                status => portal.status = status.into(),
+            }
+        }
+        let (detail, _) = sync(f.ctx(), &id).await.unwrap();
+        assert_eq!(detail.application.state, expected, "{status}");
+        assert_eq!(f.asked().await[0].status, GuardianRequestStatus::Cancelled);
+    }
+}
+
+#[tokio::test]
+async fn a_submission_that_arrives_after_its_outcome_was_settled_is_refused() {
+    for years in [16, 30] {
+        let f = Fixture::supervised(years).await;
+        let id = match years {
+            16 => f.allowed().await,
+            _ => f.drafted().await,
+        };
+        let id2 = id.clone();
+        let prepared = f
+            .ctx()
+            .db("test.prepare", move |c| {
+                guardian::prepare(c, &id2, chrono::Utc::now())
+            })
+            .await
+            .unwrap();
+        let guardian::Submission::Send(late) = prepared else {
+            panic!("it may be sent")
+        };
+        assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+        let submission = Change::Submit {
+            form: &late.held.form,
+            staged: &[],
+            permit: &late.permit,
+        };
+        assert!(portal(&late.held)
+            .change(&submission, late.key, late.held.revision)
+            .await
+            .is_err());
+        assert_eq!(f.cloud_status(), "draft");
+        // It is sent as it stands now.
+        submit(f.ctx(), &id).await.unwrap();
+        assert_eq!(f.state(&id).await, ApplicationState::Submitted);
+    }
 }
 
 #[tokio::test]

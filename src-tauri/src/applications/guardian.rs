@@ -345,7 +345,7 @@ fn withdraw_sent(conn: &Connection, id: &str) -> Result<(), String> {
 
 /// Whether a submission of the application still stands: its approval does,
 /// or an adult sent it without one.
-pub(super) fn stands(conn: &Connection, id: &str, now: DateTime<Utc>) -> Result<bool, String> {
+fn stands(conn: &Connection, id: &str, now: DateTime<Utc>) -> Result<bool, String> {
     Ok(match request_of(conn, id)?.map(|request| request.status) {
         Some(GuardianRequestStatus::Approved) => true,
         Some(GuardianRequestStatus::Withdrawn) => false,
@@ -382,6 +382,45 @@ pub(super) fn not_sent(conn: &Connection, id: &str) -> Result<(), String> {
         .map_err(db)?;
     }
     Ok(())
+}
+
+/// After Cloud was found to have ended an application before it was sent:
+/// nothing waits any more, and a request nobody answered is taken back. One
+/// the learner is withdrawing keeps that state until Cloud acknowledges it.
+pub(super) fn ended(
+    conn: &Connection,
+    id: &str,
+    state: ApplicationState,
+    revision: Option<i64>,
+    now: DateTime<Utc>,
+) -> Result<(), String> {
+    crate::db::with_transaction(conn, || {
+        store::end_submission(conn, id)?;
+        reopen(conn, id, now)?;
+        let unsent: bool = conn
+            .query_row(
+                "SELECT state = 'draft' FROM applications WHERE id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(db)?;
+        if !unsent {
+            return Ok(());
+        }
+        let at = crate::clock::now_rfc3339();
+        match state {
+            ApplicationState::Withdrawn => store::mark_withdrawn(conn, id, revision, &at),
+            _ => store::set_synced(
+                conn,
+                id,
+                ApplicationState::Closed,
+                ("closed", ""),
+                None,
+                &[],
+                &at,
+            ),
+        }
+    })
 }
 
 /// The request settled; runs in the transaction that settles it. Sending an

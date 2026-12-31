@@ -446,7 +446,8 @@ pub fn set_shared(conn: &Connection, id: &str, shared: &Shared) -> Result<()> {
 
 /// The latest public state Cloud reported. An application waiting for a
 /// guardian is a draft to Cloud and keeps waiting; one being withdrawn, or
-/// already sent, is not taken back by an older answer.
+/// already sent, is not taken back by an older answer, and the stage of one
+/// withdrawn or being withdrawn stays.
 pub fn set_synced(
     conn: &Connection,
     id: &str,
@@ -461,7 +462,12 @@ pub fn set_synced(
                  WHEN ?2 = 'draft' AND state <> 'draft' THEN state \
                  WHEN state = 'withdraw_pending' AND ?2 <> 'closed' THEN state \
                  WHEN state = 'withdrawn' THEN state ELSE ?2 END, \
-             public_stage = ?3, public_stage_label = ?4, \
+             public_stage = CASE WHEN state = 'withdrawn' \
+                     OR (state = 'withdraw_pending' AND ?2 <> 'closed') \
+                 THEN public_stage ELSE ?3 END, \
+             public_stage_label = CASE WHEN state = 'withdrawn' \
+                     OR (state = 'withdraw_pending' AND ?2 <> 'closed') \
+                 THEN public_stage_label ELSE ?4 END, \
              receipt_id = COALESCE(?5, receipt_id), timeline_json = ?6, last_synced_at = ?7 \
          WHERE id = ?1",
         params![

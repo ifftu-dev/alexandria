@@ -290,8 +290,17 @@ function send() {
       void approvals.refreshMine()
       return
     }
-    received(application)
+    if (isOver(application)) openEnded(application)
+    else received(application)
   })
+}
+
+const isOver = (application: Application) => application.state === 'closed' || application.state === 'withdrawn'
+
+/** It ended before it was sent: there is no receipt, and its own page says so. */
+function openEnded(application: Application) {
+  close()
+  void router.push({ name: 'application', params: { id: application.id } })
 }
 
 function received(application: Application) {
@@ -309,6 +318,7 @@ async function followGuardian() {
   if (!fresh || mine !== session || step.value !== 'waiting') return
   detail.value = fresh
   if (fresh.application.state === 'submitted') received(fresh.application)
+  else if (isOver(fresh.application)) openEnded(fresh.application)
   else if (fresh.application.state === 'draft') {
     adopt(fresh)
     step.value = 'apply'
