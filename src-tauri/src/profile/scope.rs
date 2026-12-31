@@ -45,6 +45,9 @@ struct AdmissionState {
     session: ProfileSession,
     accepting: bool,
     readers: usize,
+    /// This session's profile has been seen in use, not waiting for its
+    /// guardian. Activation is never undone, so it is read until then only.
+    activated: bool,
 }
 
 #[derive(Default)]
@@ -73,6 +76,7 @@ impl Admission {
             return None;
         }
         state.accepting = false;
+        state.activated = false;
         state.session = ProfileSession::fresh();
         let session = state.session.clone();
         drop(state);
@@ -83,6 +87,7 @@ impl Admission {
     pub(crate) fn close(&self) -> ProfileSession {
         let mut state = self.0.state.lock().expect("profile admission poisoned");
         state.accepting = false;
+        state.activated = false;
         state.session = ProfileSession::fresh();
         let session = state.session.clone();
         drop(state);
@@ -200,6 +205,28 @@ impl ProfileLease {
         state.accepting && state.session == self.inner.session
     }
 
+    fn seen_activated(&self) -> bool {
+        let state = self
+            .inner
+            .admission
+            .state
+            .lock()
+            .expect("profile admission poisoned");
+        state.activated && state.session == self.inner.session
+    }
+
+    fn mark_activated(&self) {
+        let mut state = self
+            .inner
+            .admission
+            .state
+            .lock()
+            .expect("profile admission poisoned");
+        if state.session == self.inner.session {
+            state.activated = true;
+        }
+    }
+
     async fn closed(&self) {
         loop {
             let notice = self.inner.admission.closed.notified();
@@ -242,36 +269,86 @@ impl ProfileLease {
     }
 }
 
-// A locally created notebook can be used before pairing. Only the offline
-// notebook, pairing gate, handover and verified help surfaces are admitted.
-fn available_before_local_child_activation(command: &str) -> bool {
-    matches!(
-        command,
-        "get_account_status"
-            | "get_wallet_info"
-            | "get_profile"
-            | "get_local_did"
-            | "list_settings"
-            | "guardian_list_links"
-            | "guardian_get_my_cover"
-            | "guardian_set_my_cover"
-            | "guardian_preview_assessment_disclosure"
-            | "guardian_preview_pause_link"
-            | "complete_profile_handover"
-            | "p2p_start"
-            | "p2p_status"
-            | "p2p_stop"
-            | "guardian_create_invite"
-            | "guardian_activation_list"
-            | "guardian_activation_watch"
-            | "guardian_decide_offer"
-            | "family_learner_contacts"
-            | "family_learner_plan"
-            | "family_personal_goals"
-            | "safety_help_view"
-            | "safety_help_send"
-            | "safety_help_refresh"
-    )
+/// The commands a profile can use while it waits for its guardian: what the
+/// holding screens, onboarding, help requests and app startup call. Every
+/// other command refuses until the guardian has activated the profile.
+/// Locking, unlocking and choosing a profile do not go through a lease.
+const WHILE_WAITING: &[&str] = &[
+    // App startup and the route guard: who this is, and whether it waits.
+    "get_account_status",
+    "get_profile",
+    "get_wallet_info",
+    "get_local_did",
+    // Language and look, read at startup and chosen in onboarding.
+    "list_settings",
+    "set_setting",
+    // The guardian link: the invite, its progress, and the answer to it.
+    "guardian_list_links",
+    "guardian_create_invite",
+    "guardian_activation_list",
+    "guardian_activation_watch",
+    "guardian_decide_offer",
+    // The network, which the holding screen starts once linking begins.
+    "p2p_start",
+    "p2p_status",
+    "p2p_stop",
+    // Help requests.
+    "safety_help_view",
+    "safety_help_send",
+    "safety_help_refresh",
+    // A child's notebook on a parent's device: its cover, what a link would
+    // share, the handover, and the plan kept on this device.
+    "guardian_get_my_cover",
+    "guardian_set_my_cover",
+    "guardian_preview_assessment_disclosure",
+    "guardian_preview_pause_link",
+    "complete_profile_handover",
+    "family_learner_contacts",
+    "family_learner_plan",
+    "family_personal_goals",
+    // Onboarding's goals step, which works on this device only.
+    "list_subjects",
+    "list_skills",
+    "list_goal_templates",
+    "resolve_goal",
+    "list_credentials",
+    "content_add",
+    "bootstrap_extract_text",
+    "bootstrap_extract",
+    "bootstrap_confirm",
+];
+
+fn available_while_waiting(command: &str) -> bool {
+    WHILE_WAITING.contains(&command)
+}
+
+/// Refuse `command` on a profile that waits for its guardian, or whose state
+/// cannot be read.
+fn require_activated(state: &AppState, lease: &ProfileLease, command: &str) -> Result<(), String> {
+    if available_while_waiting(command) {
+        return Ok(());
+    }
+    // A child's notebook opened offline goes online only by unlocking again.
+    if state
+        .active
+        .read()
+        .map_err(|_| "notebook unavailable")?
+        .as_ref()
+        .is_some_and(|profile| profile.offline_family_session)
+    {
+        return Err("Unlock the activated notebook before using this feature.".into());
+    }
+    if lease.seen_activated() {
+        return Ok(());
+    }
+    let guard = state.db.lock().map_err(|_| "database unavailable")?;
+    let db = guard.as_ref().ok_or("notebook locked")?;
+    if !crate::outbound::active(db.conn())? {
+        return Err("This feature requires guardian activation.".into());
+    }
+    drop(guard);
+    lease.mark_activated();
+    Ok(())
 }
 
 impl<'de, R: tauri::Runtime> CommandArg<'de, R> for ProfileLease {
@@ -291,44 +368,7 @@ impl<'de, R: tauri::Runtime> CommandArg<'de, R> for ProfileLease {
             .profile_operations
             .admit(&ProfileSession::from_webview(session))
             .map_err(InvokeError::from)?;
-        if !available_before_local_child_activation(command.name)
-            && state
-                .active_id()
-                .and_then(|id| state.profile_manager.get(&id))
-                .is_some_and(|p| p.local_child)
-        {
-            if state
-                .active
-                .read()
-                .map_err(|_| InvokeError::from("notebook unavailable"))?
-                .as_ref()
-                .is_some_and(|p| p.offline_family_session)
-            {
-                return Err(InvokeError::from(
-                    "Unlock the activated notebook before using this feature.",
-                ));
-            }
-            let guard = state
-                .db
-                .lock()
-                .map_err(|_| InvokeError::from("database unavailable"))?;
-            let db = guard
-                .as_ref()
-                .ok_or_else(|| InvokeError::from("notebook locked"))?;
-            let active: bool = db
-                .conn()
-                .query_row(
-                    "SELECT activation_state = 'active' FROM local_identity WHERE id=1",
-                    [],
-                    |r| r.get(0),
-                )
-                .map_err(|e| InvokeError::from(e.to_string()))?;
-            if !active {
-                return Err(InvokeError::from(
-                    "This feature requires guardian activation.",
-                ));
-            }
-        }
+        require_activated(&state, &lease, command.name).map_err(InvokeError::from)?;
         Ok(lease)
     }
 }
@@ -379,6 +419,104 @@ pub(crate) mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, MockRuntime};
+
+    fn profile(activation_state: &str) -> crate::db::Database {
+        let db = crate::db::Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO local_identity (id, stake_address, payment_address, activation_state) \
+                 VALUES (1, 'stake', 'payment', ?1)",
+                [activation_state],
+            )
+            .unwrap();
+        db
+    }
+
+    fn waiting_app() -> (tempfile::TempDir, AppState, ProfileLease) {
+        let directory = tempfile::TempDir::new().unwrap();
+        let state = super::super::lifecycle_tests::state_in(directory.path());
+        let state = Arc::try_unwrap(state).unwrap_or_else(|_| panic!("unique app state"));
+        *state.db.lock().unwrap() = Some(profile("pending_guardian"));
+        let admission = Admission::default();
+        let session = admission.close();
+        assert!(admission.open(&session));
+        let lease = admission.admit(&session).unwrap();
+        (directory, state, lease)
+    }
+
+    #[test]
+    fn a_waiting_profile_can_link_seek_help_and_set_up_but_not_share_or_reach_a_service() {
+        let (_directory, state, lease) = waiting_app();
+        for command in WHILE_WAITING {
+            require_activated(&state, &lease, command).unwrap();
+        }
+        for command in [
+            "guardian_accept_invite",
+            "guardian_send_one_time_share",
+            "guardian_get_notebook",
+            "guardian_list_local_notebooks",
+            "chat_start_run",
+            "decision_learning_review",
+            "claim_username",
+            "publish_profile",
+            "set_account_roles",
+            "safety_inbox",
+            "safety_read",
+            "safety_family_available",
+            "safety_set_family_available",
+            "safety_approve_room",
+            "safety_block_invitation",
+            "safety_settings",
+            "safety_install_appointment",
+            "safety_issue_appointment",
+            "application_submit",
+            "opportunity_open",
+            "org_grant",
+            "push_register",
+            "notifications_discover",
+            "exchange_send",
+        ] {
+            assert_eq!(
+                require_activated(&state, &lease, command).unwrap_err(),
+                "This feature requires guardian activation.",
+                "{command}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_command_opens_once_the_guardian_has_activated_the_profile() {
+        let (_directory, state, lease) = waiting_app();
+        assert!(require_activated(&state, &lease, "application_submit").is_err());
+        state
+            .db
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .conn()
+            .execute("UPDATE local_identity SET activation_state = 'active'", [])
+            .unwrap();
+        require_activated(&state, &lease, "application_submit").unwrap();
+    }
+
+    #[test]
+    fn a_profile_that_cannot_be_read_is_refused() {
+        let (_directory, state, lease) = waiting_app();
+        state
+            .db
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .conn()
+            .execute("DELETE FROM local_identity", [])
+            .unwrap();
+        assert!(require_activated(&state, &lease, "application_submit").is_err());
+        *state.db.lock().unwrap() = None;
+        assert!(require_activated(&state, &lease, "application_submit").is_err());
+    }
 
     #[derive(Default)]
     struct Probe {
@@ -460,6 +598,7 @@ pub(crate) mod tests {
     async fn tauri_dispatch_rejects_stale_sessions_and_holds_lease_across_await() {
         let directory = tempfile::TempDir::new().expect("temporary app directory");
         let state = super::super::lifecycle_tests::state_in(directory.path());
+        *state.db.lock().unwrap() = Some(profile("active"));
         let operations = state.profile_operations.clone();
         let state = Arc::try_unwrap(state).unwrap_or_else(|_| panic!("unique app state"));
         let probe = Arc::new(Probe::default());
@@ -661,45 +800,5 @@ pub(crate) mod tests {
         assert!(job.await.unwrap().is_none());
         admission.drain().await;
         assert_eq!(calls.load(Ordering::SeqCst), 0);
-    }
-}
-
-#[cfg(test)]
-mod pending_local_child_tests {
-    #[test]
-    fn pending_local_child_can_review_links_and_seek_help_but_cannot_share_or_use_remote_ai() {
-        for name in [
-            "safety_help_view",
-            "safety_help_send",
-            "safety_help_refresh",
-            "complete_profile_handover",
-            "guardian_get_my_cover",
-            "guardian_set_my_cover",
-            "guardian_create_invite",
-            "guardian_activation_list",
-            "guardian_activation_watch",
-            "guardian_decide_offer",
-        ] {
-            assert!(super::available_before_local_child_activation(name));
-        }
-        for name in [
-            "guardian_send_one_time_share",
-            "guardian_get_notebook",
-            "guardian_list_local_notebooks",
-            "ai_chat_send",
-            "claim_username",
-            "set_account_roles",
-            "safety_inbox",
-            "safety_read",
-            "safety_family_available",
-            "safety_set_family_available",
-            "safety_approve_room",
-            "safety_block_invitation",
-            "safety_settings",
-            "safety_install_appointment",
-            "safety_issue_appointment",
-        ] {
-            assert!(!super::available_before_local_child_activation(name));
-        }
     }
 }

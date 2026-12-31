@@ -169,7 +169,7 @@ pub(crate) async fn start_relay(state: &AppState) -> Result<(), String> {
     state.profile_operations.spawn_job(async move {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-            let batch=db.run("discussion.retry",|db| {
+            let batch=db.run_active("discussion.retry",|db| {
                 let policies=embedded_qualification_policies().map_err(|e|e.to_string())?;
                 let network=&embedded_preprod().map_err(|e|e.to_string())?.network_id;
                 discussions::promote(db.conn(),policies,network,&opinion_eligibility::verification_time_now())?;

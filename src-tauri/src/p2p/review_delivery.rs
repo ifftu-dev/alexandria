@@ -448,7 +448,7 @@ impl Client {
     ) -> Result<T> {
         let did = self.key.short_did().0.clone();
         self.db
-            .run("p2p.review-delivery", move |db| {
+            .run_active("p2p.review-delivery", move |db| {
                 if crate::settings::SettingsStore::get(
                     db.conn(),
                     crate::settings::registry::keys::IDENTITY_LOCAL_DID,
@@ -694,7 +694,7 @@ pub(crate) async fn recover_pending_terms(
     content: Arc<crate::content_store::node::ContentNode>,
 ) -> Result<()> {
     let jobs = db
-        .run("irl.pending-release-proofs", |db| {
+        .run_active("irl.pending-release-proofs", |db| {
             let mut stmt = db
                 .conn()
                 .prepare(

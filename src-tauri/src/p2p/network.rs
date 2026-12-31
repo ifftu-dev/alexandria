@@ -2562,7 +2562,7 @@ async fn swarm_event_loop(
                                 if let Some((db,key))=db.clone().zip(review_key.clone()) {
                                     let me=*swarm.local_peer_id();
                                     inbound::try_spawn_bounded(&mut inbound_requests,MAX_INBOUND_REQUEST_JOBS,async move{
-                                        let response=db.run("p2p.review",move|db|review_delivery::respond(db,&key,me,peer,request).map_err(|e|e.to_string())).await.ok();
+                                        let response=db.run_active("p2p.review",move|db|review_delivery::respond(db,&key,me,peer,request).map_err(|e|e.to_string())).await.ok();
                                         InboundCompletion::Review(channel,response)
                                     });
                                 }
@@ -2596,7 +2596,7 @@ async fn swarm_event_loop(
                                         let job_db = inbound_db.clone();
                                         inbound_requests.spawn(async move {
                                             let response = match job_db
-                                                .run("p2p.vc-fetch", move |database| {
+                                                .run_active("p2p.vc-fetch", move |database| {
                                                     Ok(super::vc_fetch::handle_fetch_request(
                                                         database.conn(),
                                                         &request,
@@ -2676,6 +2676,7 @@ async fn swarm_event_loop(
                                         inbound_requests.spawn(async move {
                                             let handled = job_db
                                                 .run_in_session("p2p.device-sync", move |database| {
+                                                    crate::outbound::permit(database.conn(), &crate::outbound::Purpose::Account)?;
                                                     Ok(super::device_sync::handle_sync_request(
                                                         database.conn(),
                                                         &peer_id,
@@ -2847,7 +2848,7 @@ async fn swarm_event_loop(
                                         let job_db = inbound_db.clone();
                                         inbound_requests.spawn(async move {
                                             let response = match job_db
-                                                .run("p2p.graph-fetch", move |database| {
+                                                .run_active("p2p.graph-fetch", move |database| {
                                                     Ok(super::graph_fetch::handle_graph_fetch_request(
                                                         database.conn(),
                                                         &request,
@@ -2919,7 +2920,7 @@ async fn swarm_event_loop(
                                         let job_db = inbound_db.clone();
                                         inbound_requests.spawn(async move {
                                             let response = match job_db
-                                                .run("p2p.profile-fetch", move |database| {
+                                                .run_active("p2p.profile-fetch", move |database| {
                                                     Ok(super::profile_fetch::handle_profile_fetch_request(
                                                         database.conn(),
                                                         &request,

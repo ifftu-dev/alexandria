@@ -12,8 +12,9 @@ import onboarding from '@/locales/en/onboarding.json'
 const invoke = vi.hoisted(() => vi.fn())
 const start = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke }) }))
+const profileActivated = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/composables/useProfiles', () => ({
-  useProfiles: () => ({ activeProfile: ref(null), activeIdentity: ref(null), lockProfile: vi.fn() }),
+  useProfiles: () => ({ activeProfile: ref(null), activeIdentity: ref(null), lockProfile: vi.fn(), profileActivated }),
   onProfileLocked: vi.fn(),
   onProfileReady: vi.fn(),
 }))
@@ -39,6 +40,7 @@ beforeEach(() => {
   entries = []
   start.mockClear()
   replace.mockClear()
+  profileActivated.mockClear()
   accountStatus.mockReset().mockResolvedValue({ activation_state: 'pending_guardian' })
   invoke.mockReset().mockImplementation(async (cmd: string) => {
     if (cmd === 'guardian_activation_list') return entries

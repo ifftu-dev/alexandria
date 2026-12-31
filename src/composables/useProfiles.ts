@@ -322,6 +322,14 @@ async function runProfileReadyCallbacks(generation: number): Promise<void> {
   requireCurrentGeneration(generation)
 }
 
+/**
+ * Run the ready hooks again once a guardian activates the open profile: most
+ * of what they load was refused while it waited.
+ */
+async function profileActivated(): Promise<void> {
+  if (isUnlocked.value) await runProfileReadyCallbacks(profileGeneration)
+}
+
 async function runProfileLockedCallbacks(): Promise<void> {
   let failed = false
   for (const cb of profileLockedCallbacks) {
@@ -425,6 +433,7 @@ export function useProfiles() {
     restoreProfileWithMnemonic,
     unlockProfile,
     lockProfile,
+    profileActivated,
     renameProfile,
     setProfileAvatar,
     deleteProfile,

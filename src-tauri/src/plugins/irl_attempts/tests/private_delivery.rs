@@ -30,6 +30,7 @@ async fn node(
     key: SigningKey,
 ) -> (crate::p2p::network::P2pNode, Arc<Mutex<Option<Database>>>) {
     let hybrid = crate::crypto::did::test_hybrid(&key);
+    crate::outbound::tests::holder_aged(db.conn(), 30);
     db.conn()
         .execute(
             "INSERT OR REPLACE INTO app_settings(key,value) VALUES('identity.local_did',?1)",
@@ -1168,6 +1169,7 @@ async fn queued_work_requests_swarm_discovery_without_connected_peers() {
     let key = SigningKey::from_bytes(&[34; 32]);
     let local = derive_did_key(&key).0;
     let db = profile(&SigningKey::from_bytes(&[35; 32]), true, TERMS);
+    crate::outbound::tests::holder_aged(db.conn(), 30);
     db.conn()
         .execute(
             "INSERT OR REPLACE INTO app_settings(key,value) VALUES('identity.local_did',?1)",

@@ -18,7 +18,7 @@ use crate::AppState;
 
 async fn announce_releases(app: &AppHandle, database: &InboundDatabase) -> Result<(), String> {
     let releases = database
-        .run("p2p.public-releases", |db| {
+        .run_active("p2p.public-releases", |db| {
             let mut query = db
                 .conn()
                 .prepare(

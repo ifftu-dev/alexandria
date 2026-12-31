@@ -1206,7 +1206,7 @@ pub(crate) async fn run(
 
         let topics_keys = keys.clone();
         let Ok(wanted) = db
-            .run("classroom.sync.topics", move |db| {
+            .run_active("classroom.sync.topics", move |db| {
                 wanted_topics(db.conn(), &topics_keys.did)
             })
             .await
@@ -1248,7 +1248,7 @@ pub(crate) async fn run(
 
         let inbox_keys = keys.clone();
         if let Ok(changed) = db
-            .run("classroom.sync.inbox", move |db| {
+            .run_active("classroom.sync.inbox", move |db| {
                 process_inbox(db.conn(), &inbox_keys)
             })
             .await
@@ -1270,7 +1270,7 @@ pub(crate) async fn run(
         let plan_keys = keys.clone();
         let mut plan_pacing = std::mem::take(&mut pacing);
         let planned = db
-            .run("classroom.sync.plan", move |db| {
+            .run_active("classroom.sync.plan", move |db| {
                 let events =
                     plan(db.conn(), &plan_keys, &mut plan_pacing, now_secs()).map(|events| {
                         events

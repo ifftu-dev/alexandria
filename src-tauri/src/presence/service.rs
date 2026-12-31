@@ -646,6 +646,10 @@ pub fn spawn<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
                 continue;
             };
             if round.as_ref().is_none_or(|r| r.session != session) {
+                // Presence starts once a guardian has activated the profile.
+                if !crate::outbound::active_on(&state.db_executor, &lease).await {
+                    continue;
+                }
                 let Some(identity) = identity(&state).await else {
                     continue;
                 };

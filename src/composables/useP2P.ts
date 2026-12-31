@@ -47,14 +47,20 @@ function start(): Promise<void> {
   return run
 }
 
+/**
+ * (Re)publish this profile's username claim — kad records expire, and claims
+ * made while offline or waiting for a guardian defer their DHT publish to here.
+ */
+function claimUsername() {
+  void invoke('claim_username').catch(() => {})
+}
+
 async function startNode(): Promise<void> {
   const generation = profileGeneration
   try {
     await invoke('p2p_start')
     if (generation !== profileGeneration) return
-    // (Re)publish this profile's username claim — kad records expire,
-    // and claims made while offline defer their DHT publish to here.
-    void invoke('claim_username').catch(() => {})
+    claimUsername()
   } catch {
     // Fire-and-forget: the backend spawns startup in the background.
     // Any error here (e.g. wallet locked) is non-fatal.
@@ -146,7 +152,10 @@ export function installP2PAutostart(): void {
       && account.value?.activation_state === 'active'
       && !account.value.reopen_after_activation)
     watch(online, (now) => {
-      if (now) void start()
+      if (!now) return
+      // Linking a guardian already started the node; the claim is still due.
+      if (status.value?.is_running) claimUsername()
+      else void start()
     }, { immediate: true })
   })
 }
