@@ -44,3 +44,5 @@ The non-writing schema check applied all 66 migrations and found 187 application
 - Clean-install dependency — The configured origin served the released IRL Review 0.1.0 screens. It returned HTTP 404 for the two changed 0.1.2 screen hashes. The Android preview used the four content-addressed IRL Review files from release staging installed into the isolated test app. A clean-device run requires a peer or release origin serving those files.
 - iPhone simulator — Created an instructor profile, opened the showcase lesson and inspected the IRL Review prompt, rubric controls and preview gate. Device control timed out. Reopening reported that the agent tools did not start within 30 seconds.
 - The native cross-device submit, revision and release journey remains open. No physical handset was available.
+
+2026-12-31 — The schema reference is current again: the generator's check and `scripts/check-docs.sh` both pass on main at 93 migrations. The full gate has not been rerun, so its criterion stays open. The cross-device journey on installed apps moved to [ticket 15](15-native-cross-device-acceptance.md).
