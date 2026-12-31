@@ -269,7 +269,7 @@ fn link_adult_to_child(
 fn pending_and_confirmed_decisions_survive_reopen_and_a_lost_completion_reply() {
     use app_lib::p2p::guardian::{decide_offer, pending_offers};
     let child = person("learner", "River", Some("2015-05-05"), "pending_guardian");
-    let adult = person("parent", "Sam", None, "active");
+    let adult = person("parent", "Sam", Some("1990-01-01"), "active");
     let (code, invite) = child_makes_invite(&child);
     let offer = parent_builds_link(&adult, "Sam", &invite, &code, "restart");
     let exchange = |db: &Database| handle_guardian_request(db.conn(), ADULT_A_PEER, &offer);
@@ -318,7 +318,7 @@ fn pending_and_confirmed_decisions_survive_reopen_and_a_lost_completion_reply() 
 #[test]
 fn denied_and_expired_named_offers_cannot_activate_the_learner() {
     let child = person("learner", "Child", Some("2014-08-20"), "pending_guardian");
-    let adult = person("parent", "Adult", None, "active");
+    let adult = person("parent", "Adult", Some("1990-01-01"), "active");
     for (link_id, expire) in [("denied", false), ("expired", true)] {
         let (code, invite) = child_makes_invite(&child);
         let request = parent_builds_link(&adult, "Adult", &invite, &code, link_id);
@@ -367,7 +367,7 @@ fn establish_link(birthdate: &str) -> (Person, Person, [u8; 32], String) {
         Some(birthdate),
         "pending_guardian",
     );
-    let parent = person("parent", "parent-person", None, "active");
+    let parent = person("parent", "parent-person", Some("1990-01-01"), "active");
     let link_id = "link-e2e-1".to_string();
 
     let key = link_adult_to_child(
@@ -509,7 +509,7 @@ fn full_guardian_lifecycle_with_real_crypto() {
     assert_eq!(progress_count, 1, "pull carries the child's progress");
 
     // ── 7: a second guardian replaying the same invite is refused ─
-    let mallory = person("parent", "mallory", None, "active");
+    let mallory = person("parent", "mallory", Some("1990-01-01"), "active");
     let replay_invite = invite_codec::GuardianInvite {
         child_did: child.did.clone(),
         child_stake_address: child.stake.clone(),
@@ -549,7 +549,7 @@ fn full_guardian_lifecycle_with_real_crypto() {
 #[test]
 fn tampered_guardian_vc_never_activates_the_child() {
     let child = person("learner", "child", Some("2012-03-15"), "pending_guardian");
-    let parent = person("parent", "parent", None, "active");
+    let parent = person("parent", "parent", Some("1990-01-01"), "active");
     let (code, invite) = child_makes_invite(&child);
     let link_req = parent_builds_link(&parent, "parent", &invite, &code, "link-tampered");
 
@@ -608,8 +608,8 @@ fn adult_ward_survives_guardian_revoke() {
 #[test]
 fn two_adult_privacy_lifecycle_push_pull_queue_retry_pause_resume_and_selective_share() {
     let child = person("learner", "Mira", Some("2016-05-10"), "pending_guardian");
-    let adult_a = person("parent", "Adult A", None, "active");
-    let adult_b = person("parent", "Adult B", None, "active");
+    let adult_a = person("parent", "Adult A", Some("1990-01-01"), "active");
+    let adult_b = person("parent", "Adult B", Some("1990-01-01"), "active");
 
     // ── Pre-link history (must NEVER be backfilled to either adult) ──
     child
@@ -1177,8 +1177,8 @@ fn two_adult_privacy_lifecycle_push_pull_queue_retry_pause_resume_and_selective_
 #[test]
 fn offline_revocation_of_one_adult_discards_their_queue_and_preserves_other_adults_delivery() {
     let child = person("learner", "Theo", Some("2014-08-20"), "pending_guardian");
-    let adult_a = person("parent", "Adult A", None, "active");
-    let adult_b = person("parent", "Adult B", None, "active");
+    let adult_a = person("parent", "Adult A", Some("1990-01-01"), "active");
+    let adult_b = person("parent", "Adult B", Some("1990-01-01"), "active");
 
     link_adult_to_child(
         &child,
@@ -1338,8 +1338,8 @@ async fn independent_help_requires_a_current_org_appointment_and_real_recipient_
         .unwrap()
     }
     let child = person("learner", "Learner", Some("2016-01-01"), "pending_guardian");
-    let a = person("parent", "Adult A", None, "active");
-    let b = person("parent", "Adult B", None, "active");
+    let a = person("parent", "Adult A", Some("1990-01-01"), "active");
+    let b = person("parent", "Adult B", Some("1990-01-01"), "active");
     link_adult_to_child(&child, &a, "Adult A", ADULT_A_PEER, "adult-a", "2016-01-01");
     link_adult_to_child(&child, &b, "Adult B", ADULT_B_PEER, "adult-b", "2016-01-01");
     let (mut ordinary, ward, wkey, wseal, w) = node(child).await;
@@ -1347,10 +1347,20 @@ async fn independent_help_requires_a_current_org_appointment_and_real_recipient_
     let child_key = derive_libp2p_keypair(&wkey.ed25519().to_bytes(), &[7; 32]).unwrap();
     let mut child = P2pNode::safety_sender(child_key).unwrap();
     assert_eq!(child.peer_id().to_string(), w.peer);
-    let (mut org_node, issuer, ikey, iseal, o) =
-        node(person("instructor", "Organisation", None, "active")).await;
-    let (mut contact, recipient, rkey, rseal, r) =
-        node(person("instructor", "School contact", None, "active")).await;
+    let (mut org_node, issuer, ikey, iseal, o) = node(person(
+        "instructor",
+        "Organisation",
+        Some("1990-01-01"),
+        "active",
+    ))
+    .await;
+    let (mut contact, recipient, rkey, rseal, r) = node(person(
+        "instructor",
+        "School contact",
+        Some("1990-01-01"),
+        "active",
+    ))
+    .await;
     let now = chrono::Utc::now().timestamp();
     let profile = app_lib::network_profile::embedded_preprod().unwrap();
     let descriptor = org::OrgDescriptor {
@@ -1526,8 +1536,13 @@ async fn independent_help_requires_a_current_org_appointment_and_real_recipient_
     assert!(x
         .packet(Some(send(&child, &x, &peer, challenge).await))
         .is_err());
-    let (mut replacement, new_store, replacement_key, replacement_seal, endpoint) =
-        node(person("instructor", "Other listener", None, "active")).await;
+    let (mut replacement, new_store, replacement_key, replacement_seal, endpoint) = node(person(
+        "instructor",
+        "Other listener",
+        Some("1990-01-01"),
+        "active",
+    ))
+    .await;
     appointment.enabled = true;
     appointment.revision = 3;
     appointment.recipient = endpoint.clone();
@@ -1593,8 +1608,8 @@ fn guardian_addressed_help_and_room_approvals_stay_on_the_named_link() {
     use app_lib::tutoring::safety as rooms;
     use live::rooms::RoomTicket;
     let child = person("learner", "Learner", Some("2016-01-01"), "pending_guardian");
-    let a = person("parent", "Adult A", None, "active");
-    let b = person("parent", "Adult B", None, "active");
+    let a = person("parent", "Adult A", Some("1990-01-01"), "active");
+    let b = person("parent", "Adult B", Some("1990-01-01"), "active");
     link_adult_to_child(&child, &a, "A", ADULT_A_PEER, "adult-a", "2016-01-01");
     link_adult_to_child(&child, &b, "B", ADULT_B_PEER, "adult-b", "2016-01-01");
     let (ward, adult) = (child.db.conn(), a.db.conn());
@@ -1699,8 +1714,8 @@ async fn two_network_offers_and_a_learner_planner_choice_stay_with_their_named_p
     use app_lib::domain::family_planner::{self, LearnerChoice, LearnerPlan, LearnerRequest};
     use app_lib::p2p::guardian::{decide_offer, pending_offers};
     let child = person("learner", "River", Some("2015-05-05"), "pending_guardian");
-    let sam = person("parent", "Sam", None, "active");
-    let jo = person("parent", "Jo", None, "active");
+    let sam = person("parent", "Sam", Some("1990-01-01"), "active");
+    let jo = person("parent", "Jo", Some("1990-01-01"), "active");
     let (sam_code, sam_invite) = child_makes_invite(&child);
     let (jo_code, jo_invite) = child_makes_invite(&child);
     let sam_request = parent_builds_link(&sam, "Sam", &sam_invite, &sam_code, "sam");
@@ -1902,7 +1917,7 @@ async fn two_network_offers_and_a_learner_planner_choice_stay_with_their_named_p
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_invite_address_does_not_fail_the_offer() {
     let child = person("learner", "River", Some("2015-05-05"), "pending_guardian");
-    let sam = person("parent", "Sam", None, "active");
+    let sam = person("parent", "Sam", Some("1990-01-01"), "active");
     let (code, invite) = child_makes_invite(&child);
     let request = parent_builds_link(&sam, "Sam", &invite, &code, "sam");
     let (ward, _ward_store, _, _, ward_ep) = node(child).await;
@@ -1969,7 +1984,7 @@ fn entry(conn: &Connection, now: chrono::DateTime<chrono::Utc>) -> activation::G
 async fn a_learners_yes_completes_the_link_at_once() {
     use app_lib::p2p::guardian::{decide_offer, pending_offers};
     let child = person("learner", "River", Some("2015-05-05"), "pending_guardian");
-    let sam = person("parent", "Sam", None, "active");
+    let sam = person("parent", "Sam", Some("1990-01-01"), "active");
     let (code, invite) = child_makes_invite(&child);
     let request = parent_builds_link(&sam, "Sam", &invite, &code, "sam");
     let (mut ward, ward_store, ward_addrs, _ward_events) = node_with_events(child).await;
@@ -2074,7 +2089,7 @@ async fn a_learners_yes_completes_the_link_at_once() {
 #[test]
 fn forged_or_replayed_notices_achieve_nothing() {
     let child = person("learner", "River", Some("2015-05-05"), "pending_guardian");
-    let adult = person("parent", "Sam", None, "active");
+    let adult = person("parent", "Sam", Some("1990-01-01"), "active");
     let (code, invite) = child_makes_invite(&child);
     let link = parent_builds_link(&adult, "Sam", &invite, &code, "sam");
     assert!(matches!(
@@ -2160,8 +2175,8 @@ fn forged_or_replayed_notices_achieve_nothing() {
 #[test]
 fn presence_and_pictures_on_both_devices() {
     let child = person("learner", "River", Some("2015-05-05"), "pending_guardian");
-    let sam = person("parent", "Sam", None, "active");
-    let jo = person("parent", "Jo", None, "active");
+    let sam = person("parent", "Sam", Some("1990-01-01"), "active");
+    let jo = person("parent", "Jo", Some("1990-01-01"), "active");
     let (code, invite) = child_makes_invite(&child);
     let link = parent_builds_link(&sam, "Sam", &invite, &code, "sam");
     let now = chrono::Utc::now();

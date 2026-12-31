@@ -384,7 +384,14 @@ fn active_profile_roles(
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
-    Ok(row.map(|(roles_json, activation_state)| (roles_from_json(&roles_json), activation_state)))
+    Ok(row.map(|(roles_json, activation_state)| {
+        let mut roles = roles_from_json(&roles_json);
+        // Family rules work for a guardian: an adult with the parent role.
+        if !crate::outbound::adult_parent(conn, chrono::Utc::now().date_naive()).unwrap_or(false) {
+            roles.retain(|role| role != "parent");
+        }
+        (roles, activation_state)
+    }))
 }
 
 fn local_did(conn: &Connection) -> Option<String> {
@@ -1610,8 +1617,8 @@ mod tests {
         let roles_json = serde_json::to_string(roles).unwrap();
         conn.execute(
             "INSERT OR REPLACE INTO local_identity
-             (id, stake_address, payment_address, account_roles, activation_state)
-             VALUES (1, 'stake_test1', 'addr_test1', ?1, 'active')",
+             (id, stake_address, payment_address, account_roles, activation_state, birthdate)
+             VALUES (1, 'stake_test1', 'addr_test1', ?1, 'active', '1984-06-10')",
             params![roles_json],
         )
         .unwrap();

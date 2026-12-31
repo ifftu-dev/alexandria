@@ -529,7 +529,7 @@ fn guardian_notebook_cover_follows_the_confirmed_link_across_updates() {
     adult
         .conn()
         .execute(
-            "UPDATE local_identity SET account_roles=?1 WHERE id=1",
+            "UPDATE local_identity SET account_roles=?1, birthdate='1990-01-01' WHERE id=1",
             [r#"["learner","parent"]"#],
         )
         .unwrap();
