@@ -280,6 +280,34 @@ mod tests {
         }
     }
 
+    /// Tauri's own plugin commands ask for the key like every other command.
+    #[test]
+    fn a_plugin_command_is_answered_only_with_the_key() {
+        let app = mock_builder().build(crate::app_context()).unwrap();
+        let main = window(&app, "main");
+        let answered = |key: &str| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let webview: &tauri::Webview<MockRuntime> = main.as_ref();
+            webview.clone().on_message(
+                InvokeRequest {
+                    cmd: "plugin:app|version".into(),
+                    callback: tauri::ipc::CallbackFn(0),
+                    error: tauri::ipc::CallbackFn(1),
+                    url: EMBEDDED.parse().unwrap(),
+                    body: tauri::ipc::InvokeBody::default(),
+                    headers: Default::default(),
+                    invoke_key: key.into(),
+                },
+                Box::new(move |_, _, response, _, _| {
+                    let _ = tx.send(matches!(response, tauri::ipc::InvokeResponse::Ok(_)));
+                }),
+            );
+            rx.recv_timeout(std::time::Duration::from_secs(5)).ok()
+        };
+        assert_eq!(answered(INVOKE_KEY), Some(true));
+        assert_eq!(answered("another key"), None);
+    }
+
     #[test]
     fn the_bridge_script_is_complete_and_matches_the_tauri_it_was_written_for() {
         let gate = CommandGate::with_addresses(vec![EMBEDDED.into()]);

@@ -379,4 +379,5 @@ test("on Windows and Android main-frame scripts run in the main frame only", () 
   assert.match(wry("webview2/mod.rs"), /init_script\.into_document_start_script\(\)/);
   assert.match(wry("android/main_pipe.rs"), /init_script\.into_document_start_script\(\)/);
   assert.match(wry("android/kotlin/RustWebViewClient.kt"), /isDocumentStartScriptEnabled \|\| !request\.isForMainFrame/);
+  assert.match(wry("android/mod.rs"), /!is_document_start_script_enabled && custom_protocol == "tauri"/);
 });

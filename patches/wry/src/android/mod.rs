@@ -268,9 +268,12 @@ impl InnerWebView {
 
               let (tx, rx) = channel();
               let initialization_scripts = initialization_scripts_.clone();
+              // Only the app's own pages have the scripts written into them.
+              let write_scripts =
+                !is_document_start_script_enabled && custom_protocol == "tauri";
               let responder: Box<dyn FnOnce(HttpResponse<Cow<'static, [u8]>>)> =
                 Box::new(move |mut response| {
-                  if !is_document_start_script_enabled {
+                  if write_scripts {
                     #[cfg(feature = "tracing")]
                     tracing::info!("`addDocumentStartJavaScript` is not supported; injecting initialization scripts via custom protocol handler");
                     response = inject_scripts_into_html(response, &initialization_scripts);

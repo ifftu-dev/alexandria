@@ -247,7 +247,7 @@ tao = { path = "patches/tao" }
 # platforms. WebView2 and Android run document-start scripts in every frame, so
 # the script checks `window.top` first, the Windows `ipc` object does the same,
 # and an Android WebView without document-start scripts gets them written into
-# the main page only. Upstream (0.58.3) has no setting for this. Re-copy from
+# the app's own main page only. Upstream (0.58.3) has no setting for this. Re-copy from
 # the registry on every bump and re-apply; `check:tauri-commands` fails when
 # the lockfile stops using this copy.
 wry = { path = "patches/wry" }
