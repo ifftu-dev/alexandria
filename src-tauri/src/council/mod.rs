@@ -35,8 +35,9 @@ pub const SEATS: usize = 5;
 pub const NEEDED: usize = 3;
 /// Councils a device accepts from other people, beyond the ones it follows.
 const MAX_COUNCILS: i64 = 32;
-/// What one member may add to one council: comments, and everything else.
-/// Counted per person, so nobody can use up the room for a vote or a result.
+/// Proposals, and separately comments, one member may add to one council.
+/// Votes, early openings and results have a place for every proposal there can
+/// be, so they never run out. Counted per person: nobody can use up another's.
 const MAX_MEMBER_RECORDS: i64 = 1000;
 /// Comments from people who hold no seat: each, and all of them together.
 const MAX_GUEST_RECORDS: i64 = 200;
@@ -177,23 +178,27 @@ pub fn ingest(conn: &Connection, record: &CouncilRecord, now: i64) -> Result<boo
 
 fn has_room(conn: &Connection, charter: &Charter, record: &CouncilRecord) -> Result<bool> {
     let member = |did: &str| charter.members.iter().any(|m| m.did == did);
+    if member(&record.actor) {
+        let every_proposal = MAX_MEMBER_RECORDS * SEATS as i64;
+        let (kind, most) = match record.body {
+            Body::Charter { .. } => ("charter", 1),
+            Body::Proposal { .. } => ("proposal", MAX_MEMBER_RECORDS),
+            Body::Comment { .. } => ("comment", MAX_MEMBER_RECORDS),
+            Body::Vote { .. } => ("vote", every_proposal),
+            Body::Open { .. } => ("open", every_proposal),
+            Body::Close { .. } => ("close", every_proposal),
+        };
+        let mine: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM council_records WHERE council_id = ?1 AND actor = ?2
+                AND json_extract(record_json, '$.body.type') = ?3",
+            params![record.council_id, record.actor, kind],
+            |r| r.get(0),
+        )?;
+        return Ok(mine < most);
+    }
     let count = |sql: &str, who: &str| -> Result<i64> {
         Ok(conn.query_row(sql, params![record.council_id, who], |r| r.get(0))?)
     };
-    if member(&record.actor) {
-        let comment = matches!(record.body, Body::Comment { .. });
-        let mine = count(
-            if comment {
-                "SELECT COUNT(*) FROM council_records WHERE council_id = ?1 AND actor = ?2
-                    AND json_extract(record_json, '$.body.type') = 'comment'"
-            } else {
-                "SELECT COUNT(*) FROM council_records WHERE council_id = ?1 AND actor = ?2
-                    AND json_extract(record_json, '$.body.type') != 'comment'"
-            },
-            &record.actor,
-        )?;
-        return Ok(mine < MAX_MEMBER_RECORDS);
-    }
     let members: Vec<_> = charter.members.iter().map(|m| &m.did).collect();
     let mine = count(
         "SELECT COUNT(*) FROM council_records WHERE council_id = ?1 AND actor = ?2",

@@ -173,7 +173,7 @@ fn prepare(
 }
 
 #[cfg(test)]
-pub(super) fn test_councils(
+pub(crate) fn test_councils(
     keys: &[HybridSigningKey],
     short: bool,
     now: i64,

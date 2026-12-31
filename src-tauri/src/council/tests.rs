@@ -56,6 +56,15 @@ impl Device {
         device
     }
 
+    /// Where the Computer Science council's records are passed on.
+    fn folder(&self) -> std::path::PathBuf {
+        self.dir
+            .path()
+            .join("council-mailbox")
+            .join(network().unwrap())
+            .join(&self.councils[0])
+    }
+
     fn conn(&self, who: usize) -> &Connection {
         self.profiles[who].conn()
     }
@@ -601,34 +610,48 @@ fn a_charter_needs_all_five_members() {
 #[test]
 fn junk_in_the_shared_folder_is_ignored() {
     let device = Device::new(true);
-    let folder = device
-        .dir
-        .path()
-        .join("council-mailbox")
-        .join(network().unwrap());
+    let folder = device.folder();
+    std::fs::write(folder.parent().unwrap().join("stray.json"), "{").unwrap();
     std::fs::write(folder.join("nonsense.json"), "{").unwrap();
     std::fs::write(folder.join("half.partial"), "").unwrap();
     std::fs::create_dir(folder.join("folder.json")).unwrap();
+    // A folder where one record goes, and links to other folders and nowhere.
+    let charter = std::fs::read_dir(&folder)
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .find(|path| path.file_name().unwrap().to_str().unwrap().starts_with('c'))
+        .unwrap();
+    std::fs::remove_file(&charter).unwrap();
+    std::fs::create_dir(charter).unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let kept = elsewhere.path().join("notes.json");
+    std::fs::write(&kept, "{}").unwrap();
+    #[cfg(unix)]
+    for (name, target) in [("linked", elsewhere.path()), ("loop", "loop".as_ref())] {
+        let link = folder.parent().unwrap().join(name);
+        std::os::unix::fs::symlink(target, link).unwrap();
+    }
     device.pass(skill("Lifetimes"), NOW);
     device.visit(LEO, NOW + 5);
+    assert!(kept.exists());
 }
 
 #[test]
 fn a_spoiled_file_is_replaced_by_a_profile_that_holds_the_record() {
     let device = Device::new(true);
     let id = device.propose(1, skill("Lifetimes"), NOW).unwrap();
-    let file = device
-        .dir
-        .path()
-        .join("council-mailbox")
-        .join(network().unwrap())
-        .join(format!("{id}.json"));
+    let file = device.folder().join(format!("{id}.json"));
+    let mut resigned: CouncilRecord =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    // The signature is not part of the id, so the name still fits.
+    resigned.signature = "00".repeat(64);
+    let resigned = serde_json::to_vec(&resigned).unwrap();
     let other = std::fs::read_dir(file.parent().unwrap())
         .unwrap()
         .map(|f| f.unwrap().path())
         .find(|path| *path != file)
         .unwrap();
-    for spoiled in [b"{".to_vec(), std::fs::read(other).unwrap()] {
+    for spoiled in [b"{".to_vec(), std::fs::read(other).unwrap(), resigned] {
         std::fs::write(&file, spoiled).unwrap();
         assert!(device.visit(2, NOW + 1).proposals.is_empty());
         device.visit(1, NOW + 2);
@@ -683,6 +706,45 @@ fn guests_cannot_use_up_the_room_for_votes_and_results() {
         },
     );
     assert_eq!(ingest(conn, &vote, NOW), Ok(true));
+}
+
+#[test]
+fn a_member_out_of_proposals_can_still_vote() {
+    let device = Device::new(true);
+    let conn = device.conn(1);
+    let council = &device.councils[0];
+    let id = device.propose(1, skill("Lifetimes"), NOW).unwrap();
+    device
+        .act(
+            1,
+            Action::Open {
+                proposal_id: id.clone(),
+            },
+            NOW,
+        )
+        .unwrap();
+    for n in 1..MAX_MEMBER_RECORDS {
+        conn.execute(
+            "INSERT INTO council_records (id, council_id, actor, at, record_json)
+             SELECT 'z' || ?1, council_id, actor, at, record_json
+               FROM council_records WHERE id = ?2",
+            params![n, id],
+        )
+        .unwrap();
+    }
+    let draft = Action::Propose {
+        draft: skill("Traits"),
+        summary: "It gets taught on its own.".into(),
+    };
+    assert_eq!(
+        act(conn, &device.keys[1], council, draft, NOW),
+        Err(CouncilError::Full)
+    );
+    let vote = Action::Vote {
+        proposal_id: id,
+        ballot: Ballot::For,
+    };
+    assert!(act(conn, &device.keys[1], council, vote, NOW).is_ok());
 }
 
 #[test]
