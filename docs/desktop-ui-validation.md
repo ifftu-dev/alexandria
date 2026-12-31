@@ -68,7 +68,7 @@ screenshots, and traces for 14 days. The suite checks:
   cmi5 package against a fake endpoint).
 - Skills & Credentials, wallet onboarding and the profile picker, the guardian
   activation tracker, instructor screens, the guided tour, Home's header and
-  pinned sidebar graph, and Discussions with the demo council, at phone 360
+  pinned sidebar graph, and Discussions with the test councils, at phone 360
   and desktop widths in both themes.
 - Guardian safety (`guardian-safety.spec.ts`): a child's help requests empty
   and filled, classroom names on the child page, and Safety contacts with and
@@ -87,8 +87,11 @@ in fixture data (the last one applies to other screens):
   instructor screens; use with `mode=instructor`.
 - `richAtlas`: a full skill graph with some skills earned, so the sidebar graph
   renders at realistic density.
-- `community=filled` or `community=empty`: a Discussions feed, or none. The
-  demo council answers with or without it.
+- `community=filled` or `community=empty`: a Discussions feed, or none. Test
+  councils answer with or without it.
+- `council=member` (default), `signer`, `author` or `none`: look at the test
+  councils as seat 5, as seat 1, as someone off the council, or on a device
+  that has none.
 - `tour`: run the guided tour; `tourSeen=learner` (a comma list) marks guides
   already seen. `mode=guardian` opens guardian mode.
 - Shell routes include `/safety/contacts` (the Safety contacts page). In

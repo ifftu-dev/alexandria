@@ -309,8 +309,12 @@ _Avoid_: Last active, last online
 
 ### Community
 
-**Demo governance (demo council)**:
-A device-local governance demo for test networks: a five-seat council that includes the local user proposes, discusses and votes in public, and three of five votes pass a proposal. The other members are display-only names, and a passed proposal changes no real data. It is off when the bundled network profile is mainnet.
-_Avoid_: Governance, DAO, council (unqualified)
+**Test council**:
+Five members who decide skill-map additions and pass marks for one subject field, on test networks only. Three "for" votes pass a proposal, and the member in seat 1 signs the result, which every profile recounts. One person normally runs every seat, so it tests the process and proves no independence.
+_Avoid_: Demo council, governance, DAO, council (unqualified)
 
-Note: the demo council is not the network's governance. Nothing it decides is synced, gossiped or anchored, and its store can be cleared at any time.
+**Following (a council)**:
+Choosing to apply a test council's decisions to your own profile. They are layered over the built-in skill map and pass marks, so stopping removes them again. Earned credentials keep their result.
+_Avoid_: Subscribing, joining
+
+Note: a test council is not the network's governance and grants no authority. Its records are signed and pass between profiles and devices, but nothing is anchored on a chain.
