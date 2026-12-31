@@ -1,6 +1,6 @@
 # Instructor authoring, submissions and review across devices
 Status: active
-Updated: 2026-12-06
+Updated: 2026-12-31
 Triage: ready-for-agent
 Repos: alexandria
 
@@ -103,3 +103,21 @@ Course access defines staff grants, withdrawal and separate completion endorseme
 ## Milestone 1 progress
 
 2026-12-06 — The bundled IRL Review passed the author-to-learner release cycle across three encrypted profiles and local peers. Chromium and WebKit each exercised the full workflow at desktop and phone widths. Review history preserved original and revised evidence, feedback and final completion. The [acceptance ticket](instructor-submissions-and-review/07-e2e-milestone1-acceptance-and-closeout.md) records repository gates, device observations and outstanding verification. The follow-on milestones remain active.
+
+## Remaining work
+
+Checked against the code on 2026-12-31. Milestone 1 is built, including private delivery between devices. These tickets cover every follow-on story.
+
+| Ticket | Stories | Needs |
+|---|---|---|
+| [07 Milestone 1 close-out](instructor-submissions-and-review/07-e2e-milestone1-acceptance-and-closeout.md) | Milestone 1 | A full gate run |
+| [08 Corrections and reconsideration](instructor-submissions-and-review/08-grade-corrections-and-reconsideration.md) | 32, 33 | None |
+| [09 Individual deadlines and attempts](instructor-submissions-and-review/09-individual-deadlines-and-attempts.md) | 7 | None |
+| [10 Review notifications](instructor-submissions-and-review/10-review-notifications.md) | 37 | None |
+| [11 Filters and bulk release](instructor-submissions-and-review/11-queue-filters-and-bulk-release.md) | 26, 36 | 10 |
+| [12 Questions and lesson proposals](instructor-submissions-and-review/12-learner-questions-and-lesson-proposals.md) | 32, 34, 35 | 10 |
+| [13 Other assessed plugins](instructor-submissions-and-review/13-other-assessed-plugins.md) | 3, 6, 8, 22–24, 30, 31 | 11 |
+| [14 Accessible authoring](instructor-submissions-and-review/14-accessible-authoring-and-publication.md) | 1, 2, 9–11, 19 | None |
+| [15 Native cross-device acceptance](instructor-submissions-and-review/15-native-cross-device-acceptance.md) | 12–18, 20–23, 29 | 07, physical devices |
+
+Suggested order: 07, 15, 08, 10, 09, 11, 12, 14, 13. The spec becomes `implemented` when all are done.
