@@ -9,6 +9,7 @@ const unlocked = ref(true)
 const profile = ref({ local_child: false, management_mode: 'self_managed' })
 const account = ref({ is_minor: false, reopen_after_activation: false })
 const pending = ref(false)
+const openings = ref(true)
 const lock = vi.fn(async () => { unlocked.value = false })
 vi.mock('@/composables/useProfiles', async (original) => ({ ...await original<typeof import('@/composables/useProfiles')>(), useProfiles: () => ({
   initialized: ref(true), isUnlocked: unlocked, activeProfile: profile, lockProfile: lock,
@@ -17,7 +18,7 @@ vi.mock('@/composables/useSkillBloom', () => ({
   useSkillBloom: () => ({ earned: () => null, aim: () => null, known: () => false, name: () => '' }),
 }))
 vi.mock('@/composables/useAccountStatus', () => ({ useAccountStatus: () => ({
-  loaded: ref(true), status: account, isPendingGuardian: pending,
+  loaded: ref(true), status: account, isPendingGuardian: pending, openingsAvailable: openings,
   hasRole: () => !account.value.is_minor, refreshAccountStatus: vi.fn(),
 }) }))
 
@@ -26,6 +27,7 @@ beforeEach(() => {
   profile.value = { local_child: false, management_mode: 'self_managed' }
   account.value = { is_minor: false, reopen_after_activation: false }
   pending.value = false
+  openings.value = true
   lock.mockClear()
 })
 
@@ -57,4 +59,13 @@ it('admits the offline notebook, handover and ordinary help while gating network
   profile.value.management_mode = 'self_managed'
   await router.push('/profile/handover')
   expect(router.currentRoute.value.name).toBe('local-child-notebook')
+})
+
+it('leads every opening to one page on a profile without Opportunities', async () => {
+  openings.value = false
+  for (const path of ['/opportunities', '/opportunities/open', '/opportunities/opp-1', '/opportunities/opp-1/gap', '/applications/app-1', '/settings/organisations/org-1/openings']) {
+    await router.push('/home')
+    await router.push(path)
+    expect(router.currentRoute.value.name, path).toBe('openings-unavailable')
+  }
 })

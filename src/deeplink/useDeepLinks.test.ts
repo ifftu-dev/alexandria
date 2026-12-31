@@ -16,14 +16,20 @@ vi.mock('./confirmInterviewLink', () => ({ confirmInterviewLink: mocks.confirm }
 const opportunity = vi.hoisted(() => ({
   check: { cloud_origin: 'https://jobs.example', host: 'jobs.example', network_cloud: false, opportunity_id: null as string | null },
   staged: [] as unknown[],
+  checkLink: vi.fn(),
 }))
 vi.mock('@/composables/useOpportunities', () => ({
   OPENING_PATH: '/opportunities/open',
   useOpportunities: () => ({
-    checkLink: async () => opportunity.check,
+    checkLink: opportunity.checkLink,
     stage: (request: unknown) => { opportunity.staged.push(request) },
   }),
 }))
+
+const account = vi.hoisted(() => ({ openings: { value: true } }))
+vi.mock('@/composables/useAccountStatus', () => ({ useAccountStatus: () => ({
+  loaded: { value: true }, openingsAvailable: account.openings, refreshAccountStatus: vi.fn(),
+}) }))
 
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 
@@ -293,6 +299,8 @@ describe('opportunity links', () => {
   beforeEach(() => {
     opportunity.check = { cloud_origin: 'https://jobs.example', host: 'jobs.example', network_cloud: false, opportunity_id: null }
     opportunity.staged.length = 0
+    opportunity.checkLink.mockReset().mockImplementation(async () => opportunity.check)
+    account.openings.value = true
   })
 
   it('asks before reading from a Cloud other than the network one, naming its host', async () => {
@@ -313,6 +321,18 @@ describe('opportunity links', () => {
     expect(mocks.confirm).not.toHaveBeenCalled()
     expect(opportunity.staged).toEqual([{ cloud: 'https://jobs.example', org: 'o-1', listing: 'l-1', invite: 'secret-token', source: 'link' }])
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/opportunities/open')
+  })
+
+  it('says openings are not available on a profile without them, and contacts nobody', async () => {
+    const links = await fresh()
+    mocks.unlocked.value = true
+    account.openings.value = false
+    opportunity.check.network_cloud = true
+    await links.openLink(`${LINK}#secret-token`)
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/openings-unavailable')
+    expect(opportunity.checkLink).not.toHaveBeenCalled()
+    expect(opportunity.staged).toHaveLength(0)
+    expect(mocks.confirm).not.toHaveBeenCalled()
   })
 
   it('goes straight to a listing this device already holds', async () => {

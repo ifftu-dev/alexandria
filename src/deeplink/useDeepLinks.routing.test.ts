@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 const mocks = vi.hoisted(() => ({ router: null as Router | null, profile: { value: 'A' }, invoke: vi.fn().mockResolvedValue(null) }))
 vi.mock('@/router', () => ({ get default() { return mocks.router } }))
 vi.mock('@/composables/useProfiles', () => ({ useProfiles: () => ({ isUnlocked: { value: true }, activeProfileId: mocks.profile }), onProfileReady: () => () => {} }))
+vi.mock('@/composables/useAccountStatus', () => ({ useAccountStatus: vi.fn() }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 
 beforeEach(() => {

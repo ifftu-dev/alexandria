@@ -410,6 +410,7 @@ export function isDestinationPermitted(
 ): boolean {
   if (!dest.roles.includes(role)) return false
   if (dest.requiresInstructor && !hasFullInstructorRole) return false
+  if (dest.id === 'opportunities' && !useAccountStatus().openingsAvailable.value) return false
   return true
 }
 
@@ -512,7 +513,10 @@ export function normalizeDesktopLayout(
   role: NavSurfaceRole,
   hasFullInstructorRole: boolean,
 ): DesktopRoleLayout {
-  const defaultOrder = defaultDesktopSidebarOrderForRole(role, hasFullInstructorRole)
+  const defaultOrder = defaultDesktopSidebarOrderForRole(role, hasFullInstructorRole).filter((id) => {
+    const dest = DESTINATION_MAP.get(id)
+    return !dest || isDestinationPermitted(dest, role, hasFullInstructorRole)
+  })
   const permittedSet = new Set(defaultOrder)
 
   const order: NavDestinationId[] = []

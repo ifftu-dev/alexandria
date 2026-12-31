@@ -26,6 +26,7 @@
  */
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useGuardianApprovals, useSupervision } from '@/composables/useGuardianApprovals'
 import { AppButton, AppSwitch, ConfirmDialog } from '@/components/ui'
@@ -137,7 +138,8 @@ const syncAsk = (grantId: string) =>
 // organisation by id, so the link appears once this device has read an
 // opening from that organisation on that Cloud.
 const known = ref<KnownOrganisation[]>([])
-void invoke<KnownOrganisation[]>('opportunity_known_organisations').then((orgs) => { known.value = orgs }).catch(() => undefined)
+const { openingsAvailable } = useAccountStatus()
+if (openingsAvailable.value) void invoke<KnownOrganisation[]>('opportunity_known_organisations').then((orgs) => { known.value = orgs }).catch(() => undefined)
 const origin = (url: string) => { try { return new URL(url).origin } catch { return url } }
 function openingsOf(g: GrantView): KnownOrganisation | undefined {
   if (!g.orgId || !g.cloudUrl) return undefined

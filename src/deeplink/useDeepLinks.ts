@@ -9,6 +9,7 @@
 // link to `openPath` / `openLink`, so one allowlist, one hold-until-unlocked
 // queue and one set of special cases serve them all.
 
+import { useAccountStatus } from '@/composables/useAccountStatus'
 import { getProfileSessionToken } from '@/composables/profileSession'
 import { useLocalApi } from '@/composables/useLocalApi'
 import type { NotificationOpen } from '@/types'
@@ -145,6 +146,11 @@ async function navigate(target: DeepLinkTarget): Promise<boolean> {
     // staged listing, so an invitation token never enters a route.
     const { useOpportunities, OPENING_PATH } = await import('@/composables/useOpportunities')
     if (!current()) return false
+    // A profile without Opportunities says so, and contacts nobody.
+    const { loaded, openingsAvailable, refreshAccountStatus } = useAccountStatus()
+    if (!loaded.value) await refreshAccountStatus()
+    if (!current()) return false
+    if (!openingsAvailable.value) return await pushForSession('/openings-unavailable', current)
     try {
       const opportunities = useOpportunities()
       const check = await opportunities.checkLink(target)

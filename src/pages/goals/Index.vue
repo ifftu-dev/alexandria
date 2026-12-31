@@ -27,7 +27,10 @@ const router = useRouter()
 const route = useRoute()
 const { t } = useI18n()
 const { invoke } = useLocalApi()
-const { goals, removeGoal, pathFor } = useGoals()
+const { goals: savedGoals, removeGoal, pathFor } = useGoals()
+const { openingsAvailable, refreshAccountStatus } = useAccountStatus()
+// An opening's goal stays saved, and hidden, on a profile without Opportunities.
+const goals = computed(() => savedGoals.value.filter((g) => g.kind !== 'opportunity' || openingsAvailable.value))
 const { planGoal } = useAssessment()
 const bloom = useSkillBloom()
 const openings = useOpportunities()
@@ -150,7 +153,6 @@ async function onRemove(goal: Goal) {
 // Two independent dialogs: goals save as they are added or removed, and the
 // baseline claims only the skills picked, so either changes without the other.
 const { age, young, ready: ageReady } = useLearnerAge()
-const { refreshAccountStatus } = useAccountStatus()
 const showGoals = ref(false)
 const showKnown = ref(false)
 const known = ref<InstanceType<typeof KnownSkillsSection> | null>(null)

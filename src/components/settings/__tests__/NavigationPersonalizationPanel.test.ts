@@ -62,6 +62,7 @@ vi.mock('@/composables/useAccountStatus', () => ({
     isInstructor: computed(() => mocks.isInstructor.value),
     isParent: computed(() => mocks.isParent.value),
     staffCourses: ref([]),
+    openingsAvailable: ref(true),
   }),
 }))
 
