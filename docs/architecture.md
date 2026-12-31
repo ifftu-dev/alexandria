@@ -1,7 +1,7 @@
 # Alexandria — Architecture
 
 Status: live
-Updated: 2026-12-19
+Updated: 2026-12-31
 
 > Offline-first, trustless, multi-platform.
 
@@ -383,14 +383,21 @@ Self-hosting iroh relays and pointing the endpoint at a custom `RelayMap`
 removes the dependency. Until that happens, "no central server" is true of
 the libp2p mesh and of application state, but not of iroh's fallback path.
 
-### MoQ is registered unconditionally
+### MoQ is registered unconditionally, and open only to a call's members
 
 The router accepts three ALPNs — `iroh_blobs`, `iroh_gossip`, and `live::ALPN`
 (Media over QUIC). The MoQ handler is **not** gated behind the
-`tutoring-video*` features or any `cfg`, so every node accepts MoQ connections
-whether or not the user ever joins a tutoring session. The feature flags gate
-only the codec layer (ffmpeg, VideoToolbox, Opus), not the protocol
-registration.
+`tutoring-video*` features or any `cfg`. The feature flags gate only the codec
+layer (ffmpeg, VideoToolbox, Opus), not the protocol registration.
+
+A media connection belongs to one call. The room ticket carries a secret beside
+the gossip topic, and both ends prove they hold it before any MoQ traffic: a
+keyed BLAKE3 value over both endpoint ids and a fresh random value from each
+side (`crates/iroh-moq/src/membership.rs`). A connection that does not prove
+membership of a call this device is in is closed, so with no call open every
+media connection is closed. Each call has its own broadcasts and sessions, and
+leaving it closes them. The ticket admits its holder, so it travels only to the
+people invited to the call.
 
 ### Live rooms, captions, and interview records
 
