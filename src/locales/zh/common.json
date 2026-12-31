@@ -357,6 +357,7 @@
     "hours": "{n}小时",
     "yesterday": "昨天",
     "days": "{n}天",
+    "spanMinutes": "{count} 分钟 | {count} 分钟",
     "spanHours": "{count} 小时 | {count} 小时",
     "spanDays": "{count} 天 | {count} 天"
   },

@@ -434,31 +434,36 @@ const router = createRouter({
       meta: { layout: 'app' },
     },
 
-    // Community: the demo council on test networks (removable with
-    // `pages/governance/demo/`), and governance genesis review and
+    // Community: councils on test networks, and governance genesis review and
     // trust-anchor pinning.
     {
       path: '/community',
       name: 'community',
-      component: () => import('@/pages/governance/demo/Community.vue'),
+      component: () => import('@/pages/governance/council/Community.vue'),
       meta: { layout: 'app' },
     },
     {
       path: '/community/proposals/new',
       name: 'community-new',
-      component: () => import('@/pages/governance/demo/NewProposal.vue'),
+      component: () => import('@/pages/governance/council/NewProposal.vue'),
       meta: { layout: 'app' },
     },
     {
       path: '/community/proposals/:id',
       name: 'community-proposal',
-      component: () => import('@/pages/governance/demo/Proposal.vue'),
+      component: () => import('@/pages/governance/council/Proposal.vue'),
+      meta: { layout: 'app' },
+    },
+    {
+      path: '/community/setup',
+      name: 'community-setup',
+      component: () => import('@/pages/governance/council/SetUp.vue'),
       meta: { layout: 'app' },
     },
     {
       path: '/community/council',
       name: 'community-council',
-      component: () => import('@/pages/governance/demo/Council.vue'),
+      component: () => import('@/pages/governance/council/Members.vue'),
       meta: { layout: 'app' },
     },
     {

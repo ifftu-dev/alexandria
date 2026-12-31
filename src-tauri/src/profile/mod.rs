@@ -26,6 +26,7 @@
 
 // The public index lives in `alexandria-local`, shared with the CLI.
 pub use alexandria_local::profile::index;
+pub(crate) mod identity;
 pub mod legacy_layout;
 pub mod manager;
 pub(crate) mod operations;

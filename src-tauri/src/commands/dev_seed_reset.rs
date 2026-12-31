@@ -274,17 +274,6 @@ fn mutations(conn: &Connection, item: &SeedResource) -> Result<Vec<Mutation>, St
             "Local proposal draft",
             None,
         ),
-        // One council per device, so each filter covers its whole table.
-        "council" => {
-            for (table, label) in [
-                ("demo_governance_votes", "Demo council votes"),
-                ("demo_governance_comments", "Demo council comments"),
-                ("demo_governance_proposals", "Demo council proposals"),
-                ("demo_governance_people", "Demo council people"),
-            ] {
-                add(table, "?1 IS NOT NULL", key, label, None);
-            }
-        }
         "thread" => {
             let id = dev_seed_people::thread_id(key);
             let items = "item_id IN (SELECT id FROM discussion_items WHERE thread_id=?1)";
@@ -887,7 +876,6 @@ mod tests {
         let seeds = [
             ("thread:arrays-first", "discussion_items"),
             ("joined-classroom:paper-circle", "classrooms"),
-            (dev_seeds::COUNCIL, "demo_governance_people"),
         ];
         let db = setup(&seeds.map(|(id, _)| id));
         let dir = tempfile::tempdir().unwrap();
@@ -918,16 +906,6 @@ mod tests {
                 before,
                 "{id} seeds again"
             );
-        }
-        let council = vec![dev_seeds::COUNCIL.to_owned()];
-        let (review, _) = build_plan(&db, &council, false).unwrap();
-        reset(&db, &council, &review.token, false).unwrap();
-        for table in [
-            "demo_governance_votes",
-            "demo_governance_comments",
-            "demo_governance_proposals",
-        ] {
-            assert_eq!(count(&db, table), 0, "{table}");
         }
     }
     #[test]

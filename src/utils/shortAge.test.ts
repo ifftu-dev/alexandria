@@ -16,6 +16,8 @@ describe('shortAge', () => {
     expect(shortAge(t, 'en', now - 30 * 86400, now)).toMatch(/\d/)
   })
   it('says how long is left', () => {
+    expect(spanLength(t, 30)).toBe('1 minute')
+    expect(spanLength(t, 270)).toBe('5 minutes')
     expect(spanLength(t, 3600)).toBe('1 hour')
     expect(spanLength(t, 5 * 3600)).toBe('5 hours')
     expect(spanLength(t, 30 * 3600)).toBe('1 day')

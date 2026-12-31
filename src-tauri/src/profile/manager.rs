@@ -244,6 +244,56 @@ impl ProfileManager {
         self.create_initialized(display_name, avatar, network_id, false, |_| Ok(()))
     }
 
+    /// Create several password profiles that are complete before any of them
+    /// is listed. All of them or none: they enter the index in one write.
+    pub(crate) fn create_prepared(
+        &self,
+        display_names: &[&str],
+        initialize: impl Fn(usize, &ProfilePaths) -> Result<(), String>,
+    ) -> Result<Vec<ProfileId>, ProfileError> {
+        self.ensure_compatible()?;
+        let network =
+            embedded_preprod().map_err(|e| ProfileError::NetworkProfile(e.to_string()))?;
+        let mut made = Vec::new();
+        let result = (|| {
+            for (i, display_name) in display_names.iter().enumerate() {
+                let id = ProfileId::new();
+                let paths = ProfilePaths::for_id(&self.app_data_dir, &id);
+                std::fs::create_dir(&paths.root)?;
+                made.push((id, *display_name));
+                paths.ensure_dirs()?;
+                initialize(i, &paths).map_err(ProfileError::Initialization)?;
+            }
+            let mut index = self.index.lock().expect("profile index mutex poisoned");
+            let mut next = index.clone();
+            for (id, display_name) in &made {
+                next.upsert(ProfileSummary {
+                    id: id.clone(),
+                    management_mode: ManagementMode::SelfManaged,
+                    unlock_mode: UnlockMode::Password,
+                    local_child: false,
+                    network_id: network.network_id.clone(),
+                    display_name: (*display_name).to_owned(),
+                    avatar: Avatar::default(),
+                    color: pick_color(id),
+                    created_at: Utc::now(),
+                    last_unlocked_at: None,
+                });
+            }
+            next.save(&self.app_data_dir)?;
+            *index = next;
+            Ok::<_, ProfileError>(())
+        })();
+        let ids: Vec<_> = made.into_iter().map(|(id, _)| id).collect();
+        if let Err(error) = result {
+            for id in &ids {
+                std::fs::remove_dir_all(ProfilePaths::for_id(&self.app_data_dir, id).root)?;
+            }
+            return Err(error);
+        }
+        Ok(ids)
+    }
+
     pub(crate) fn create_local_child(
         &self,
         display_name: &str,

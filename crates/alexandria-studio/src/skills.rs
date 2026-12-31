@@ -450,9 +450,13 @@ fn template_by_key(conn: &Connection, kind: &str, key: &str) -> Result<Option<Go
         .optional()?)
 }
 
-/// Every skill's matchable surface, for on-device text matching.
+/// Every skill's matchable surface, for on-device text matching. Leaves out
+/// skills of a council the learner no longer follows.
 pub fn skill_entries(conn: &Connection) -> Result<Vec<SkillEntry>> {
-    let mut stmt = conn.prepare("SELECT id, name, synonyms FROM skills")?;
+    let mut stmt = conn.prepare(
+        "SELECT id, name, synonyms FROM skills
+          WHERE id NOT IN (SELECT item_id FROM council_taxonomy WHERE hidden = 1)",
+    )?;
     let rows = stmt.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
@@ -601,6 +605,7 @@ mod tests {
              CREATE TABLE subjects (id TEXT PRIMARY KEY, name TEXT NOT NULL);
              CREATE TABLE skills (id TEXT PRIMARY KEY, name TEXT NOT NULL,
                  bloom_level TEXT NOT NULL DEFAULT 'apply', subject_id TEXT, synonyms TEXT);
+             CREATE TABLE council_taxonomy (item_id TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE skill_prerequisites (skill_id TEXT NOT NULL, prerequisite_id TEXT NOT NULL,
                  PRIMARY KEY (skill_id, prerequisite_id));
              CREATE TABLE credentials (id TEXT PRIMARY KEY, subject_did TEXT NOT NULL,

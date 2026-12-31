@@ -4,6 +4,7 @@ pub mod bloom;
 pub mod catalog;
 pub mod classroom;
 pub mod completion;
+pub mod council;
 pub mod course;
 pub mod course_document;
 pub mod course_staff;
@@ -42,5 +43,4 @@ pub mod talent_index;
 pub mod username_claim;
 pub mod vc;
 
-pub mod demo_governance;
 pub mod discussions;

@@ -15,9 +15,13 @@ export function shortAge(t: Translate, locale: string, at: number, now = Date.no
   return new Date(at * 1000).toLocaleDateString(locale, { month: 'short', day: 'numeric' })
 }
 
-/** "3 hours", "1 day", "2 days": how long until a deadline `seconds` away. */
+/** "5 minutes", "3 hours", "2 days": how long until a deadline `seconds` away. */
 export function spanLength(t: Translate, seconds: number): string {
-  const hours = Math.max(1, Math.round(seconds / 3600))
+  if (seconds < 3600) {
+    const minutes = Math.max(1, Math.ceil(seconds / 60))
+    return t('common.age.spanMinutes', { count: minutes }, minutes)
+  }
+  const hours = Math.round(seconds / 3600)
   if (hours < 24) return t('common.age.spanHours', { count: hours }, hours)
   const days = Math.round(hours / 24)
   return t('common.age.spanDays', { count: days }, days)

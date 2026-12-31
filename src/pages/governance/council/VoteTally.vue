@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DemoTally } from '@/types'
-const props = defineProps<{ tally: DemoTally; needed: number }>()
+import type { Tally } from './useCouncils'
+const props = defineProps<{ tally: Tally; needed: number }>()
 const total = computed(() => Math.max(1, props.tally.yes + props.tally.no + props.tally.abstain + props.tally.pending))
 const pct = (n: number) => `${(n / total.value) * 100}%`
 </script>

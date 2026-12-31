@@ -50,7 +50,6 @@ function destination(id: string) {
     case 'thread': return { label: 'Open Discussions', to: { path: '/discussions' } }
     case 'classroom':
     case 'joined-classroom': return { label: 'Open Classes', to: { path: '/classrooms' } }
-    case 'council': return { label: 'Open Community', to: { path: '/community' } }
     default: return null
   }
 }
@@ -145,7 +144,7 @@ async function reset() {
           <h3 ref="reviewHeading" tabindex="-1" class="text-lg font-semibold outline-none">Review {{ review.length }} resources</h3>
           <p class="mt-1 text-sm text-muted-foreground">{{ additions }} to add · {{ review.length - additions }} already present</p>
         </div>
-        <p class="rounded-xl bg-muted/40 p-3 text-sm leading-relaxed text-muted-foreground">Required dependencies are included. Example conversations, the demo council and their votes stay on this device. Discussion drafts stay local until you publish them.</p>
+        <p class="rounded-xl bg-muted/40 p-3 text-sm leading-relaxed text-muted-foreground">Required dependencies are included. Example conversations and their votes stay on this device. Discussion drafts stay local until you publish them.</p>
         <ul class="divide-y divide-border rounded-xl border border-border px-4 text-sm">
           <li v-for="r in review" :key="r.id" class="flex items-start justify-between gap-3 py-3">
             <div class="min-w-0"><span>{{ r.title }}</span><p v-if="!selected.includes(r.id)" class="mt-1 text-xs text-primary">required dependency</p></div>

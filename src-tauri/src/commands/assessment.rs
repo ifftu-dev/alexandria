@@ -685,6 +685,8 @@ fn start_attempt_core(
     llm_probe_consent: bool,
     device: AttemptDevice,
 ) -> Result<StartedAttempt, String> {
+    // A request without an issuance policy is still someone else's request.
+    let for_request = matches!(source, AttemptPolicySource::Request(_));
     let (role_assessment_id, request_policy) = match source {
         AttemptPolicySource::Role(role) => (role, None),
         AttemptPolicySource::Request(policy) => (None, policy),
@@ -921,6 +923,32 @@ fn start_attempt_core(
             policy_floor,
             false,
         )
+    };
+
+    // A followed council's mark applies to a learner's own new attempts. An
+    // attempt someone else asked for keeps the bank's mark, and one already
+    // started keeps the mark it started with.
+    let pass_threshold = if is_resumed {
+        if for_request {
+            // Someone else now relies on this open attempt.
+            conn.execute(
+                "UPDATE assessment_attempts SET pass_threshold_snapshot = ?2
+                  WHERE id = ?1 AND exchange_binding IS NULL",
+                params![attempt_id, pass_threshold],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        conn.query_row(
+            "SELECT COALESCE(pass_threshold_snapshot, ?2) FROM assessment_attempts WHERE id = ?1",
+            params![attempt_id, pass_threshold],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?
+    } else if role.is_none() && !for_request {
+        crate::council::effects::pass_threshold(conn, &bank_id, pass_threshold)
+            .map_err(|e| e.to_string())?
+    } else {
+        pass_threshold
     };
 
     // Build served questions with options reordered per the shuffle.
@@ -3805,6 +3833,73 @@ mod role_target_tests {
             )
             .unwrap();
         assert_eq!(binding, "request:req-1:req-1-nonce");
+    }
+
+    #[test]
+    fn a_council_pass_mark_never_reaches_an_attempt_someone_else_asked_for() {
+        let mark = |db: &crate::db::Database, id: &str| -> f64 {
+            db.conn()
+                .query_row(
+                    "SELECT pass_threshold_snapshot FROM assessment_attempts WHERE id = ?1",
+                    [id],
+                    |r| r.get(0),
+                )
+                .unwrap()
+        };
+        // Neither request names an issuance policy.
+        let request = |db: &crate::db::Database| {
+            let request = crate::exchange_requests::tests::request("req-1", "skill_rust", None);
+            crate::commands::exchange::start_request_attempt(
+                db,
+                &request,
+                "isess_live".into(),
+                7,
+                "att_request".into(),
+                NOW.into(),
+            )
+            .unwrap()
+            .attempt_id
+        };
+        let lowered = || {
+            let db = setup();
+            let own: f64 = db
+                .conn()
+                .query_row(
+                    "SELECT pass_threshold FROM question_banks
+                      WHERE skill_id = 'skill_rust' AND ratified = 1 ORDER BY created_at LIMIT 1",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            db.conn()
+                .execute(
+                    "INSERT INTO council_pass_marks (bank_id, pass_threshold, council_id)
+                     SELECT id, 0.3, 'c' FROM question_banks WHERE skill_id = 'skill_rust'",
+                    [],
+                )
+                .unwrap();
+            assert_ne!(own, 0.3);
+            (db, own)
+        };
+
+        let (db, own) = lowered();
+        assert_eq!(mark(&db, &request(&db)), own);
+
+        // The learner's own attempt gets it, until a request picks it up.
+        let (db, own) = lowered();
+        let started = start_attempt_db(
+            &db,
+            "skill_rust".into(),
+            Some("isess_live".into()),
+            None,
+            7,
+            "att_own".into(),
+            NOW.into(),
+        )
+        .unwrap();
+        assert_eq!(mark(&db, &started.attempt_id), 0.3);
+        assert_eq!(request(&db), started.attempt_id);
+        assert_eq!(mark(&db, &started.attempt_id), own);
     }
 
     #[test]

@@ -357,6 +357,7 @@
     "hours": "{n} ঘ.",
     "yesterday": "গতকাল",
     "days": "{n} দি.",
+    "spanMinutes": "{count} মিনিট | {count} মিনিট",
     "spanHours": "{count} ঘণ্টা | {count} ঘণ্টা",
     "spanDays": "{count} দিন | {count} দিন"
   },

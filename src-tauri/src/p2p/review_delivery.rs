@@ -4,7 +4,7 @@ use super::{inbound::InboundDatabase, network::SwarmCommand};
 use crate::{
     course_staff,
     db::Database,
-    domain::{course_staff::CourseStaffList, plugin::ReviewQueueItem},
+    domain::{council::CouncilRecord, course_staff::CourseStaffList, plugin::ReviewQueueItem},
     plugins::{
         irl_attempts::{
             self,
@@ -56,6 +56,10 @@ pub(crate) enum Request {
         decision: review::Decision,
     },
     Staff(CourseStaffList),
+    /// Which public council records this device holds in a range of ids. The
+    /// answer says what each side is missing there.
+    CouncilSync(councils::Page),
+    CouncilRecords(Vec<CouncilRecord>),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -71,6 +75,14 @@ pub(crate) enum Reply {
     Review(Box<review::Review>),
     Bytes(review::FileChunk),
     Decision(review::DecisionReceipt),
+    Councils {
+        records: Vec<CouncilRecord>,
+        wanted: Vec<String>,
+        /// The answer is complete up to here; everything asked when `None`.
+        upto: Option<String>,
+        /// Councils this device wants no records of.
+        skip: Vec<String>,
+    },
 }
 
 fn handle(db: &Database, local: &str, actor: &str, request: Request) -> Result<Reply> {
@@ -191,6 +203,11 @@ fn handle(db: &Database, local: &str, actor: &str, request: Request) -> Result<R
             {
                 clear_staff_cache(db, course, local)?;
             }
+            Ok(Reply::Ok)
+        }
+        Request::CouncilSync(page) => councils::answer(db, page),
+        Request::CouncilRecords(records) => {
+            councils::receive(db, &records)?;
             Ok(Reply::Ok)
         }
     }
@@ -341,6 +358,8 @@ pub(crate) struct Client {
     db: InboundDatabase,
     events: mpsc::Sender<super::types::P2pEvent>,
     identities: Arc<tokio::sync::RwLock<std::collections::HashMap<PeerId, String>>>,
+    /// When each peer is next asked about councils.
+    council_turns: councils::Turns,
 }
 impl Client {
     pub fn new(
@@ -357,6 +376,7 @@ impl Client {
             db,
             events,
             identities: Default::default(),
+            council_turns: Default::default(),
         }
     }
     async fn peers(&self) -> Result<Vec<PeerId>> {
@@ -622,7 +642,8 @@ impl Client {
                 let active = self
                     .run(|db, _| {
                         Ok(db.conn().query_row(
-                            "SELECT EXISTS(SELECT 1 FROM course_elements WHERE plugin_id=?1)",
+                            "SELECT EXISTS(SELECT 1 FROM course_elements WHERE plugin_id=?1)
+                                 OR EXISTS(SELECT 1 FROM councils WHERE state='following')",
                             [crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID],
                             |row| row.get::<_, bool>(0),
                         )?)
@@ -647,12 +668,14 @@ impl Client {
                 .for_each_concurrent(4, |p| async move {
                     if let Ok(did) = client.identity(p).await {
                         let _ = client.sync(p, &did).await;
+                        client.sync_councils(p, &did).await;
                     }
                 })
                 .await;
         }
     }
 }
+mod councils;
 mod staff;
 
 /// Existing learner profiles may already have frozen work when this protocol first

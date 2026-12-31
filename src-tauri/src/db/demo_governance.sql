@@ -1,7 +1,7 @@
 -- Demo governance for test networks: one local council deciding two kinds of
 -- proposal. Everything here is display-only demo data on this device: never
 -- synced, published or anchored, and it never changes the real skill map or
--- pass marks. Removable in one change together with `crate::demo_governance`.
+-- pass marks. Migration 94 replaces it with real test councils.
 CREATE TABLE demo_governance_people (
     id TEXT PRIMARY KEY,
     display_name TEXT,

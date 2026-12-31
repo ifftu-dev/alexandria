@@ -357,6 +357,7 @@
     "hours": "{n} గం.",
     "yesterday": "నిన్న",
     "days": "{n} రో.",
+    "spanMinutes": "{count} నిమిషం | {count} నిమిషాలు",
     "spanHours": "{count} గంట | {count} గంటలు",
     "spanDays": "{count} రోజు | {count} రోజులు"
   },

@@ -499,7 +499,6 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
       case 'dev_seed_catalog': return { enabled: developerBuild || publishedTestData, resources: publishedTestData ? [
         { id: 'thread:example', title: 'Example discussion', category: 'Discussions', description: 'Example post', dependencies: [], installed: false },
         { id: 'joined-classroom:example', title: 'Example class', category: 'Classes', description: 'A class to look at', dependencies: [], installed: false },
-        { id: 'council:demo', title: 'Community council (demo)', category: 'Governance', description: 'Demo council', dependencies: [], installed: false },
       ] : [] }
       case 'keyword_search': return args?.query === 'sort alg' ? [
         { kind: 'course', id: courses[0]!.id, title: courses[0]!.title },

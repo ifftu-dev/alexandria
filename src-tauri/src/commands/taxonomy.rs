@@ -108,10 +108,12 @@ pub(crate) fn subject_fields(
 ) -> rusqlite::Result<Vec<SubjectFieldInfo>> {
     let mut stmt = conn.prepare(
             "SELECT sf.id, sf.name, sf.description, sf.icon_emoji, sf.created_at,
-                    (SELECT COUNT(*) FROM subjects s WHERE s.subject_field_id = sf.id) as subject_count,
+                    (SELECT COUNT(*) FROM subjects s WHERE s.subject_field_id = sf.id
+                       AND s.id NOT IN (SELECT item_id FROM council_taxonomy WHERE hidden = 1)) as subject_count,
                     (SELECT COUNT(*) FROM skills sk
                      JOIN subjects s ON sk.subject_id = s.id
-                     WHERE s.subject_field_id = sf.id) as skill_count,
+                     WHERE s.subject_field_id = sf.id
+                       AND sk.id NOT IN (SELECT item_id FROM council_taxonomy WHERE hidden = 1)) as skill_count,
                     sf.atlas_slot
              FROM subject_fields sf
              ORDER BY sf.name",
@@ -148,16 +150,20 @@ pub async fn list_subjects(
 
                 let sql = if subject_field_id.is_some() {
                     "SELECT s.id, s.name, s.description, s.subject_field_id, sf.name, s.created_at,
-                (SELECT COUNT(*) FROM skills sk WHERE sk.subject_id = s.id) as skill_count
+                (SELECT COUNT(*) FROM skills sk WHERE sk.subject_id = s.id
+                   AND sk.id NOT IN (SELECT item_id FROM council_taxonomy WHERE hidden = 1)) as skill_count
          FROM subjects s
          LEFT JOIN subject_fields sf ON s.subject_field_id = sf.id
          WHERE s.subject_field_id = ?1
+           AND s.id NOT IN (SELECT item_id FROM council_taxonomy WHERE hidden = 1)
          ORDER BY s.name"
                 } else {
                     "SELECT s.id, s.name, s.description, s.subject_field_id, sf.name, s.created_at,
-                (SELECT COUNT(*) FROM skills sk WHERE sk.subject_id = s.id) as skill_count
+                (SELECT COUNT(*) FROM skills sk WHERE sk.subject_id = s.id
+                   AND sk.id NOT IN (SELECT item_id FROM council_taxonomy WHERE hidden = 1)) as skill_count
          FROM subjects s
          LEFT JOIN subject_fields sf ON s.subject_field_id = sf.id
+         WHERE s.id NOT IN (SELECT item_id FROM council_taxonomy WHERE hidden = 1)
          ORDER BY s.name"
                 };
 
@@ -219,7 +225,9 @@ pub async fn list_skills(
                 let conn = db.conn();
 
     // Build dynamic query
-    let mut conditions = Vec::new();
+    // Skills of a council this profile no longer follows stay stored.
+    let mut conditions =
+        vec!["sk.id NOT IN (SELECT item_id FROM council_taxonomy WHERE hidden = 1)".to_owned()];
     let mut param_values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
     let mut param_idx = 1;
 
@@ -243,11 +251,7 @@ pub async fn list_skills(
         // param_idx not needed after last use
     }
 
-    let where_clause = if conditions.is_empty() {
-        String::new()
-    } else {
-        format!("WHERE {}", conditions.join(" AND "))
-    };
+    let where_clause = format!("WHERE {}", conditions.join(" AND "));
 
     let sql = format!(
         "SELECT sk.id, sk.name, sk.description, sk.subject_id, s.name, sf.id, sf.name,

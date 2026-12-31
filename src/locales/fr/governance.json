@@ -1,14 +1,13 @@
 {
-  "chip": "Démo",
   "you": "Vous",
   "someone": "Membre de la communauté",
   "authorTag": "Auteur de la proposition",
   "councilTag": "Conseil",
   "trustAnchors": "Ancres de confiance de la gouvernance",
   "banner": {
-    "title": "Démo : sera effacée.",
-    "long": "Ce conseil, ses propositions et ses votes sont des données de test de {network}, conservées sur cet appareil. Rien ici ne change la vraie carte des compétences ni les seuils de réussite.",
-    "short": "Données de test de {network} ; rien de réel ne change."
+    "title": "Conseil de test. Une seule personne occupe tous les sièges.",
+    "long": "Les votes sont signés et les décisions s'appliquent aux personnes qui suivent ce conseil.",
+    "short": "Les décisions sont réelles pour ses abonnés."
   },
   "inactive": {
     "title": "Pas encore de gouvernance ici",
@@ -30,7 +29,8 @@
     "voting": "Vote · reste {left}",
     "discussion": "Discussion · vote dans {left}",
     "passed": "Adoptée",
-    "rejected": "Rejetée"
+    "rejected": "Rejetée",
+    "counting": "En attente du résultat"
   },
   "stage": {
     "label": "Étape",
@@ -53,10 +53,11 @@
     "notYet": "Pas encore",
     "forHint": "Faire ce changement",
     "againstHint": "Laisser les choses en l'état",
-    "abstainHint": "Me compter, sans prendre parti"
+    "abstainHint": "Me compter, sans prendre parti",
+    "none": "N'a pas voté"
   },
   "list": {
-    "intro": "Propositions pour modifier la carte des compétences et les seuils de réussite, décidées par le conseil.",
+    "intro": "Chaque conseil décide des compétences et des seuils de réussite de sa matière.",
     "newProposal": "Nouvelle proposition",
     "new": "Nouvelle",
     "tabs": {
@@ -81,51 +82,45 @@
     },
     "tabEmptyOpen": "Les nouvelles propositions apparaissent ici pendant la discussion et le vote.",
     "tabEmptyClosed": "Les propositions arrivent ici à la clôture du vote.",
-    "learnerNote": "Seuls les membres du conseil proposent et votent. Tout le monde peut participer à la discussion d'une proposition."
+    "learnerNote": "Seuls les membres du conseil proposent et votent. Tout le monde peut participer à la discussion d'une proposition.",
+    "councils": "Conseil",
+    "noCouncils": "Aucun conseil ici pour l'instant",
+    "noCouncilsSetUp": "Créez trois conseils de test et les sept personnes à jouer.",
+    "noCouncilsBody": "Les conseils apparaissent ici quand un appareil qui les possède se connecte."
   },
   "council": {
-    "name": "Conseil de démonstration",
-    "title": "Conseil",
+    "name": "Conseil {name}",
     "members": "Membres",
     "countMember": "{count} membres",
     "countLearner": "{count} membres · ils votent",
     "rule": "{count} membres · {needed} votes « pour » adoptent une proposition.",
     "youAreMember": "Vous êtes membre",
     "learnerNote": "Vous pouvez lire et discuter. Les membres du conseil proposent et votent.",
-    "intro": "{count} membres décident des propositions de démonstration. {needed} votes « pour » en adoptent une.",
+    "intro": "{count} membres décident des propositions de cette matière. {needed} votes « pour » en adoptent une.",
     "memberBanner": "Vous siégez à ce conseil. Votre vote compte sur chaque proposition ouverte.",
     "learnerBanner": "Vous ne siégez pas au conseil. Tout le monde peut lire les propositions et participer à leur discussion.",
-    "chair": "Présidence",
-    "member": "Membre",
-    "joined": "a rejoint le {date}",
+    "member": "Siège {seat}",
     "votesCast": "votes exprimés",
     "rules": "Règles",
     "ruleVotes": "{needed} votes « pour » sur {seats} adoptent une proposition.",
-    "ruleTime": "{discussion} jours de discussion, puis {voting} jours de vote.",
+    "ruleTime": "La discussion dure {discussion}, puis le vote jusqu'à {voting}.",
     "rulePublic": "Les votes sont publics et affichés avec le nom de chaque membre. Un vote ne peut pas être modifié.",
     "ruleWho": "Les membres du conseil proposent et votent ; les apprenants lisent et discutent.",
-    "tryTitle": "Essayer les deux côtés",
-    "tryLearner": "Quittez le conseil pour voir ce que voient les apprenants. Un membre de démonstration prendra votre siège.",
-    "tryMember": "Reprenez votre siège pour proposer et voter.",
-    "stepOff": "Voir en tant qu'apprenant",
-    "rejoin": "Rejoindre le conseil",
-    "aboutTitle": "À propos de cette démo",
-    "aboutBody": "Conçue pour tester la gouvernance sur {network}. Les autres membres sont des noms de démonstration, pas de vraies personnes. Propositions, votes et commentaires restent sur cet appareil et seront effacés avant le lancement.",
-    "clear": "Effacer les propositions",
-    "reset": "Restaurer l'exemple",
-    "clearTitle": "Effacer les propositions de démo ?",
-    "clearBody": "Supprime toutes les propositions, votes et commentaires de démo de cet appareil. Le conseil reste.",
-    "resetTitle": "Restaurer la démo d'exemple ?",
-    "resetBody": "Supprime tout ce qui concerne la démo sur cet appareil et rétablit le conseil et les propositions d'exemple."
+    "signer": "Siège 1 · signe les résultats",
+    "ruleEarly": "Le vote se termine plus tôt dès que le résultat ne peut plus changer. Un vote manquant compte comme une abstention.",
+    "ruleSigner": "{name} signe le résultat, et l'application de chaque abonné le recompte.",
+    "forget": "Retirer de ce profil",
+    "forgetTitle": "Retirer le conseil {name} ?",
+    "forgetBody": "Ses propositions, votes et modifications quittent ce profil. Les autres profils les conservent. Vous ne pourrez pas le rajouter ici."
   },
   "how": {
     "title": "Comment fonctionne une proposition",
     "discuss": "Discuter",
-    "discussBody": "{discussion} jours pour poser des questions et suggérer des modifications.",
+    "discussBody": "{discussion} pour poser des questions et suggérer des modifications.",
     "vote": "Voter",
-    "voteBody": "{voting} jours. Chaque membre vote une fois.",
+    "voteBody": "Jusqu'à {voting}. Chaque membre vote une fois.",
     "result": "Résultat",
-    "resultBody": "Le résultat est enregistré. Dans la démo, rien de réel ne change."
+    "resultBody": "Une modification adoptée s'applique à toutes les personnes qui suivent le conseil."
   },
   "proposal": {
     "notFound": "Cette proposition n'est pas sur cet appareil",
@@ -144,7 +139,7 @@
     "placeholder": "Ajouter à la discussion",
     "label": "Commentaire",
     "replyLabel": "Réponse",
-    "local": "Les commentaires de démo restent sur cet appareil.",
+    "local": "Votre commentaire est signé et public.",
     "emptyOpen": "Aucun commentaire pour l'instant. Posez une question ou suggérez une modification.",
     "emptyClosed": "Personne n'a commenté avant le vote."
   },
@@ -153,28 +148,29 @@
     "yours": "Votre vote",
     "opensIn": "Le vote s'ouvre dans {left}. D'ici là, posez des questions ou suggérez des modifications ci-dessous.",
     "closesIn": "Clôture dans {left}. Un vote par membre.",
-    "openNow": "Démo : ouvrir le vote maintenant",
-    "closeNow": "Démo : clôturer le vote maintenant",
+    "openNow": "Ouvrir le vote maintenant",
     "youVoted": "Vous avez voté {ballot}",
-    "final": "Enregistré · non modifiable",
-    "onTrack": "En bonne voie pour être adoptée à la clôture du vote dans {left}.",
+    "final": "Signé · non modifiable",
     "moreNeeded": "Encore {count} vote « pour » nécessaire. | Encore {count} vote « pour » nécessaire. | Encore {count} votes « pour » nécessaires.",
     "cast": "Voter",
     "councilVote": "Vote du conseil",
     "councilVotes": "Votes du conseil",
     "learnerNote": "Clôture dans {left}. Seuls les membres du conseil votent ; vous pouvez tout de même participer à la discussion.",
     "confirmTitle": "Voter « {ballot} » ?",
-    "confirmBody": "Votre vote est affiché avec votre nom à toute personne qui ouvre cette proposition. Vous ne pourrez pas le modifier ensuite. Dans la démo, il reste sur cet appareil.",
+    "confirmBody": "Votre vote est signé et affiché avec votre nom. Vous ne pourrez pas le modifier.",
     "confirm": "Voter",
-    "proposal": "Proposition"
+    "proposal": "Proposition",
+    "counting": "Le vote est terminé. {name} signera le résultat la prochaine fois que son profil ouvrira Communauté.",
+    "signedAs": "Signé en tant que {name}.",
+    "notCounted": "Non compté"
   },
   "result": {
     "passed": "Adoptée {yes}–{no}",
     "rejected": "Rejetée {yes}–{no}",
-    "wouldAdd": "Si c'était réel, la nouvelle entrée rejoindrait la carte des compétences partagée.",
-    "wouldChangeMark": "Si c'était réel, le nouveau seuil de réussite s'appliquerait aux nouvelles tentatives.",
     "nothingChanged": "Rien ne change.",
-    "local": "Ceci est la démo : la vraie carte des compétences et les seuils de réussite ne sont pas modifiés."
+    "added": "La nouvelle entrée figure dans la carte des compétences de toutes les personnes qui suivent ce conseil.",
+    "markChanged": "Le nouveau seuil s'applique aux nouvelles tentatives de toutes les personnes qui suivent ce conseil.",
+    "notFollowing": "Vous ne le suivez pas, donc rien ne change pour vous."
   },
   "new": {
     "title": "Nouvelle proposition",
@@ -193,14 +189,13 @@
       "sampleSkill": "Gestion de la mémoire",
       "newSkill": "Nouvelle compétence"
     },
-    "onlyTwo": "La démo propose ces deux types. Les membres du conseil votent ; {needed} sur {seats} l'adoptent.",
+    "onlyTwo": "Les membres du conseil votent ; {needed} sur {seats} l'adoptent.",
     "addA": "Ajouter",
     "adds": {
       "skill": "Compétence",
       "subject": "Matière"
     },
     "name": "Nom",
-    "field": "Domaine",
     "subject": "Matière",
     "after": "Vient après",
     "noPrerequisite": "Rien avant",
@@ -223,12 +218,13 @@
     "untilDate": "Maintenant – {date}",
     "nextDiscuss": "Discussion : le conseil et les apprenants peuvent commenter.",
     "nextVote": "Vote : {needed} votes du conseil sur {seats} l'adoptent.",
-    "nextResult": "Le résultat est enregistré. Dans la démo, rien de réel ne change.",
+    "nextResult": "Résultat : une modification adoptée s'applique aux abonnés du conseil.",
     "membersOnly": "Seuls les membres du conseil proposent",
-    "membersOnlyBody": "Rejoignez le conseil de démonstration pour essayer de proposer."
+    "membersOnlyBody": "Ouvrez le profil d'un membre du conseil pour proposer.",
+    "noAssessments": "Cette matière n'a pas encore d'évaluation."
   },
   "errors": {
-    "inactive": "Le conseil de démonstration ne fonctionne que sur les réseaux de test.",
+    "inactive": "Les conseils ne fonctionnent que sur les réseaux de test.",
     "notMember": "Seuls les membres du conseil peuvent faire cela.",
     "notFound": "Cette proposition n'est pas sur cet appareil.",
     "notVoting": "Le vote n'est pas ouvert pour cette proposition.",
@@ -236,6 +232,32 @@
     "closed": "Cette proposition est clôturée.",
     "invalid": "Il manque quelque chose dans la proposition, ou une valeur est hors limites.",
     "nameTaken": "Ce nom figure déjà dans la carte des compétences ici.",
-    "generic": "Cela n'a pas fonctionné. Réessayez."
+    "generic": "Cela n'a pas fonctionné. Réessayez.",
+    "full": "Ce conseil contient trop d'enregistrements."
+  },
+  "follow": {
+    "on": "Suivi",
+    "off": "Non suivi",
+    "onBody": "Ses décisions changent votre carte des compétences et vos seuils de réussite.",
+    "offBody": "Suivez ce conseil pour appliquer ses décisions à votre carte des compétences et à vos seuils de réussite.",
+    "start": "Suivre le conseil",
+    "stop": "Ne plus suivre"
+  },
+  "setup": {
+    "title": "Créer des conseils de test",
+    "intro": "Crée sept vrais profils sur cet appareil. Vous passez de l'un à l'autre pour jouer chaque rôle.",
+    "member": "Conseil · siège {seat}",
+    "author": "Création de cours",
+    "password": "Mot de passe pour les sept",
+    "passwordHint": "Au moins {count} caractères.",
+    "short": "Délais courts",
+    "shortOn": "La discussion dure 5 minutes, et un membre peut ouvrir le vote plus tôt.",
+    "shortOff": "La discussion dure 2 jours et le vote jusqu'à 3 jours.",
+    "create": "Créer les profils et les conseils",
+    "creating": "Création de sept profils. Cela peut prendre une minute.",
+    "doneTitle": "Les sept profils sont prêts",
+    "doneBody": "Verrouillez ce profil, puis ouvrez n'importe lequel avec le mot de passe choisi. Commencez par un membre du conseil pour proposer une modification.",
+    "choose": "Choisir un profil",
+    "unavailable": "Impossible de créer des conseils de test ici"
   }
 }

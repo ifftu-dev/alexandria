@@ -357,6 +357,7 @@
     "hours": "{n} ता.",
     "yesterday": "काल",
     "days": "{n} दि.",
+    "spanMinutes": "{count} मिनिट | {count} मिनिटे",
     "spanHours": "{count} तास | {count} तास",
     "spanDays": "{count} दिवस | {count} दिवस"
   },

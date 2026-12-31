@@ -74,7 +74,7 @@ fn create_child(
                  VALUES (1,?1,?2,?3,'private','[\"learner\"]',?4,'pending_guardian')",
                 params![wallet.stake_address, wallet.payment_address, display_name, birthdate],
             ).map_err(|e| e.to_string())?;
-            super::profile::issue_birthdate_vc(conn, &issuer, &birthdate)?;
+            crate::profile::identity::issue_birthdate_vc(conn, &issuer, &birthdate)?;
             SettingsStore::set(conn, IDENTITY_LOCAL_DID, did.clone()).map_err(|e| e.to_string())?;
             crate::crypto::did::store_did_document(conn, wallet.did_long.as_str())
                 .map_err(|e| e.to_string())?;
