@@ -1020,3 +1020,24 @@ async fn a_share_does_not_take_a_unit_statement_about_an_activity_under_no_cours
         None
     );
 }
+
+#[tokio::test]
+async fn an_allowed_grant_is_not_sent_once_the_guardian_who_allowed_it_left() {
+    let learner = Learner::new().await;
+    learner.link_guardian();
+    let request = mixed_request(&learner, true, true);
+    let chosen = choices(
+        &request,
+        Some(decision(
+            &[&learner.course],
+            true,
+            IdentifierChoice::Proposed,
+        )),
+    );
+    let asked =
+        learner.with_conn(|conn| grants::ask(conn, &chosen, grant_ask(&chosen), t0()).unwrap());
+    learner.guardian_answers(&asked.id, GuardianAnswer::Allow);
+    assert_eq!(due(&learner, t0()).len(), 1);
+    learner.with_conn(|conn| crate::p2p::guardian::apply_revocation(conn, "link-1").unwrap());
+    assert!(due(&learner, t0()).is_empty());
+}

@@ -14,7 +14,9 @@
 //!   connection's endpoint, else a digest of the exact payload the guardian
 //!   saw), only before it expires. The first answer applied settles it; the
 //!   other guardians hear that it was answered. A guardian can withdraw an
-//!   allowed request. [`cancel`] takes back a pending one.
+//!   allowed request, and [`guardian_left`] does so for what they allowed
+//!   and has not happened yet when their link ends. [`cancel`] takes back a
+//!   pending one.
 //! - **Guardian side.** [`receive_request`] and [`receive_update`] store
 //!   what the ward sends; [`answer`] records Allow, Don't allow or Withdraw
 //!   until [`undelivered`] / [`mark_delivered`] report it reached the ward.
@@ -413,6 +415,44 @@ fn settle(
     let settled = request_by_id(conn, &request.id)?.ok_or(ApprovalError::NotFound)?;
     hooks::settled(conn, &settled)?;
     Ok(settled)
+}
+
+/// A guardian's link ended: what they allowed and has not been sent or added
+/// yet is taken back, so it needs asking again. What was already done under
+/// their approval stays as it is.
+pub(crate) fn guardian_left(
+    conn: &Connection,
+    link_id: &str,
+    now: DateTime<Utc>,
+) -> Result<(), ApprovalError> {
+    let undone: Vec<String> = conn
+        .prepare(
+            "SELECT r.id FROM guardian_approval_requests r \
+             WHERE r.status = 'approved' AND r.decided_by_link = ?1 AND ( \
+                 EXISTS (SELECT 1 FROM applications a \
+                         WHERE a.guardian_request_id = r.id AND a.state = 'awaiting_guardian') \
+                 OR EXISTS (SELECT 1 FROM org_grant_requests g \
+                            WHERE g.request_id = r.id AND g.state = 'allowed') \
+                 OR EXISTS (SELECT 1 FROM record_destination_requests d \
+                            WHERE d.request_id = r.id AND d.state = 'adding')) \
+             ORDER BY r.requested_at, r.id",
+        )?
+        .query_map([link_id], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    crate::db::with_typed_transaction(conn, || {
+        for id in &undone {
+            let request = request_by_id(conn, id)?.ok_or(ApprovalError::NotFound)?;
+            settle(
+                conn,
+                &request,
+                GuardianRequestStatus::Withdrawn,
+                Some(link_id),
+                None,
+                now,
+            )?;
+        }
+        Ok(())
+    })
 }
 
 /// The ward takes back a request nobody has answered. Its kind deletes what
