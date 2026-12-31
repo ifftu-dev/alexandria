@@ -212,54 +212,6 @@ pub async fn fetch_visibility(state: State<'_, AppState>) -> Result<PullResult<G
     Ok(PullResult { items, problems })
 }
 
-/// The institution a visibility change is about, by the name its directory
-/// gives it. Looked up only on a supervised profile, where an approved grant
-/// has to cover it; elsewhere the id is enough.
-async fn institution(
-    state: &State<'_, AppState>,
-    directory_url: &str,
-    organisation_id: &str,
-) -> Result<Counterparty, String> {
-    let url = directory_url.trim_end_matches('/').to_string();
-    let supervised = state
-        .db_executor
-        .execute(
-            DatabaseWorkload::Learner,
-            state.profile_lease(),
-            "holder.visibility.supervised",
-            |db| crate::guardian_approval::supervised(db.conn()).map_err(|e| e.to_string()),
-        )
-        .await?;
-    let name = if supervised {
-        let holder = Holder::from(
-            Issuer::from_keystore(&state.keystore)
-                .await
-                .map_err(|e| e.to_string())?,
-        );
-        let client = crate::cloud::client(&outbound::permit_for(state, Purpose::Account).await?)?;
-        let directory = Directory {
-            name: url.clone(),
-            url: url.clone(),
-        };
-        let path = format!("/api/cohorts/visibility/{}", holder.did().as_str());
-        let answer = signed_get(&client, &directory, &holder, &path).await?;
-        answer
-            .get("grants")
-            .and_then(|v| v.as_array())
-            .into_iter()
-            .flatten()
-            .find(|row| string_at(row, "organisationId") == organisation_id)
-            .map(|row| string_at(row, "institution"))
-    } else {
-        None
-    };
-    Ok(Counterparty {
-        org_id: Some(organisation_id.into()),
-        name,
-        ..Counterparty::at(&url)
-    })
-}
-
 /// Grant or withdraw an institution's administrators named visibility.
 ///
 /// Signed by the learner, because an institution that could set this for its
@@ -276,7 +228,9 @@ pub async fn set_visibility(
         return Err("a directory must be https".into());
     }
     let permit = if visible {
-        let to = institution(&state, &directory_url, &organisation_id).await?;
+        // A service names the institution without a domain, so no approval
+        // covers it: on a supervised profile this is refused.
+        let to = Counterparty::at(&directory_url);
         outbound::permit_for(&state, Purpose::Present(to)).await?
     } else {
         outbound::permit_for(&state, Purpose::Account).await?

@@ -36,8 +36,6 @@
 //! person does; taking back is something they are owed, and being offline at
 //! the moment of the decision must not quietly cost them it.
 
-use rusqlite::OptionalExtension;
-
 use crate::credentials::Issuer;
 use crate::outbound::{self, Counterparty, Purpose};
 use crate::profile::scope::ProfileState as State;
@@ -412,43 +410,6 @@ fn batches(items: &[evidence::EvidenceItem]) -> Vec<&[evidence::EvidenceItem]> {
     out
 }
 
-/// The organisation behind a flagged run, by the name this device noted when
-/// it first read about it.
-async fn run_organisation(
-    state: &State<'_, AppState>,
-    directory_url: &str,
-    run_id: &str,
-) -> Result<Counterparty, String> {
-    let (url, run) = (directory_url.to_string(), run_id.to_string());
-    state
-        .db_executor
-        .execute(
-            DatabaseWorkload::Learner,
-            state.profile_lease(),
-            "holder.release.organisation",
-            move |db| {
-                let name: Option<String> = db
-                    .conn()
-                    .query_row(
-                        "SELECT organisation FROM integrity_flag_notice \
-                         WHERE directory_url = ?1 AND run_id = ?2",
-                        [&url, &run],
-                        |r| r.get(0),
-                    )
-                    .optional()
-                    .map_err(|e| e.to_string())?;
-                Ok(Counterparty {
-                    // Unknown to this device: named by the run, which no
-                    // approval covers.
-                    org_id: name.is_none().then_some(run),
-                    name,
-                    ..Counterparty::at(&url)
-                })
-            },
-        )
-        .await
-}
-
 /// Send this session's retained evidence to the service that raised the flag.
 ///
 /// Reads only what consent already wrote to disk. A session whose evidence the
@@ -463,7 +424,9 @@ pub async fn holder_release_evidence(
     session_id: String,
 ) -> Result<Released, String> {
     https_only(&directory_url)?;
-    let to = run_organisation(&state, &directory_url, &run_id).await?;
+    // A flagged run names its organisation without a domain, so no approval
+    // covers it: on a supervised profile this is refused.
+    let to = Counterparty::at(&directory_url);
     let permit = outbound::permit_for(&state, Purpose::Present(to)).await?;
     let holder = Holder::from(
         Issuer::from_keystore(&state.keystore)

@@ -465,12 +465,18 @@ pub async fn hiring_offers(
     Ok(PullResult { items, problems })
 }
 
-fn store_record(conn: &rusqlite::Connection, record: &HiringRecord) -> Result<(), String> {
+/// Keep an answer with the domain the organisation proved, which a later
+/// step of the same interview is decided on.
+fn store_record(
+    conn: &rusqlite::Connection,
+    record: &HiringRecord,
+    org_domain: Option<&str>,
+) -> Result<(), String> {
     conn.execute(
-        "INSERT OR REPLACE INTO hiring_responses (id,kind,directory_url,organization,role_label,decision,chosen_slot,meeting_url,responded_at,payload_json) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+        "INSERT OR REPLACE INTO hiring_responses (id,kind,directory_url,organization,role_label,decision,chosen_slot,meeting_url,responded_at,payload_json,org_domain) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
         params![
             record.id, record.kind, record.directory_url, record.organization, record.role_label,
-            record.decision, record.chosen_slot, record.meeting_url, record.responded_at, record.payload_json
+            record.decision, record.chosen_slot, record.meeting_url, record.responded_at, record.payload_json, org_domain
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -538,7 +544,7 @@ pub async fn hiring_interview_respond(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "hiring.record",
-            move |db| store_record(db.conn(), &record),
+            move |db| store_record(db.conn(), &record, org.domain.as_deref()),
         )
         .await?;
     Ok(receipt)
@@ -602,7 +608,7 @@ pub async fn hiring_offer_respond(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "hiring.record",
-            move |db| store_record(db.conn(), &record),
+            move |db| store_record(db.conn(), &record, org.domain.as_deref()),
         )
         .await?;
     Ok(receipt)
@@ -941,13 +947,13 @@ fn load_check(conn: &rusqlite::Connection, session_id: &str) -> Result<CheckRun,
 fn accepted_invite(
     conn: &rusqlite::Connection,
     interview_id: &str,
-) -> Result<(String, InterviewInvite), String> {
-    let (directory_url, payload): (String, String) = conn
+) -> Result<(Counterparty, InterviewInvite), String> {
+    let (directory_url, payload, domain): (String, String, Option<String>) = conn
         .query_row(
-            "SELECT directory_url, payload_json FROM hiring_responses
+            "SELECT directory_url, payload_json, org_domain FROM hiring_responses
              WHERE id = ?1 AND kind = 'interview' AND decision = 'accept'",
             params![interview_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .map_err(|e| match e {
             rusqlite::Error::QueryReturnedNoRows => "you have not accepted this interview".into(),
@@ -955,7 +961,9 @@ fn accepted_invite(
         })?;
     let signed: SignedInterviewResponse =
         serde_json::from_str(&payload).map_err(|e| e.to_string())?;
-    Ok((directory_url, signed.response.invite))
+    let invite = signed.response.invite;
+    let from = Counterparty::organisation(&directory_url, domain, &invite.organization);
+    Ok((from, invite))
 }
 
 /// One result the learner sent, as they keep it.
@@ -1142,26 +1150,26 @@ pub async fn hiring_interview_integrity_send(
 ) -> Result<SentIntegrityReport, String> {
     let id = uuid::Uuid::parse_str(&interview_id).map_err(|e| e.to_string())?;
     let lookup = (interview_id.clone(), integrity_session_id.clone());
-    let (directory_url, invite, run, already) = state
+    let (to, invite, run, already) = state
         .db_executor
         .execute(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "hiring.integrity-load",
             move |db| {
-                let (url, invite) = accepted_invite(db.conn(), &lookup.0)?;
+                let (from, invite) = accepted_invite(db.conn(), &lookup.0)?;
                 let run = load_check(db.conn(), &lookup.1)?;
                 let already = sent_integrity_reports(db.conn(), &lookup.0)?
                     .into_iter()
                     .find(|r| r.integrity_session_id == lookup.1);
-                Ok::<_, String>((url, invite, run, already))
+                Ok::<_, String>((from, invite, run, already))
             },
         )
         .await?;
     if let Some(sent) = already {
         return Ok(sent);
     }
-    let to = Counterparty::organisation(&directory_url, None, &invite.organization);
+    let directory_url = to.cloud.clone();
     let permit = outbound::permit_for(&state, Purpose::HiringReply(to)).await?;
     let dir = directory(&state, &directory_url).await?;
     let (key, _) = Issuer::from_keystore(&state.keystore)
@@ -1634,9 +1642,24 @@ mod tests {
             responded_at: at.into(),
             payload_json: "{}".into(),
         };
-        store_record(db.conn(), &record("a", "interview", "2026-10-09T10:00:00Z")).unwrap();
-        store_record(db.conn(), &record("b", "offer", "2026-10-10T10:00:00Z")).unwrap();
-        store_record(db.conn(), &record("a", "interview", "2026-10-11T10:00:00Z")).unwrap();
+        store_record(
+            db.conn(),
+            &record("a", "interview", "2026-10-09T10:00:00Z"),
+            None,
+        )
+        .unwrap();
+        store_record(
+            db.conn(),
+            &record("b", "offer", "2026-10-10T10:00:00Z"),
+            None,
+        )
+        .unwrap();
+        store_record(
+            db.conn(),
+            &record("a", "interview", "2026-10-11T10:00:00Z"),
+            None,
+        )
+        .unwrap();
         let kept = history(db.conn()).unwrap();
         assert_eq!(
             kept.len(),
@@ -1823,6 +1846,22 @@ mod tests {
             .is_empty());
     }
 
+    #[test]
+    fn an_accepted_interview_keeps_the_domain_its_organisation_proved() {
+        let invite = invite(&holder().1, 1_800_000_000);
+        let db = accepted(&invite, "interview");
+        let (from, kept) = accepted_invite(db.conn(), &invite.id).unwrap();
+        assert_eq!(kept.id, invite.id);
+        assert_eq!(
+            from,
+            Counterparty::organisation(
+                "https://cloud.test",
+                Some("acme.example".into()),
+                &invite.organization
+            )
+        );
+    }
+
     /// A database where the learner accepted `invite` and runs a live
     /// integrity check `s1` with purpose `purpose`.
     fn accepted(invite: &InterviewInvite, purpose: &str) -> Database {
@@ -1853,6 +1892,7 @@ mod tests {
                 responded_at: "2026-11-12T10:00:00Z".into(),
                 payload_json: serde_json::to_string(&signed).unwrap(),
             },
+            Some("acme.example"),
         )
         .unwrap();
         db.conn()

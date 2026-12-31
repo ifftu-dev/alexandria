@@ -219,6 +219,25 @@ pub enum Change {
         id: Uuid,
     },
 }
+/// What adding a credential to the application behind a link is: which of
+/// this device's applications it is, if any, and its organisation by the
+/// domain this device knows for it.
+fn attaching(
+    conn: &rusqlite::Connection,
+    cloud: &str,
+    org_id: &str,
+    token: &str,
+) -> Result<Purpose, String> {
+    use crate::applications::store;
+    Ok(Purpose::Attach {
+        application: store::by_token(conn, cloud, org_id, token)?,
+        to: Counterparty {
+            domain: store::org_domain(conn, cloud, org_id)?,
+            ..Counterparty::at(cloud)
+        },
+    })
+}
+
 #[tauri::command]
 pub async fn application_disclosure(
     state: State<'_, AppState>,
@@ -230,14 +249,20 @@ pub async fn application_disclosure(
     if request_key.is_nil() {
         return Err(UNAVAILABLE.into());
     }
-    let (org, _) = resume(&link, &directory_url)?;
+    let (org, token) = resume(&link, &directory_url)?;
     let purpose = match &change {
-        // Staging reaches an application started outside this app, so only
-        // what a guardian approved for that organisation covers it.
-        Change::Stage { .. } => Purpose::HiringReply(Counterparty {
-            org_id: Some(org.to_string()),
-            ..Counterparty::at(&directory_url)
-        }),
+        Change::Stage { .. } => {
+            let cloud = directory_url.clone();
+            state
+                .db_executor
+                .execute(
+                    DatabaseWorkload::Learner,
+                    state.profile_lease(),
+                    "portal.attach",
+                    move |db| attaching(db.conn(), &cloud, &org.to_string(), &token),
+                )
+                .await?
+        }
         Change::Remove { .. } => Purpose::Opportunities,
     };
     let permit = outbound::permit_for(&state, purpose).await?;
@@ -316,6 +341,35 @@ mod tests {
         ] {
             assert!(resume(&bad, base).is_err());
         }
+    }
+    #[test]
+    fn a_link_is_matched_to_this_devices_application_and_organisation() {
+        let db = crate::db::Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        let conn = db.conn();
+        conn.execute_batch(
+            "INSERT INTO applications (id, cloud_origin, org_id, listing_id, listing_revision, \
+                 organisation, title, created_at) \
+             VALUES ('app', 'https://cloud.example', 'org', 'listing', 1, 'Kestrel', 'Engineer', 't'); \
+             INSERT INTO application_tokens VALUES ('app', 'token'); \
+             INSERT INTO opportunities (id, cloud_origin, org_id, listing_id, version_id, revision, \
+                 organisation, title, details_json, stages_json, groups_json, notices_json, domain, \
+                 source, opened_at, refreshed_at) \
+             VALUES ('opp', 'https://cloud.example', 'org', 'listing', 'v1', 1, 'Kestrel', 'Engineer', \
+                 '{}', '[]', '[]', '[]', 'kestrel.example', 'link', 't', 't');",
+        )
+        .unwrap();
+        let of =
+            |org: &str, token: &str| match attaching(conn, "https://cloud.example/", org, token)
+                .unwrap()
+            {
+                Purpose::Attach { application, to } => (application, to.domain),
+                other => panic!("{other:?}"),
+            };
+        let domain = Some("kestrel.example".to_string());
+        assert_eq!(of("org", "token"), (Some("app".into()), domain.clone()));
+        assert_eq!(of("org", "another"), (None, domain));
+        assert_eq!(of("elsewhere", "token"), (None, None));
     }
     #[test]
     fn projection_discards_unrelated_fields() {

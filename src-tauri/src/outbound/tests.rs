@@ -40,11 +40,15 @@ fn kestrel() -> Counterparty {
     Counterparty::organisation(CLOUD, Some("kestrel.example".into()), "Kestrel")
 }
 
-fn every_purpose() -> [Purpose; 5] {
+fn every_purpose() -> [Purpose; 6] {
     [
         Purpose::Account,
         Purpose::Opportunities,
         Purpose::HiringReply(kestrel()),
+        Purpose::Attach {
+            application: Some("a".into()),
+            to: kestrel(),
+        },
         Purpose::Listing,
         Purpose::Present(kestrel()),
     ]
@@ -55,8 +59,8 @@ fn approval(conn: &Connection, id: &str, kind: &str, status: &str) {
     conn.execute(
         "INSERT INTO guardian_approval_requests \
              (id, kind, subject, payload_json, binding, status, requested_at) \
-         VALUES (?1, ?2, 'subject', '{}', 'binding', ?3, '2026-12-01T00:00:00Z')",
-        [id, kind, status],
+         VALUES (?1, ?2, 'subject', ?4, 'binding', ?3, '2026-12-01T00:00:00Z')",
+        [id, kind, status, r#"{"organisation":"Kestrel"}"#],
     )
     .unwrap();
 }
@@ -158,6 +162,7 @@ fn a_birthdate_that_is_missing_or_not_a_date_refuses_what_depends_on_age() {
             Purpose::Opportunities,
             Purpose::HiringReply(kestrel()),
             Purpose::Listing,
+            Purpose::Present(kestrel()),
         ] {
             assert_eq!(
                 decide(db.conn(), &purpose, on("2026-12-20")).unwrap_err(),
@@ -213,26 +218,20 @@ fn a_profile_that_cannot_be_read_gets_no_permit() {
 #[test]
 fn a_hiring_reply_at_sixteen_follows_an_approved_application_to_the_same_organisation() {
     let today = on("2026-12-20");
-    let by_id = |org: &str| {
-        Purpose::HiringReply(Counterparty {
-            org_id: Some(org.into()),
-            ..Counterparty::at(CLOUD)
-        })
+    let to = |cloud: &str, name: &str| {
+        Purpose::HiringReply(Counterparty::organisation(cloud, None, name))
     };
     let db = profile(Some("2009-05-05"));
     let conn = db.conn();
     assert_eq!(
-        decide(conn, &by_id("org-1"), today).unwrap_err(),
+        decide(conn, &to(CLOUD, "Kestrel"), today).unwrap_err(),
         Refusal::GuardianNeeded
     );
     application(conn, "approved", "submitted");
-    assert!(decide(conn, &by_id("org-1"), today).is_ok());
-    assert!(decide(conn, &by_id("org-2"), today).is_err());
-    let elsewhere = Purpose::HiringReply(Counterparty {
-        cloud: "https://other.example".into(),
-        ..kestrel()
-    });
-    assert!(decide(conn, &elsewhere, today).is_err());
+    assert!(decide(conn, &to(CLOUD, "Kestrel"), today).is_ok());
+    assert!(decide(conn, &to(CLOUD, "Heron"), today).is_err());
+    assert!(decide(conn, &to("https://other.example", "Kestrel"), today).is_err());
+    assert!(decide(conn, &Purpose::HiringReply(Counterparty::at(CLOUD)), today).is_err());
 
     for (status, state) in [
         ("withdrawn", "submitted"),
@@ -242,10 +241,41 @@ fn a_hiring_reply_at_sixteen_follows_an_approved_application_to_the_same_organis
         let db = profile(Some("2009-05-05"));
         application(db.conn(), status, state);
         assert!(
-            decide(db.conn(), &by_id("org-1"), today).is_err(),
+            decide(db.conn(), &to(CLOUD, "Kestrel"), today).is_err(),
             "{status} {state}"
         );
     }
+}
+
+#[test]
+fn an_approved_application_covers_credentials_added_to_that_application_only() {
+    let today = on("2026-12-20");
+    let db = profile(Some("2009-05-05"));
+    let conn = db.conn();
+    let attach = |application: Option<&str>, to: Counterparty| {
+        let purpose = Purpose::Attach {
+            application: application.map(Into::into),
+            to,
+        };
+        decide(conn, &purpose, today)
+    };
+    application(conn, "approved", "submitted");
+    let unnamed = || Counterparty::at(CLOUD);
+    assert!(attach(Some("a"), unnamed()).is_ok());
+    for (application, to) in [
+        (Some("b"), unnamed()),
+        (None, unnamed()),
+        (None, kestrel()),
+        (None, Counterparty::organisation(CLOUD, None, "Kestrel")),
+    ] {
+        assert_eq!(
+            attach(application, to).unwrap_err(),
+            Refusal::GuardianNeeded
+        );
+    }
+    grant(conn, "approved");
+    assert!(attach(None, kestrel()).is_ok());
+    assert!(attach(None, unnamed()).is_err());
 }
 
 #[test]
@@ -257,7 +287,8 @@ fn a_supervised_learner_presents_only_to_an_organisation_with_an_approved_grant(
     assert_eq!(present(kestrel()).unwrap_err(), Refusal::GuardianNeeded);
     grant(conn, "approved");
     assert!(present(kestrel()).is_ok());
-    assert!(present(Counterparty::organisation(CLOUD, None, "Kestrel")).is_ok());
+    assert!(present(Counterparty::organisation(CLOUD, None, "Kestrel")).is_err());
+    assert!(present(Counterparty::at(CLOUD)).is_err());
     assert!(present(Counterparty::organisation(
         CLOUD,
         Some("other.example".into()),
@@ -283,10 +314,26 @@ const HTTP_CLIENTS: &[(&str, &str)] = &[
     ),
     ("cardano/chain_http.rs", "a chain provider"),
     ("cloud.rs", "Alexandria Cloud, with a permit"),
+    (
+        "commands/decisions.rs",
+        "the provider of optional AI checks",
+    ),
     ("commands/live_demo.rs", "tests against a local demo Cloud"),
     ("commands/updater.rs", "the app's own releases"),
     ("commands/username_registry.rs", "a relay's username lookup"),
     ("content_store/http.rs", "public content by address"),
+    (
+        "crates/alexandria-ai/src/endpoint.rs",
+        "an AI provider the holder connected",
+    ),
+    (
+        "crates/alexandria-decisions/src/lib.rs",
+        "the provider of optional AI checks",
+    ),
+    (
+        "crates/alexandria-studio/src/xapi/lrs.rs",
+        "a record store the holder chose",
+    ),
     ("model_packs/download.rs", "model files"),
 ];
 
@@ -302,9 +349,16 @@ fn every_http_client_is_known_and_cloud_requests_need_a_permit() {
             }
         }
     }
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let workspace = app.parent().unwrap();
     let mut files = Vec::new();
-    sources(&root, &mut files);
+    sources(&app.join("src"), &mut files);
+    for library in std::fs::read_dir(workspace.join("crates")).unwrap() {
+        let source = library.unwrap().path().join("src");
+        if source.is_dir() {
+            sources(&source, &mut files);
+        }
+    }
     let mut found: Vec<String> = files
         .iter()
         .filter(|path| {
@@ -316,12 +370,14 @@ fn every_http_client_is_known_and_cloud_requests_need_a_permit() {
                 "Client::builder()",
                 "Client::new()",
                 "reqwest::get(",
+                ".http_client(",
             ]
             .iter()
-            .any(|needle| code.contains(needle))
+            .any(|needle| code.contains("reqwest") && code.contains(needle))
         })
         .map(|path| {
-            path.strip_prefix(&root)
+            path.strip_prefix(app.join("src"))
+                .or_else(|_| path.strip_prefix(workspace))
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/")
@@ -334,4 +390,29 @@ fn every_http_client_is_known_and_cloud_requests_need_a_permit() {
         found, known,
         "a new HTTP client: use cloud::client for a Cloud, or list what it contacts"
     );
+}
+
+#[test]
+fn an_application_approval_covers_only_the_organisation_the_guardian_saw() {
+    let today = on("2026-12-20");
+    let db = profile(Some("2009-05-05"));
+    let conn = db.conn();
+    application(conn, "approved", "submitted");
+    let reply = |domain: Option<&str>, name: &str| {
+        let to = Counterparty::organisation(CLOUD, domain.map(Into::into), name);
+        decide(conn, &Purpose::HiringReply(to), today).is_ok()
+    };
+    // Neither side has a domain: the name decides.
+    assert!(reply(None, "Kestrel"));
+    assert!(!reply(None, "Heron"));
+    assert!(!reply(Some("kestrel.example"), "Kestrel"));
+    conn.execute(
+        "UPDATE guardian_approval_requests SET payload_json = \
+             '{\"organisation\":\"Kestrel\",\"domain\":\"kestrel.example\"}'",
+        [],
+    )
+    .unwrap();
+    assert!(reply(Some("Kestrel.example"), "Kestrel Ltd"));
+    assert!(!reply(Some("other.example"), "Kestrel"));
+    assert!(!reply(None, "Kestrel"));
 }

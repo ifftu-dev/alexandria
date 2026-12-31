@@ -937,6 +937,26 @@ async fn an_attested_attempts_key_survives_a_restart() {
     );
 }
 
+#[test]
+fn an_attempt_keeps_the_organisation_it_was_opened_for_until_it_ends() {
+    use crate::outbound::Counterparty;
+    const ORIGIN: &str = "https://cloud.example";
+    let db = ProfileDb::new();
+    let kestrel = Counterparty::organisation(ORIGIN, Some("kestrel.example".into()), "Kestrel");
+    let of = |attempt: &str| db.with(|c| keys::organisation(c, ORIGIN, attempt).unwrap());
+    db.with(|c| {
+        keys::store_organisation(c, ORIGIN, "a", &kestrel, 100).unwrap();
+        // Nothing is kept of an organisation that is not known.
+        keys::store_organisation(c, ORIGIN, "b", &Counterparty::at(ORIGIN), 100).unwrap();
+    });
+    assert_eq!(of("a"), kestrel);
+    assert_eq!(of("b"), Counterparty::at(ORIGIN));
+    db.with(|c| keys::prune(c, 100 + keys::KEY_RETENTION_SECS).unwrap());
+    assert_eq!(of("a"), kestrel);
+    db.with(|c| keys::forget(c, ORIGIN, "a").unwrap());
+    assert_eq!(of("a"), Counterparty::at(ORIGIN));
+}
+
 /// An attempt the service reports gone (closed or abandoned) leaves no key
 /// behind: resume answers `not_found` and the row is deleted.
 #[tokio::test]

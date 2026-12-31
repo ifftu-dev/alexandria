@@ -14,15 +14,19 @@
 //! | [`Purpose::Account`] | yes | yes | yes |
 //! | [`Purpose::Opportunities`] | no | yes | yes |
 //! | [`Purpose::HiringReply`] | no | after an approved application or grant | yes |
+//! | [`Purpose::Attach`] | no | to that approved application, or with an approved grant | yes |
 //! | [`Purpose::Listing`] | no | no | yes |
 //! | [`Purpose::Present`] | with an approved grant | with an approved grant | yes, unless supervised |
+//!
+//! An approval covers the organisation the guardian saw, and no other: see
+//! [`Counterparty`].
 //!
 //! Sending an application is decided with its exact content in
 //! [`crate::applications::guardian`], which holds the only other way to a
 //! permit ([`SubmitPermit`]).
 
 use chrono::{NaiveDate, Utc};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::Connection;
 
 use crate::db::executor::{DatabaseExecutor, DatabaseWorkload};
 use crate::domain::identity::is_younger_than;
@@ -42,20 +46,19 @@ pub struct Permit(());
 pub struct SubmitPermit(());
 
 /// The organisation a request goes to: its service, and what is known of who
-/// it is. The most exact fact known decides whether an approval covers it.
+/// it is. An approval covers it on the same service when the domains are the
+/// same, or when neither side has a domain and the names are the same.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Counterparty {
     pub cloud: String,
-    /// The organisation's id on that service.
-    pub org_id: Option<String>,
     /// The domain the organisation proved it owns.
     pub domain: Option<String>,
     pub name: Option<String>,
 }
 
 impl Counterparty {
-    /// Any organisation at `cloud`: for the later steps of something that was
-    /// decided for one organisation when it began.
+    /// An organisation at `cloud` this device cannot name. No approval covers
+    /// it.
     pub fn at(cloud: &str) -> Self {
         Self {
             cloud: cloud.into(),
@@ -68,6 +71,15 @@ impl Counterparty {
             domain,
             name: Some(name.into()),
             ..Self::at(cloud)
+        }
+    }
+
+    /// Whether this is the organisation an approval on the same service names.
+    fn is(&self, domain: Option<&str>, name: &str) -> bool {
+        match (self.domain.as_deref(), domain.filter(|d| !d.is_empty())) {
+            (Some(own), Some(domain)) => own.eq_ignore_ascii_case(domain),
+            (None, None) => self.name.as_deref() == Some(name),
+            _ => false,
         }
     }
 }
@@ -83,6 +95,12 @@ pub enum Purpose {
     Opportunities,
     /// Answering an interview or offer, or sending an interview's result.
     HiringReply(Counterparty),
+    /// Adding a credential to an application opened by its private link:
+    /// `application` is that application, when this device made it.
+    Attach {
+        application: Option<String>,
+        to: Counterparty,
+    },
     /// The public talent listing.
     Listing,
     /// Credentials, evidence or answers for an organisation.
@@ -203,12 +221,29 @@ pub fn decide(conn: &Connection, purpose: &Purpose, today: NaiveDate) -> Result<
             }
             AgeBand::Adult => {}
         },
+        Purpose::Attach { application, to } => match age_band(conn, today)? {
+            AgeBand::Younger => return Err(Refusal::TooYoung),
+            AgeBand::WithGuardian => {
+                let covered = match application {
+                    Some(id) => approved_applications(conn, &to.cloud)?
+                        .iter()
+                        .any(|approved| approved.id == *id),
+                    None => false,
+                };
+                if !covered && !approved_grant(conn, to)? {
+                    return Err(Refusal::GuardianNeeded);
+                }
+            }
+            AgeBand::Adult => {}
+        },
         Purpose::Listing => {
             if age_band(conn, today)? != AgeBand::Adult {
                 return Err(Refusal::ListingAdultsOnly);
             }
         }
         Purpose::Present(to) => {
+            // An age has to be known, also where a guardian link decides.
+            age_band(conn, today)?;
             if crate::guardian_approval::supervised_on(conn, today)? && !approved_grant(conn, to)? {
                 return Err(Refusal::GuardianNeeded);
             }
@@ -278,59 +313,61 @@ pub(crate) async fn active_on(executor: &DatabaseExecutor, lease: &ProfileLease)
     .is_ok()
 }
 
-/// A guardian approved an application to this organisation, and it was sent
-/// and not taken back.
-fn approved_application(conn: &Connection, to: &Counterparty) -> Result<bool, Refusal> {
+/// An application a guardian approved, and the organisation they saw.
+struct ApprovedApplication {
+    id: String,
+    domain: Option<String>,
+    organisation: Option<String>,
+}
+
+/// The applications at `cloud` a guardian approved that were sent and not
+/// taken back.
+fn approved_applications(
+    conn: &Connection,
+    cloud: &str,
+) -> Result<Vec<ApprovedApplication>, Refusal> {
     let mut statement = conn.prepare(
-        "SELECT a.org_id, o.domain, a.organisation FROM applications a \
-         JOIN guardian_approval_requests g ON g.id = a.guardian_request_id \
-         LEFT JOIN opportunities o ON o.id = a.opportunity_id \
+        "SELECT a.id, g.payload_json ->> '$.domain', g.payload_json ->> '$.organisation' \
+         FROM applications a JOIN guardian_approval_requests g ON g.id = a.guardian_request_id \
          WHERE g.kind = 'application' AND g.status = 'approved' \
            AND a.state IN ('submitted', 'closed') AND a.submitted_at IS NOT NULL \
            AND rtrim(a.cloud_origin, '/') = rtrim(?1, '/')",
     )?;
-    let rows = statement
-        .query_map([&to.cloud], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, Option<String>>(1)?,
-                row.get::<_, String>(2)?,
-            ))
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(rows.iter().any(|(org_id, domain, name)| {
-        if let Some(wanted) = &to.org_id {
-            return wanted == org_id;
-        }
-        match (&to.domain, domain) {
-            (Some(wanted), Some(domain)) => wanted.eq_ignore_ascii_case(domain),
-            _ => to.name.as_ref() == Some(name),
-        }
+    let rows = statement.query_map([cloud], |row| {
+        Ok(ApprovedApplication {
+            id: row.get(0)?,
+            domain: row.get(1)?,
+            organisation: row.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+fn approved_application(conn: &Connection, to: &Counterparty) -> Result<bool, Refusal> {
+    Ok(approved_applications(conn, &to.cloud)?.iter().any(|a| {
+        a.organisation
+            .as_deref()
+            .is_some_and(|name| to.is(a.domain.as_deref(), name))
     }))
 }
 
 /// A guardian approved a grant to this organisation, and it stands.
 fn approved_grant(conn: &Connection, to: &Counterparty) -> Result<bool, Refusal> {
-    // A grant does not record the organisation's id on its service.
-    if to.org_id.is_some() && to.domain.is_none() && to.name.is_none() {
-        return Ok(false);
-    }
-    Ok(conn
-        .query_row(
-            "SELECT 1 FROM org_grants o \
-             JOIN org_grant_requests r ON r.grant_id = o.grant_id AND r.change = 'grant' \
-             JOIN guardian_approval_requests g ON g.id = r.request_id \
-             WHERE g.status = 'approved' AND r.state = 'done' AND o.revoked_at IS NULL \
-               AND rtrim(o.cloud_url, '/') = rtrim(?1, '/') \
-               AND CASE WHEN ?2 IS NOT NULL THEN lower(o.org_domain) = lower(?2) \
-                        WHEN ?3 IS NOT NULL THEN o.org_name = ?3 \
-                        ELSE 1 END \
-             LIMIT 1",
-            params![to.cloud, to.domain, to.name],
-            |_| Ok(()),
-        )
-        .optional()?
-        .is_some())
+    let mut statement = conn.prepare(
+        "SELECT o.org_domain, o.org_name FROM org_grants o \
+         JOIN org_grant_requests r ON r.grant_id = o.grant_id AND r.change = 'grant' \
+         JOIN guardian_approval_requests g ON g.id = r.request_id \
+         WHERE g.status = 'approved' AND r.state = 'done' AND o.revoked_at IS NULL \
+           AND rtrim(o.cloud_url, '/') = rtrim(?1, '/')",
+    )?;
+    let granted = statement
+        .query_map([&to.cloud], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(granted
+        .iter()
+        .any(|(domain, name)| to.is(Some(domain), name)))
 }
 
 #[cfg(test)]
