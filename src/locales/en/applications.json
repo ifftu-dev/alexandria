@@ -54,6 +54,7 @@
     "answers": "Answers",
     "nameLabel": "Name",
     "emailLabel": "Email",
+    "summaryLabel": "Summary",
     "credentialsHeading": "Credentials · {count} · shared for {days} days",
     "noCredentialsHeading": "No credentials",
     "reads": "reads {fields}",
@@ -111,6 +112,7 @@
       "confirm": "Stop sharing"
     }
   },
+  "approvedSending": "Allowed by {guardian}. Your application will be sent to {org}.",
   "errors": {
     "recovery_phrase_not_backed_up": "Back up your recovery phrase first.",
     "application_unavailable": "Couldn't reach Cloud. Check your connection and try again.",

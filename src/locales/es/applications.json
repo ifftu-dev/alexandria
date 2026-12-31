@@ -54,6 +54,7 @@
     "answers": "Respuestas",
     "nameLabel": "Nombre",
     "emailLabel": "Correo",
+    "summaryLabel": "Resumen",
     "credentialsHeading": "Credenciales · {count} · compartidas durante {days} días",
     "noCredentialsHeading": "Sin credenciales",
     "reads": "lee {fields}",
@@ -111,6 +112,7 @@
       "confirm": "Dejar de compartir"
     }
   },
+  "approvedSending": "Permitido por {guardian}. Tu candidatura se enviará a {org}.",
   "errors": {
     "recovery_phrase_not_backed_up": "Primero guarda tu frase de recuperación.",
     "application_unavailable": "No se pudo conectar con Cloud. Revisa tu conexión e inténtalo de nuevo.",

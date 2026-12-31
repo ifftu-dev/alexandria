@@ -54,6 +54,7 @@
     "answers": "جوابات",
     "nameLabel": "نام",
     "emailLabel": "ای میل",
+    "summaryLabel": "خلاصہ",
     "credentialsHeading": "اسناد · {count} · {days} دن کے لیے شیئر",
     "noCredentialsHeading": "کوئی سند نہیں",
     "reads": "پڑھتا ہے: {fields}",
@@ -111,6 +112,7 @@
       "confirm": "شیئر کرنا بند کریں"
     }
   },
+  "approvedSending": "{guardian} نے اجازت دی۔ آپ کی درخواست {org} کو بھیجی جائے گی۔",
   "errors": {
     "recovery_phrase_not_backed_up": "پہلے اپنے بحالی جملے کا بیک اپ لیں۔",
     "application_unavailable": "Cloud تک رسائی نہیں ہو سکی۔ کنکشن چیک کر کے دوبارہ کوشش کریں۔",

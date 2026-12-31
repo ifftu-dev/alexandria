@@ -63,7 +63,7 @@ it('admits the offline notebook, handover and ordinary help while gating network
 
 it('leads every opening to one page on a profile without Opportunities', async () => {
   openings.value = false
-  for (const path of ['/opportunities', '/opportunities/open', '/opportunities/opp-1', '/opportunities/opp-1/gap', '/applications/app-1', '/settings/organisations/org-1/openings']) {
+  for (const path of ['/opportunities', '/opportunities/open', '/opportunities/opp-1', '/opportunities/opp-1/gap', '/applications/app-1', '/my-interviews', '/settings/organisations/org-1/openings']) {
     await router.push('/home')
     await router.push(path)
     expect(router.currentRoute.value.name, path).toBe('openings-unavailable')

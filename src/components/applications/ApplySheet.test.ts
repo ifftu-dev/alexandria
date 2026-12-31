@@ -226,8 +226,12 @@ it('asks the guardian of a learner under 18, waits, and shows the receipt once i
   expect(wrapper.get('[data-testid=application-waiting]').text()).toContain('organisations.requests.guardian.waiting')
   expect(wrapper.emitted('submitted')).toBeUndefined()
 
+  state.mine.value = [{ id: 'req-1', status: 'approved', decided_by_name: 'Jo' }]
+  await flushPromises()
+  expect(wrapper.get('[data-testid=application-waiting]').text()).toBe('applications.approvedSending')
+
   become('submitted')
-  state.mine.value = [{ id: 'req-1', status: 'approved' }]
+  state.mine.value = [{ id: 'req-1', status: 'approved', decided_by_name: 'Jo' }]
   await flushPromises()
   expect(wrapper.find('[data-testid=apply-receipt]').exists()).toBe(true)
   expect(wrapper.emitted('submitted')).toHaveLength(1)

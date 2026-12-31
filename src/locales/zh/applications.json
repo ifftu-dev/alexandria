@@ -54,6 +54,7 @@
     "answers": "回答",
     "nameLabel": "姓名",
     "emailLabel": "邮箱",
+    "summaryLabel": "概况",
     "credentialsHeading": "凭证 · {count} 个 · 分享 {days} 天",
     "noCredentialsHeading": "无凭证",
     "reads": "读取 {fields}",
@@ -111,6 +112,7 @@
       "confirm": "停止分享"
     }
   },
+  "approvedSending": "{guardian} 已允许。你的申请将发送给 {org}。",
   "errors": {
     "recovery_phrase_not_backed_up": "请先备份你的恢复短语。",
     "application_unavailable": "无法连接 Cloud。请检查网络后重试。",

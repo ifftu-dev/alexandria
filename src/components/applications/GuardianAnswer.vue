@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Where an application stands with the learner's guardian: waiting (with
- * Cancel), or not allowed, or not answered in time. Shows nothing for an
- * application that never needed one.
+ * Cancel), allowed and about to be sent, not allowed, or not answered in
+ * time. Shows nothing for an application that never needed one.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -24,6 +24,7 @@ const org = computed(() => props.application.organisation)
 const guardian = computed(() => guardianName.value ?? t('guardian.requests.yourGuardian'))
 const waiting = computed(() => props.application.state === 'awaiting_guardian')
 const request = computed(() => approvals.latestFor('application', props.application.id))
+const allowed = computed(() => waiting.value && request.value?.status === 'approved')
 const ended = computed(() => {
   const last = request.value
   if (props.application.state !== 'draft' || !last || last.dismissed) return ''
@@ -54,10 +55,13 @@ async function cancel() {
 
 <template>
   <div v-if="waiting" class="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3" role="status" data-testid="application-waiting">
-    <p class="text-sm font-medium text-warning-text">
+    <p v-if="allowed" class="text-sm font-medium text-foreground">
+      {{ t('applications.approvedSending', { guardian: request?.decided_by_name ?? t('guardian.requests.yourGuardian'), org }) }}
+    </p>
+    <p v-else class="text-sm font-medium text-warning-text">
       {{ severalGuardians ? t('organisations.requests.guardian.waitingSeveral') : t('organisations.requests.guardian.waiting', { guardian }) }}
     </p>
-    <p class="text-xs text-foreground">
+    <p v-if="!allowed" class="text-xs text-foreground">
       {{ severalGuardians
         ? t('organisations.requests.guardian.waitingNoteSeveral', { org })
         : t('organisations.requests.guardian.waitingNote', { org, guardian }) }}

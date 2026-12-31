@@ -54,6 +54,7 @@
     "answers": "उत्तरे",
     "nameLabel": "नाव",
     "emailLabel": "ईमेल",
+    "summaryLabel": "सारांश",
     "credentialsHeading": "प्रमाणपत्रे · {count} · {days} दिवसांसाठी शेअर",
     "noCredentialsHeading": "प्रमाणपत्रे नाहीत",
     "reads": "वाचते: {fields}",
@@ -111,6 +112,7 @@
       "confirm": "शेअर करणे थांबवा"
     }
   },
+  "approvedSending": "{guardian} यांनी परवानगी दिली. तुमचा अर्ज {org} कडे पाठवला जाईल.",
   "errors": {
     "recovery_phrase_not_backed_up": "आधी तुमचा पुनर्प्राप्ती वाक्यांश सुरक्षित करा.",
     "application_unavailable": "Cloud शी संपर्क झाला नाही. कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.",

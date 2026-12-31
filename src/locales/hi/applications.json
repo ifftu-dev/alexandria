@@ -54,6 +54,7 @@
     "answers": "उत्तर",
     "nameLabel": "नाम",
     "emailLabel": "ईमेल",
+    "summaryLabel": "सारांश",
     "credentialsHeading": "प्रमाणपत्र · {count} · {days} दिनों के लिए साझा",
     "noCredentialsHeading": "कोई प्रमाणपत्र नहीं",
     "reads": "पढ़ता है: {fields}",
@@ -111,6 +112,7 @@
       "confirm": "साझा करना बंद करें"
     }
   },
+  "approvedSending": "{guardian} ने अनुमति दी। आपका आवेदन {org} को भेजा जाएगा।",
   "errors": {
     "recovery_phrase_not_backed_up": "पहले अपना रिकवरी वाक्यांश सुरक्षित करें।",
     "application_unavailable": "Cloud से संपर्क नहीं हो सका। कनेक्शन जाँचें और फिर प्रयास करें।",

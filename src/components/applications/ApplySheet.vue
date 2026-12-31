@@ -17,6 +17,7 @@ import { useRouter } from 'vue-router'
 import { AppAlert, AppButton, AppInput, AppModal, AppSpinner, AppTextarea, EmptyState } from '@/components/ui'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
 import GuardianAnswer from './GuardianAnswer.vue'
+import { verdictOf } from '@/utils/credentialVerdict'
 import { kindOfType } from '@/components/credential/credentialKind'
 import { credentialSummary } from '@/components/credential/credentialSummary'
 import { applicationError, useApplications, type ApplicationError } from '@/composables/useApplications'
@@ -321,13 +322,6 @@ function openApplication() {
   if (id) void router.push({ name: 'application', params: { id } })
 }
 
-const VERDICT: Record<string, { key: string; symbol: string; tone: string }> = {
-  accepted: { key: 'credentials.share.verdict.valid', symbol: '✓', tone: 'verdict-valid' },
-  pending: { key: 'credentials.share.verdict.cantConfirm', symbol: '?', tone: 'verdict-pending' },
-  rejected: { key: 'credentials.share.verdict.notValid', symbol: '✕', tone: 'verdict-not-valid' },
-}
-const verdictOf = (decision: string | null | undefined) => VERDICT[decision ?? ''] ?? VERDICT.rejected!
-
 /** What the reviewer's screen reads from one credential, in words. */
 function readsOf(credentialId: string): string {
   const fields = [...(previews.value[credentialId]?.fields ?? [])]
@@ -464,6 +458,7 @@ function when(iso: string | null | undefined): string {
         <dl class="apply-plain space-y-2 rounded-lg border border-border p-3 text-sm">
           <div><dt class="text-xs text-muted-foreground">{{ t('applications.apply.nameLabel') }}</dt><dd class="text-foreground" dir="auto">{{ view.display_name }}</dd></div>
           <div><dt class="text-xs text-muted-foreground">{{ t('applications.apply.emailLabel') }}</dt><dd class="break-all text-foreground" dir="ltr">{{ view.email }}</dd></div>
+          <div v-if="view.summary"><dt class="text-xs text-muted-foreground">{{ t('applications.apply.summaryLabel') }}</dt><dd class="whitespace-pre-wrap text-foreground" dir="auto">{{ view.summary }}</dd></div>
           <div v-for="a in view.answers" :key="a.label">
             <dt class="text-xs text-muted-foreground" dir="auto">{{ a.label }}</dt>
             <dd class="whitespace-pre-wrap text-foreground" dir="auto">{{ a.answer === 'yes' ? t('applications.apply.yes') : a.answer === 'no' ? t('applications.apply.no') : a.answer }}</dd>

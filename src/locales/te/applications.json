@@ -54,6 +54,7 @@
     "answers": "సమాధానాలు",
     "nameLabel": "పేరు",
     "emailLabel": "ఇమెయిల్",
+    "summaryLabel": "సారాంశం",
     "credentialsHeading": "క్రెడెన్షియల్స్ · {count} · {days} రోజులు షేర్",
     "noCredentialsHeading": "క్రెడెన్షియల్స్ లేవు",
     "reads": "చదువుతుంది: {fields}",
@@ -111,6 +112,7 @@
       "confirm": "షేర్ ఆపండి"
     }
   },
+  "approvedSending": "{guardian} అనుమతించారు. మీ దరఖాస్తు {org}కు పంపబడుతుంది.",
   "errors": {
     "recovery_phrase_not_backed_up": "ముందుగా మీ రికవరీ పదబంధాన్ని బ్యాకప్ చేయండి.",
     "application_unavailable": "Cloudని చేరుకోలేకపోయాం. కనెక్షన్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",

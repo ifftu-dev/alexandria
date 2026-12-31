@@ -8,6 +8,7 @@ import { useGuardianApprovals } from '@/composables/useGuardianApprovals'
 import { useSettleIn } from '@/composables/useMotion'
 import { formatDateTime } from '@/utils/formatDateTime'
 import { bloomName, bloomRank } from '@/utils/bloom'
+import { verdictOf } from '@/utils/credentialVerdict'
 import type { GuardianAnswer, GuardianWardRequest as WardRequest } from '@/types'
 
 type GuardianWardRequest = DeepReadonly<WardRequest>
@@ -90,6 +91,7 @@ function sent(p: ApplicationAsk) {
   return [
     { label: t('applications.apply.nameLabel'), answer: p.display_name },
     { label: t('applications.apply.emailLabel'), answer: p.email },
+    ...(p.summary ? [{ label: t('applications.apply.summaryLabel'), answer: p.summary }] : []),
     ...p.answers.map((a) => ({ label: a.label, answer: words(a.answer) })),
   ]
 }
@@ -239,7 +241,9 @@ onMounted(() => {
                     : t('applications.apply.noCredentialsHeading') }}
                 </p>
                 <ul v-if="r.payload.credentials.length" class="mt-1 grid gap-0.5">
-                  <li v-for="c in r.payload.credentials" :key="c.credential_id" class="text-foreground" dir="auto">{{ c.name }}</li>
+                  <li v-for="c in r.payload.credentials" :key="c.credential_id" data-testid="guardian-application-credential">
+                    <bdi class="text-foreground">{{ c.name }}</bdi> · <span aria-hidden="true">{{ verdictOf(c.decision).symbol }}</span> {{ t(verdictOf(c.decision).key) }}
+                  </li>
                 </ul>
                 <p class="mt-1.5 text-xs">
                   {{ r.expires_at

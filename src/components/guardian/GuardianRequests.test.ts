@@ -88,17 +88,26 @@ describe('GuardianRequests', () => {
       id: 'r-app', kind: 'application', expires_at: '2026-12-31T00:00:00Z',
       payload: {
         kind: 'application', title: 'Engineer', organisation: 'Example Org', domain: 'example.org', verification_level: 'domain_verified',
-        pay_range: '500 a week', pay_basis: null, opening_version: 'v-1', display_name: 'Arjun', email: 'arjun@example.org', summary: '',
+        pay_range: '500 a week', pay_basis: null, opening_version: 'v-1', display_name: 'Arjun', email: 'arjun@example.org', summary: 'I build bridges.',
         answers: [{ label: 'Why this role?', answer: 'Because' }],
-        credentials: [{ credential_id: 'c-1', name: 'Rust', issuer: 'did:key:z', decision: 'accepted' }], share_days: 14, content_digest: 'd',
+        credentials: [
+          { credential_id: 'c-1', name: 'Rust', issuer: 'did:key:z', decision: 'accepted' },
+          { credential_id: 'c-2', name: 'Go', issuer: 'did:key:z', decision: 'pending' },
+        ], share_days: 14, content_digest: 'd',
       },
     })]
     const wrapper = mountIt(); await flushPromises()
     const text = wrapper.text()
     for (const part of [
       'guardian.requests.ask.application{"org":"Example Org"}', 'Engineer', 'example.org', 'opportunities.verification.domain_verified', '500 a week',
-      'arjun@example.org', 'Why this role?', 'Because', 'Rust', 'applications.apply.credentialsHeading{"count":1,"days":14}', 'guardian.requests.grant.expires',
+      'arjun@example.org', 'Why this role?', 'Because', 'applications.apply.credentialsHeading{"count":2,"days":14}', 'guardian.requests.grant.expires',
+      'applications.apply.summaryLabel', 'I build bridges.',
     ]) expect(text).toContain(part)
+    const credentials = wrapper.findAll('[data-testid=guardian-application-credential]').map((c) => c.text())
+    expect(credentials).toEqual([
+      expect.stringMatching(/^Rust.*credentials\.share\.verdict\.valid$/),
+      expect.stringMatching(/^Go.*credentials\.share\.verdict\.cantConfirm$/),
+    ])
     await wrapper.get('[data-testid=guardian-request-allow]').trigger('click')
     expect(state.answer).toHaveBeenCalledWith(expect.objectContaining({ id: 'r-app' }), 'allow')
   })

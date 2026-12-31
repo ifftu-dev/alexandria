@@ -345,7 +345,7 @@ const router = createRouter({
       path: '/my-interviews',
       name: 'candidate-interviews',
       component: () => import('@/pages/interviews/Mine.vue'),
-      meta: { layout: 'app' },
+      meta: { layout: 'app', openings: true },
     },
     // The candidate's way into an interview held in Alexandria.
     {
