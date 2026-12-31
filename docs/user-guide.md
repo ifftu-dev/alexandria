@@ -1,7 +1,7 @@
 # User guide: profiles, onboarding and your data
 
 Status: live
-Updated: 2026-12-26
+Updated: 2026-12-31
 
 How to set up Alexandria for the first time, share a device between several
 people, and find or remove your data. How profiles are isolated internally is
@@ -26,7 +26,8 @@ in [multi-user profiles](multi-user-profiles.md).
 5. A 24-word BIP-39 recovery phrase is generated (CIP-1852 derivation), and
    payment and stake addresses are derived (preprod testnet).
 6. **Back up the recovery phrase.** It is the identity and wallet for this
-   profile.
+   profile. Phone backups do not include your wallet or learning data, so the
+   phrase is the only way to restore this identity if the phone is lost.
 7. Learners then reach **Goals and skills**, one optional step. Pick goals
    (exams, jobs, school subjects or topics; search, filter or take a
    suggestion; a job description can still be pasted). Below the goals, add what
@@ -69,6 +70,11 @@ services down and starts the next one's; any live tutoring session ends.
 
 To use the same identity on another device, restore the recovery phrase into a
 new profile on that device. It appears to the network as a separate peer.
+
+Moving to a new phone works the same way: phone backups and phone-to-phone
+transfers leave Alexandria's data out. Before you give up the old phone, sync
+the two and export anything else you want to keep. Work that was never synced
+or exported stays on the old phone.
 
 ## Home
 

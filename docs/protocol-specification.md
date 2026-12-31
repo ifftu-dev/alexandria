@@ -1,7 +1,7 @@
 # Alexandria Protocol Specification
 
 Status: live
-Updated: 2026-12-26
+Updated: 2026-12-31
 Category: Standards Track
 
 ---
@@ -139,9 +139,11 @@ All four `did:peer:4` identity keys derive independently from the BIP-39 seed vi
 
 Keys MUST be stored in a per-profile encrypted vault under `<app_data>/profiles/<uuid>/vault/`. Each profile owns an independent vault; compromising one profile's vault MUST NOT expose any other profile on the same device. The implementation varies by platform:
 
-**Desktop (IOTA Stronghold)**: Password → Argon2id (64 MB, 3 iterations, 4 lanes) with random salt → derived key. Salt file includes HMAC-SHA256 integrity tag. Mnemonic stored encrypted at a fixed vault path.
+**Desktop (IOTA Stronghold)**: Password → Argon2id (64 MB, 3 iterations, 4 lanes) with random salt → derived key. Mnemonic stored encrypted at a fixed vault path.
 
-**Mobile (Portable AES-256-GCM + Argon2id)**: Password → Argon2id (64 MB, 3 iterations, 4 lanes) with random salt → 256-bit key. The 32-byte salt and its HMAC-SHA256 integrity tag live in a separate `vault_salt.bin` file (same layout as desktop). Mnemonic encrypted with AES-256-GCM (random 96-bit nonce) into `vault.bin` (`nonce || ciphertext + tag`).
+**Mobile (Portable AES-256-GCM + Argon2id)**: Password → Argon2id (64 MB, 3 iterations, 4 lanes) with random salt → 256-bit key. Mnemonic encrypted with AES-256-GCM (random 96-bit nonce) into `vault.bin` (`nonce || ciphertext + tag`).
+
+On both platforms `vault_salt.bin` holds the 32-byte salt. A password or PIN MUST be checked only by decrypting what it protects with its Argon2id-derived key. App data MUST stay out of phone backups and device transfers, and on Unix desktops MUST be readable by the owning account only.
 
 Both platforms MUST enforce a minimum 12-character password for standard profiles (local child/family profiles MAY wrap a random 32-byte internal vault password under an Argon2id-protected `AgeAppropriatePin` or `AdultAssisted` unlock). The Wallet struct MUST implement `Drop` with zeroization; `Clone` MUST NOT be derived.
 
@@ -1320,7 +1322,7 @@ These guarantees are architectural — they are enforced by the code structure, 
 
 **Threat**: Compromise of wallet keys or mnemonic.
 
-**Mitigations**: Per-profile encrypted vault — Stronghold (desktop) or AES-256-GCM + Argon2id (mobile), one vault per profile. 12-character minimum password for standard profiles (child/family profiles wrap a random 32-byte internal vault password with Argon2id under `AgeAppropriatePin` or `AdultAssisted` unlock). Salt file HMAC-SHA256 integrity protection. Wallet struct implements Drop with zeroization; Clone removed. Biometric session password auto-clears after 15 minutes. A stolen device exposes only the data of profiles whose passwords are also compromised; other profiles on the same device remain encrypted.
+**Mitigations**: Per-profile encrypted vault — Stronghold (desktop) or AES-256-GCM + Argon2id (mobile), one vault per profile. 12-character minimum password for standard profiles (child/family profiles wrap a random 32-byte internal vault password with Argon2id under `AgeAppropriatePin` or `AdultAssisted` unlock). Vault files are private to the owning account on Unix desktops and stay out of phone backups. Wallet struct implements Drop with zeroization; Clone removed. Biometric session password auto-clears after 15 minutes. A stolen device exposes only the data of profiles whose passwords are also compromised; other profiles on the same device remain encrypted.
 
 ### 13.10 Credential Issuer Compromise
 
