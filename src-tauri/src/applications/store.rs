@@ -31,6 +31,8 @@ pub struct Held {
     pub events: Vec<ApplicationEvent>,
     pub withdraw_key: Option<String>,
     pub withdraw_revision: Option<i64>,
+    /// The submission being sent, until its outcome is known.
+    pub submit_key: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -149,7 +151,7 @@ pub fn held(conn: &Connection, id: &str) -> Result<Held> {
     conn.query_row(
         &format!(
             "SELECT {COLUMNS}, t.token, a.revision, a.listing_json, a.form_json, \
-                    a.timeline_json, a.withdraw_key, a.withdraw_revision \
+                    a.timeline_json, a.withdraw_key, a.withdraw_revision, a.submit_key \
              FROM applications a JOIN application_tokens t ON t.application_id = a.id \
              WHERE a.id = ?1"
         ),
@@ -168,6 +170,7 @@ pub fn held(conn: &Connection, id: &str) -> Result<Held> {
                 events: serde_json::from_str(&events).unwrap_or_default(),
                 withdraw_key: r.get(23)?,
                 withdraw_revision: r.get(24)?,
+                submit_key: r.get(25)?,
             })
         },
     )
@@ -181,6 +184,7 @@ pub fn pending(conn: &Connection) -> Result<Vec<String>> {
     let mut stmt = conn
         .prepare(
             "SELECT id FROM applications a WHERE a.state = 'withdraw_pending' \
+                OR a.submit_key IS NOT NULL \
                 OR EXISTS (SELECT 1 FROM application_shares s \
                            WHERE s.application_id = a.id AND s.phase = 'revoke_pending') \
              ORDER BY a.created_at",
@@ -350,6 +354,36 @@ pub fn delete_share(conn: &Connection, share_id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Record that the application is being sent at its revision under `key`,
+/// before it is. Refused while another submission is, or once it was sent.
+pub fn begin_submission(conn: &Connection, id: &str, key: &str) -> Result<()> {
+    let begun = conn
+        .execute(
+            "UPDATE applications SET submit_key = ?2 WHERE id = ?1 AND submit_key IS NULL \
+                 AND state IN ('draft', 'awaiting_guardian')",
+            params![id, key],
+        )
+        .map_err(db)?;
+    if begun == 1 {
+        Ok(())
+    } else {
+        Err(super::errors::WRONG_STATE.into())
+    }
+}
+
+/// Cloud does not have the submission that was being sent.
+pub fn end_submission(conn: &Connection, id: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE applications SET submit_key = NULL WHERE id = ?1",
+        [id],
+    )
+    .map_err(db)?;
+    Ok(())
+}
+
+/// Per local share id: Cloud's disclosure id and expiry.
+pub type Shared = Vec<(String, String, String)>;
+
 pub struct Submitted<'a> {
     pub id: &'a str,
     pub revision: i64,
@@ -357,16 +391,19 @@ pub struct Submitted<'a> {
     pub submitted_at: &'a str,
     pub stage: Option<(&'a str, &'a str)>,
     pub events: &'a [ApplicationEvent],
-    /// Per local share id: Cloud's disclosure id and expiry.
-    pub shared: &'a [(String, String, String)],
+    /// What Cloud shares, or nothing when it could not be read: the
+    /// credentials then stay staged for [`set_shared`] later.
+    pub shared: Option<&'a Shared>,
 }
 
+/// Cloud holds the submission. One being withdrawn keeps that state.
 pub fn set_submitted(conn: &Connection, s: &Submitted<'_>) -> Result<()> {
     crate::db::with_typed_transaction(conn, || {
         conn.execute(
             "UPDATE applications SET state = 'submitted', revision = ?2, receipt_id = ?3, \
                  submitted_at = ?4, public_stage = ?5, public_stage_label = ?6, \
-                 timeline_json = ?7, last_synced_at = ?4 WHERE id = ?1",
+                 timeline_json = ?7, last_synced_at = ?4, submit_key = NULL \
+             WHERE id = ?1 AND state IN ('draft', 'awaiting_guardian')",
             params![
                 s.id,
                 s.revision,
@@ -377,17 +414,30 @@ pub fn set_submitted(conn: &Connection, s: &Submitted<'_>) -> Result<()> {
                 serde_json::to_string(s.events).unwrap_or_else(|_| "[]".into()),
             ],
         )?;
-        for (share_id, remote_id, expires_at) in s.shared {
+        Ok::<_, rusqlite::Error>(())
+    })
+    .map_err(db)?;
+    match s.shared {
+        Some(shared) => set_shared(conn, s.id, shared),
+        None => Ok(()),
+    }
+}
+
+/// The staged credentials of a submitted application are the shares Cloud
+/// lists; one it does not list was not shared.
+pub fn set_shared(conn: &Connection, id: &str, shared: &Shared) -> Result<()> {
+    crate::db::with_typed_transaction(conn, || {
+        for (share_id, remote_id, expires_at) in shared {
             conn.execute(
                 "UPDATE application_shares SET phase = 'shared', remote_id = ?2, expires_at = ?3 \
-                 WHERE id = ?1",
+                 WHERE id = ?1 AND phase = 'staged'",
                 params![share_id, remote_id, expires_at],
             )?;
         }
-        // A staged credential Cloud did not keep was not shared.
         conn.execute(
-            "DELETE FROM application_shares WHERE application_id = ?1 AND phase = 'staged'",
-            [s.id],
+            "DELETE FROM application_shares WHERE application_id = ?1 AND phase = 'staged' \
+                 AND EXISTS (SELECT 1 FROM applications WHERE id = ?1 AND state = 'submitted')",
+            [id],
         )?;
         Ok::<_, rusqlite::Error>(())
     })
@@ -395,7 +445,8 @@ pub fn set_submitted(conn: &Connection, s: &Submitted<'_>) -> Result<()> {
 }
 
 /// The latest public state Cloud reported. An application waiting for a
-/// guardian is a draft to Cloud and keeps waiting.
+/// guardian is a draft to Cloud and keeps waiting; one being withdrawn, or
+/// already sent, is not taken back by an older answer.
 pub fn set_synced(
     conn: &Connection,
     id: &str,
@@ -407,7 +458,9 @@ pub fn set_synced(
 ) -> Result<()> {
     conn.execute(
         "UPDATE applications SET state = CASE \
-                 WHEN state = 'awaiting_guardian' AND ?2 = 'draft' THEN state ELSE ?2 END, \
+                 WHEN ?2 = 'draft' AND state <> 'draft' THEN state \
+                 WHEN state = 'withdraw_pending' AND ?2 <> 'closed' THEN state \
+                 WHEN state = 'withdrawn' THEN state ELSE ?2 END, \
              public_stage = ?3, public_stage_label = ?4, \
              receipt_id = COALESCE(?5, receipt_id), timeline_json = ?6, last_synced_at = ?7 \
          WHERE id = ?1",
@@ -449,8 +502,9 @@ pub fn mark_withdraw_pending(
     crate::db::with_typed_transaction(conn, || {
         conn.execute(
             "UPDATE applications SET state = 'withdraw_pending', withdraw_key = ?2, \
-                 withdraw_revision = ?3, withdraw_requested_at = COALESCE(withdraw_requested_at, ?4) \
-             WHERE id = ?1",
+                 withdraw_revision = ?3, withdraw_requested_at = COALESCE(withdraw_requested_at, ?4), \
+                 submit_key = NULL \
+             WHERE id = ?1 AND state <> 'withdrawn'",
             params![id, key, revision, now],
         )?;
         conn.execute(
@@ -509,6 +563,45 @@ pub const ACTIVE_CREDENTIALS: &str = " FROM credentials c
       AND (c.expiration_date IS NULL OR julianday(c.expiration_date) > julianday('now'))
       AND length(CAST(c.signed_vc_json AS BLOB)) BETWEEN 1 AND 131072
       AND NOT EXISTS (SELECT 1 FROM credentials n WHERE n.supersedes = c.id AND n.issuer_did = c.issuer_did)";
+
+/// The application on this device that `token` opens.
+pub fn by_token(
+    conn: &Connection,
+    origin: &str,
+    org_id: &str,
+    token: &str,
+) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT a.id FROM applications a JOIN application_tokens t ON t.application_id = a.id \
+         WHERE t.token = ?3 AND a.org_id = ?2 AND rtrim(a.cloud_origin, '/') = rtrim(?1, '/')",
+        params![origin, org_id, token],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(db)
+}
+
+/// The one domain the openings this device holds name for an organisation.
+pub fn org_domain(conn: &Connection, origin: &str, org_id: &str) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT CASE WHEN COUNT(DISTINCT lower(domain)) = 1 THEN MIN(domain) END \
+         FROM opportunities WHERE org_id = ?2 AND rtrim(cloud_origin, '/') = rtrim(?1, '/')",
+        params![origin, org_id],
+        |row| row.get(0),
+    )
+    .map_err(db)
+}
+
+/// The signed body a share was made from, live or not.
+pub fn body(conn: &Connection, credential_id: &str) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT signed_vc_json FROM credentials WHERE id = ?1",
+        [credential_id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(db)
+}
 
 /// The signed body of one of the holder's own live credentials.
 pub fn active_body(conn: &Connection, did: &str, id: &str) -> rusqlite::Result<String> {

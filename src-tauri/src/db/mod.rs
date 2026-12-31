@@ -386,6 +386,10 @@ fn run_migrations_from_connection(
             (96, "application_guardian_approval") => &[
                 "application_tokens",
                 "application_shares",
+                "hiring_messages",
+                "interview_feedback",
+                "application_rounds",
+                "no_show_reports",
                 "guardian_approval_deliveries",
                 "record_destination_requests",
                 "org_grant_requests",

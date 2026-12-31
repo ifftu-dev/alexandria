@@ -7,10 +7,14 @@
 //! asks, and the application waits ([`ApplicationState::AwaitingGuardian`]).
 //! What was asked is bound to a digest of everything that will be sent, so an
 //! edit, another credential, another share length or a newer version of the
-//! opening needs a new request ([`review`], [`reopen`]). [`settled`] runs when
-//! the request settles: a decline, cancellation or expiry leaves the draft, and
-//! a withdrawal after submission withdraws the application like the learner's
-//! own withdrawal. Nothing about the guardian or the holder's age is sent.
+//! opening needs a new request ([`review`], [`reopen`]). The same job that
+//! decides also records that the application is being sent, so its content
+//! stays as decided until the outcome is known. [`settled`] runs when the
+//! request settles: a decline, cancellation or expiry leaves the draft, and a
+//! withdrawal after submission withdraws the application like the learner's own
+//! withdrawal. When the approval ends while the application is being sent,
+//! [`sent`] withdraws it once Cloud is found to have it. Nothing about the
+//! guardian or the holder's age is sent.
 
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -29,6 +33,31 @@ pub(super) struct Ready {
     pub held: Held,
     pub staged: Vec<HeldShare>,
     pub permit: SubmitPermit,
+    /// The submission recorded for it.
+    pub key: Uuid,
+    /// A guardian allowed this content.
+    pub approved: bool,
+}
+
+impl Ready {
+    /// Records the submission in the job that decided it.
+    fn begin(
+        conn: &Connection,
+        held: Held,
+        staged: Vec<HeldShare>,
+        permit: SubmitPermit,
+        approved: bool,
+    ) -> Result<Submission, String> {
+        let key = Uuid::new_v4();
+        store::begin_submission(conn, &held.application.id, &key.to_string())?;
+        Ok(Submission::Send(Box::new(Self {
+            held,
+            staged,
+            permit,
+            key,
+            approved,
+        })))
+    }
 }
 
 pub(super) enum Submission {
@@ -165,13 +194,18 @@ fn set_waiting(conn: &Connection, id: &str, request_id: &str) -> Result<(), Stri
     Ok(())
 }
 
-/// Whether the application may be sent as it stands. Asks the guardians when
-/// the learner is 16 or 17 and nobody allowed this content.
+/// Whether the application may be sent as it stands, recorded as being sent
+/// when it may. Asks the guardians when the learner is 16 or 17 and nobody
+/// allowed this content.
 pub(super) fn prepare(
     conn: &Connection,
     id: &str,
     now: DateTime<Utc>,
 ) -> Result<Submission, String> {
+    crate::db::with_transaction(conn, || decide(conn, id, now))
+}
+
+fn decide(conn: &Connection, id: &str, now: DateTime<Utc>) -> Result<Submission, String> {
     let held = store::held(conn, id)?;
     super::require(
         &held,
@@ -182,11 +216,7 @@ pub(super) fn prepare(
     if outbound::age_band(conn, today)? == AgeBand::Adult {
         let permit = outbound::submit(conn, false, today)?;
         reopen(conn, id, now)?;
-        return Ok(Submission::Send(Box::new(Ready {
-            held,
-            staged,
-            permit,
-        })));
+        return Ready::begin(conn, held, staged, permit, false);
     }
     approval::expire_due(conn, now).map_err(|e| e.to_string())?;
     let (ask, expires_at) = ask_for(conn, &held, &staged, now)?;
@@ -198,11 +228,7 @@ pub(super) fn prepare(
         Some(request) if request.status == GuardianRequestStatus::Approved => {
             set_waiting(conn, id, &request.id)?;
             let permit = outbound::submit(conn, true, today)?;
-            Ok(Submission::Send(Box::new(Ready {
-                held,
-                staged,
-                permit,
-            })))
+            Ready::begin(conn, held, staged, permit, true)
         }
         Some(request) if request.status == GuardianRequestStatus::Pending => {
             set_waiting(conn, id, &request.id)?;
@@ -273,7 +299,7 @@ pub(super) fn review(
     let ids: Vec<String> = conn
         .prepare(
             "SELECT id FROM applications WHERE state = 'awaiting_guardian' \
-             AND (?1 IS NULL OR id = ?1) ORDER BY created_at, id",
+             AND submit_key IS NULL AND (?1 IS NULL OR id = ?1) ORDER BY created_at, id",
         )
         .and_then(|mut s| s.query_map([only], |row| row.get(0))?.collect())
         .map_err(db)?;
@@ -317,19 +343,50 @@ fn withdraw_sent(conn: &Connection, id: &str) -> Result<(), String> {
     }
 }
 
-/// After a submission was recorded: withdraws it when the guardian took the
-/// approval back while it was being sent.
-pub(super) fn sent(conn: &Connection, id: &str) -> Result<(), String> {
-    match request_of(conn, id)? {
-        Some(request) if request.status == GuardianRequestStatus::Withdrawn => {
-            withdraw_sent(conn, id)
-        }
-        _ => Ok(()),
+/// Whether a submission of the application still stands: its approval does,
+/// or an adult sent it without one.
+pub(super) fn stands(conn: &Connection, id: &str, now: DateTime<Utc>) -> Result<bool, String> {
+    Ok(match request_of(conn, id)?.map(|request| request.status) {
+        Some(GuardianRequestStatus::Approved) => true,
+        Some(GuardianRequestStatus::Withdrawn) => false,
+        _ => outbound::age_band(conn, now.date_naive())? == AgeBand::Adult,
+    })
+}
+
+/// After Cloud was found to have a submission: withdraws it when it no
+/// longer stands.
+pub(super) fn sent(conn: &Connection, id: &str, now: DateTime<Utc>) -> Result<(), String> {
+    if stands(conn, id, now)? {
+        Ok(())
+    } else {
+        withdraw_sent(conn, id)
     }
 }
 
+/// After Cloud was found not to have a submission: it may be edited or sent
+/// again, and is a draft unless it still waits for or has its approval.
+pub(super) fn not_sent(conn: &Connection, id: &str) -> Result<(), String> {
+    store::end_submission(conn, id)?;
+    let waits = request_of(conn, id)?.is_some_and(|request| {
+        matches!(
+            request.status,
+            GuardianRequestStatus::Approved | GuardianRequestStatus::Pending
+        )
+    });
+    if !waits {
+        conn.execute(
+            "UPDATE applications SET state = 'draft' \
+             WHERE id = ?1 AND state = 'awaiting_guardian'",
+            [id],
+        )
+        .map_err(db)?;
+    }
+    Ok(())
+}
+
 /// The request settled; runs in the transaction that settles it. Sending an
-/// allowed application and an owed withdrawal belong to the next pass.
+/// allowed application and an owed withdrawal belong to the next pass, which
+/// also finds out what became of one being sent.
 pub(crate) fn settled(conn: &Connection, request: &WardApproval) -> Result<(), String> {
     let theirs: bool = conn
         .query_row(
@@ -347,7 +404,7 @@ pub(crate) fn settled(conn: &Connection, request: &WardApproval) -> Result<(), S
         ended => {
             conn.execute(
                 "UPDATE applications SET state = 'draft' \
-                 WHERE id = ?1 AND state = 'awaiting_guardian'",
+                 WHERE id = ?1 AND state = 'awaiting_guardian' AND submit_key IS NULL",
                 [&request.subject],
             )
             .map_err(db)?;

@@ -10,7 +10,7 @@ Status: live
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
 **Schema**: 96 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 231 tables, 168 indexes, 3 views, 33 triggers.
+**Objects**: 232 tables, 168 indexes, 3 views, 33 triggers.
 
 ---
 
@@ -807,7 +807,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `position` INTEGER NOT NULL default `0`
 - `created_at` TEXT NOT NULL default `datetime('now')`
 
-### Assessments (8)
+### Assessments (9)
 
 #### `assessment_attempts`
 
@@ -924,6 +924,14 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `attempt_id` TEXT PK
 - `key_id` TEXT NOT NULL
 - `created_at` INTEGER NOT NULL
+
+#### `hosted_attempt_organisations`
+
+- `origin` TEXT PK
+- `attempt_id` TEXT PK
+- `org_domain` TEXT — the domain the organisation proved, if any
+- `org_name` TEXT NOT NULL
+- `created_at` INTEGER NOT NULL — unix seconds; pruned with the attempt's key
 
 #### `question_banks`
 
@@ -1955,6 +1963,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `meeting_url` TEXT
 - `responded_at` TEXT NOT NULL
 - `payload_json` TEXT NOT NULL
+- `org_domain` TEXT
 
 ### Openings and applications (8)
 
@@ -2014,6 +2023,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `withdraw_key` TEXT
 - `withdraw_revision` INTEGER
 - `guardian_request_id` TEXT
+- `submit_key` TEXT
 
 #### `employer_facts`
 

@@ -1,6 +1,19 @@
+-- What an approval covers is decided by organisation, so the later steps of a
+-- hosted attempt and of an interview keep whose they are.
+CREATE TABLE hosted_attempt_organisations (
+    origin TEXT NOT NULL,
+    attempt_id TEXT NOT NULL,
+    org_domain TEXT,                                                                -- the domain the organisation proved, if any
+    org_name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,                                                    -- unix seconds; pruned with the attempt's key
+    PRIMARY KEY (origin, attempt_id)
+) WITHOUT ROWID;
+ALTER TABLE hiring_responses ADD COLUMN org_domain TEXT;                            -- the domain the organisation proved when it was answered
+
 -- An application from a learner aged 16 or 17 waits for a guardian: the new
 -- state, the request it waits for or was sent under, and the `application`
--- request kind. Tables whose CHECK changes are rebuilt with their rows. See
+-- request kind; and the submission being sent. Tables whose CHECK changes are
+-- rebuilt with their rows. See
 -- `crate::applications::guardian` and `crate::guardian_approval`.
 CREATE TABLE applications_next (
     id TEXT PRIMARY KEY,
@@ -35,7 +48,10 @@ CREATE TABLE applications_next (
     withdraw_key TEXT,
     withdraw_revision INTEGER,
     -- The guardian request this application waits for or was sent under.
-    guardian_request_id TEXT
+    guardian_request_id TEXT,
+    -- Request key of a submission sent at `revision` whose outcome this
+    -- device does not know yet. Cloud is asked before anything else happens.
+    submit_key TEXT
 );
 INSERT INTO applications_next (id, opportunity_id, cloud_origin, org_id, listing_id, listing_revision, listing_json, version_id, organisation, title, state, public_stage, public_stage_label, receipt_id, revision, form_json, share_days, timeline_json, created_at, submitted_at, withdraw_requested_at, withdrawn_at, last_synced_at, withdraw_key, withdraw_revision)
     SELECT id, opportunity_id, cloud_origin, org_id, listing_id, listing_revision, listing_json, version_id, organisation, title, state, public_stage, public_stage_label, receipt_id, revision, form_json, share_days, timeline_json, created_at, submitted_at, withdraw_requested_at, withdrawn_at, last_synced_at, withdraw_key, withdraw_revision FROM applications;

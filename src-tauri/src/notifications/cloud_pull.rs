@@ -368,13 +368,8 @@ async fn run_pass<R: Runtime>(
         if let Err(error) = crate::applications::retry_pending(applications).await {
             log::debug!("applications: {error}");
         }
-        if let Ok(issuer) = super::push::issuer(&state).await {
-            let holder = issuer.did().as_str().to_string();
-            if let Err(error) =
-                crate::applications::submit_approved(applications, &holder, None).await
-            {
-                log::debug!("approved applications: {error}");
-            }
+        if let Err(error) = crate::applications::submit_approved(applications, None).await {
+            log::debug!("approved applications: {error}");
         }
         crate::applications::follow_all(applications).await
     } else {
