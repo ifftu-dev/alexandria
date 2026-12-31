@@ -1525,6 +1525,26 @@ async fn a_submission_that_arrives_after_its_outcome_was_settled_is_refused() {
 }
 
 #[tokio::test]
+async fn an_application_is_taken_back_at_every_age() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    submit_approved(f.ctx(), None).await.unwrap();
+    let share = f.ctx().detail(&id).await.unwrap().shares[0].id.clone();
+    f.ctx()
+        .db("test.age", |c| {
+            crate::outbound::tests::holder_aged(c, 15);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let stopped = revoke_share(f.ctx(), &id, &share).await.unwrap();
+    assert_eq!(stopped.phase, SharePhase::Revoked);
+    let withdrawn = withdraw(f.ctx(), &id).await.unwrap();
+    assert_eq!(withdrawn.state, ApplicationState::Withdrawn);
+    assert_eq!(f.cloud_status(), "withdrawn");
+}
+
+#[tokio::test]
 async fn a_learner_withdrawing_while_the_application_is_sent_withdraws_it() {
     let f = Fixture::new(true).await;
     let id = f.drafted().await;

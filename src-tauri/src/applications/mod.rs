@@ -781,6 +781,7 @@ pub(crate) async fn revoke_share(
     id: &str,
     share_id: &str,
 ) -> Result<ApplicationShare, String> {
+    let ctx = ctx.taking_back();
     let held = ctx.held(id).await?;
     require(&held, &[ApplicationState::Submitted])?;
     let key = Uuid::new_v4().to_string();
@@ -845,6 +846,7 @@ async fn send_revokes(ctx: Ctx<'_>, held: &Held) -> Result<(), String> {
 /// Withdraw the application. Recorded as pending first, then sent; it shows
 /// as withdrawn only once Cloud acknowledges.
 pub(crate) async fn withdraw(ctx: Ctx<'_>, id: &str) -> Result<Application, String> {
+    let ctx = ctx.taking_back();
     let held = ctx.held(id).await?;
     require(
         &held,
