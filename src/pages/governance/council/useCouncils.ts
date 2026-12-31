@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import type { Composer } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { onProfileLocked } from '@/composables/useProfiles'
+import { useSkillAtlas } from '@/composables/useSkillAtlas'
 import type { CouncilAssessment, CouncilBallot, CouncilChange, CouncilPerson, CouncilProposal, CouncilProposalDraft, CouncilView, CouncilsView } from '@/types'
 
 type Translate = Composer['t']
@@ -12,9 +13,11 @@ const view = ref<CouncilsView | null>(null)
 const failure = ref('')
 const busy = ref(false)
 let ticket = 0
+/** The decisions the skill map was last loaded with. */
+let applied = ''
 
 // The next profile on this device is another person.
-onProfileLocked(() => { ticket++; view.value = null; failure.value = '' })
+onProfileLocked(() => { ticket++; view.value = null; failure.value = ''; applied = '' })
 
 const ERROR_KEYS: Record<string, string> = {
   'council.inactive': 'governance.errors.inactive',
@@ -44,7 +47,16 @@ export function useCouncils() {
     const mine = ++ticket
     try {
       const next = await invoke<CouncilsView>('council_list')
-      if (mine === ticket) { view.value = next; failure.value = '' }
+      if (mine !== ticket) return
+      view.value = next
+      failure.value = ''
+      // Listing councils can apply a decision, which adds to the skill map.
+      const decisions = next.councils.filter(c => c.following)
+        .flatMap(c => c.proposals.filter(p => p.status === 'passed').map(p => p.id)).sort().join()
+      if (decisions !== applied) {
+        applied = decisions
+        void useSkillAtlas().refresh('council')
+      }
     } catch (e) {
       if (mine === ticket) failure.value = errorKey(e)
     }

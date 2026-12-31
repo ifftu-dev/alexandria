@@ -19,7 +19,7 @@ export function isAtlasTab(value: unknown): value is AtlasTab {
 }
 export type AtlasPhase = 'idle' | 'loading' | 'ready' | 'error'
 /** `surface`: an atlas came on screen. It reuses a snapshot loaded moments ago. */
-export type AtlasRefreshReason = 'surface' | 'credentials' | 'retry'
+export type AtlasRefreshReason = 'surface' | 'credentials' | 'council' | 'retry'
 
 export type { AtlasCamera, AtlasViewState } from '@/utils/skillAtlasView'
 export interface AtlasFeedback {
