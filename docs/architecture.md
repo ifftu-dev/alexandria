@@ -1,7 +1,7 @@
 # Alexandria — Architecture
 
 Status: live
-Updated: 2026-12-31
+Updated: 2027-01-01
 
 > Offline-first, trustless, multi-platform.
 
@@ -201,15 +201,21 @@ submission paths and native teardown still need review. Clearing frontend privat
 references is not guaranteed memory zeroization, and legacy behavioral/face
 calibration in localStorage has not been migrated to encrypted storage.
 
-### Roles, Modes & Guardianship
+### Workspaces, Roles & Guardianship
 
-Every profile is a **learner**; onboarding lets a person add **instructor**
-and/or **parent** on top, in any combination. The set lives in
-`local_identity.account_roles` (JSON array; always contains
-`learner`), and `domain::identity::normalize_roles` is the one place it is
-validated — it re-inserts `learner` whatever a caller sends. Roles shape
-the navigation and tools and drive a visual accent on the shell (amber for
-instructor mode, teal when the parent role is present).
+**Workspaces** (Learn, Teach, Family and Hiring) decide what is on screen: the
+menu, the highlight, the phone tabs and the start page. They are built in and
+listed in `src/workspaces/registry.ts`. A workspace never grants a right, and
+no command reads which ones are added
+([ADR 0011](adr/0011-workspaces-are-views.md)). Each route names its workspace
+or `core`, and the type check fails without it. Opening a screen moves the app
+to its workspace (`useWorkspace`).
+
+**Roles** sit underneath. Every profile is a learner; adding Teach adds the
+`instructor` role and adding Family adds `parent`. Removing the workspace
+leaves the role. The set lives in `local_identity.account_roles` (JSON array;
+always contains `learner`), and `domain::identity::normalize_roles` is the one
+place it is validated: it re-inserts `learner` whatever a caller sends.
 
 A supervised profile needs guardian approval for a remote model connection, a
 record destination and each organisation grant, including a skills-only grant.
@@ -217,13 +223,11 @@ A guardian can withdraw approval. Narrowing a share, stopping sync and
 revoking access take effect immediately. Approval queues stay on the devices
 that exchanged the request.
 
-- **Role vs. mode.** An account with the instructor role gets a
-  Learner↔Instructor **mode** switch (`active_mode` per-profile setting;
-  `useMode` composable; `Cmd/Ctrl+Shift+M`). Parent is a **role, not a mode**:
-  a parent keeps the learner home and navigation, with the guardian dashboard
-  added on top (`/guardian`). A single `router.beforeEach` guard enforces
-  `requiresInstructorMode` on `/instructor/*` and `requiresRole: 'parent'`
-  (checked against the role set via `hasRole`) on `/guardian/*`.
+- **Route rights.** A route that needs something says so in `meta.right`:
+  `author`, `teach` or `family` (`src/router/routeRights.ts`). `teach` also
+  admits somebody who helps on another person's course without the role. Without
+  the right, the person sees an explanation in place of the screen. This is
+  only for display; the command behind the screen makes the real check.
 - **Age gating.** Everybody provides a `birthdate` (ISO-8601, kept on-device and
   excluded from the public `SignedProfile`). Age is **recomputed** via
   `domain::identity::is_minor(birthdate, today)` on every unlock — never stored —
@@ -761,10 +765,10 @@ bundled taxonomy, goal templates and question banks and nothing else.
 | Join Requests | `/classrooms/:id/requests` | Review pending join requests |
 | Tutoring Index | `/tutoring` | Live tutoring sessions list |
 | Tutoring Session | `/tutoring/:id` | Active video/audio/screen session |
-| Interviews | `/interviews` | Instructor-only interview planning and local record list |
+| Interviews | `/interviews` | Interview planning and local record list, in the Hiring workspace |
 | Interview Session | `/interviews/:id` | Consent/preflight and live interview workspace |
 | Interview Review | `/interviews/:id/review` | Transcript, criteria coverage, summary, conclusion, and export |
-| Panel Seat | `/panel/:id` | An organisation's interview opened from a panelist's join link; no instructor mode needed |
+| Panel Seat | `/panel/:id` | An organisation's interview opened from a panelist's join link; works without the Hiring workspace |
 | Panel Review | `/panel/:id/review` | Interview review plus the scorecard sent to the organisation |
 | Interview Room | `/interview-room/:id` | The candidate's way into an interview held in Alexandria |
 | My Courses | `/dashboard/courses` | Enrolled courses, progress |

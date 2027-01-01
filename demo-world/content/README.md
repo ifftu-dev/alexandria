@@ -5,7 +5,7 @@ unlock import the nine full courses as profile-owned drafts using inline
 text and quizzes, plus Plugins Showcase. They install no plugins: each
 plugin installs when a course using it is enrolled in or one of its
 activities is opened. Existing course edits are preserved. The seven video tutorials and external
-placeholder media are excluded. **Instructor → My courses → Load example
+placeholder media are excluded. **Teach → My Courses → Load example
 courses** remains available to restore missing example drafts.
 Nothing in this source corpus is authoritative: there are no signed rows, identities,
 credentials, enrolments, opinions or governance records.
@@ -30,7 +30,7 @@ attribution, before redistributing or embedding any of these files.
 
 ## Plugins Showcase
 
-Open **Instructor → My courses → Load plugin showcase** to open or create the
+Open **Teach → My Courses → Load plugin showcase** to open or create the
 showcase draft and install its plugins. A fresh import includes twelve lessons
 and resolves each to its current bundled plugin. If an existing draft predates Workout Assist, add a
 plugin element and select **Workout Assist** in its editor.

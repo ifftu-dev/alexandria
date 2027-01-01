@@ -1,7 +1,7 @@
 # Assessment → credential → Cloud demo: setup
 
 Status: live
-Updated: 2026-12-30
+Updated: 2027-01-01
 
 The demo runs Alexandria and Alexandria Cloud side by side on one machine. It
 shows:
@@ -149,7 +149,7 @@ it, and stays on that device:
 
 | | Test-data picker | Instructor example loaders |
 |---|---|---|
-| Where | **Settings → Developer → Test data**, in published alphas on a test network, debug builds and `dev-seeding` builds | **Instructor → My courses**, in every build |
+| Where | **Settings → Developer → Test data**, in published alphas on a test network, debug builds and `dev-seeding` builds | **Teach → My Courses**, in every build |
 | Courses | Ten example courses, two video courses, seven tutorials | The ten example courses |
 | Discussions | Ten example threads with comments and votes, six prompt drafts | None |
 | Classes | Three classrooms you own, three example classes you have joined | None |
@@ -163,14 +163,14 @@ installed stay in their profile, with any edits.
 ### Sharing a seeded course with another device
 
 Seeded courses are ordinary drafts. To test distribution between devices, open
-one under **Instructor → My courses** and publish it with the normal signed
+one under **Teach → My Courses** and publish it with the normal signed
 publication flow. Connected devices then find it in their catalogue. Seeding a
 course, or opening it, never publishes it. Example threads and joined classes
 cannot be published.
 
 ### Instructor drafts and the plugin showcase
 
-Switch to **Instructor → My courses**. The example drafts (lessons,
+Add **Teach** in **Settings → Workspaces**, then open **Teach → My Courses**. The example drafts (lessons,
 quizzes and video clips) and Plugins Showcase are there once loaded.
 **Load example courses** and **Load plugin showcase**, in the dashed row at the
 foot of the list, add them; repeating an import keeps edits. Publishing uses the normal signed publication flow. Retired placeholder
@@ -351,7 +351,7 @@ keep their result.
 To take a copying report through, on councils with short waiting times:
 
 1. As Leo, publish "Sorting for Beginners". As Sana, publish "Algorithms, Step
-   by Step". Both are under **Instructor → My courses**, and both lessons in
+   by Step". Both are under **Teach → My Courses**, and both lessons in
    each share a sentence with the other course.
 2. As Sana, open Leo's course, choose **Report copying**, add the matching
    passages and send the report. Only the two authors can see it.

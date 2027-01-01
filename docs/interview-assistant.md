@@ -1,21 +1,21 @@
 # Interview Assistant
 
 Status: live
-Updated: 2026-12-06
+Updated: 2027-01-01
 
 > Local-first support for planning, conducting, transcribing, and reviewing
-> structured interviews — for instructors, and for panelists on an
+> structured interviews — for interviewers, and for panelists on an
 > organisation's interview held in Alexandria. The attributed transcript is the
 > durable record; raw audio and video are not recorded in the current release.
 
 ## Scope and status
 
-The interview assistant is available in Instructor mode at `/interviews`. It
+The interview assistant is the Hiring workspace, at `/interviews`. It
 reuses Alexandria's live tutoring transport and visual language while keeping
 the interview record in a separate, private data model. The same session and
 review pages also serve as a panel seat on an interview an organisation
 schedules in Alexandria Cloud (see [Panel seats](#panel-seats-on-an-organisations-interview));
-those live under `/panel` and do not need Instructor mode.
+those live under `/panel` and open without adding Hiring.
 
 The shipped workflow includes:
 

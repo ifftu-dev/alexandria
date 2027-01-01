@@ -16,5 +16,9 @@ Spec: Decisions 2, 12, 14; ADR 0011.
 
 ## Acceptance criteria
 
-- [ ] `scripts/check-docs.sh` passes.
+- [x] `scripts/check-docs.sh` passes.
 - [ ] Someone who has not seen the feature can open every workspace from the review notes alone.
+
+## Notes
+
+There is no demo account, because the app has no sign-in server. The review notes describe making a test profile instead. The second criterion needs somebody who has not seen the feature to follow [store-review-notes.md](../store-review-notes.md) in a release build.

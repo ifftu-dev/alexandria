@@ -1,7 +1,7 @@
 # Project Structure
 
 Status: live
-Updated: 2026-12-04
+Updated: 2027-01-01
 
 ## Top Level
 
@@ -24,7 +24,9 @@ Start with the [router](../src/router/index.ts) to find the page for a URL.
 Pages use [composables](../src/composables/) for shared state and call the
 backend through [useLocalApi](../src/composables/useLocalApi.ts).
 See the [frontend conventions](../src/AGENTS.md) for profile state, settings
-and shared controls.
+and shared controls. Menus, phone tabs, colours and start pages come from the
+[workspace registry](../src/workspaces/registry.ts); every route names the
+workspace it belongs to.
 
 ## Learning standards (SCORM, cmi5, xAPI)
 
