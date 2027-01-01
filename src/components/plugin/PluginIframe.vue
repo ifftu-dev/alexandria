@@ -23,7 +23,7 @@
  *        plugin's own files (no cross-plugin loads), no framed documents,
  *        nonce'd bootstrap;
  *      · the limits a policy cannot express (`content_limits.js`), and on
- *        macOS and iOS WebKit's own request rules (`webkit_network.rs`);
+ *        macOS and iOS WebKit's own request rules (`webkit_network`);
  *      · backend commands answer the app's own page only: the command bridge
  *        and its key are never set up in a frame, and the backend checks the
  *        caller (`src-tauri/src/command_gate.rs`);
