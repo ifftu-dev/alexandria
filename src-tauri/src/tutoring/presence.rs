@@ -1,18 +1,25 @@
 //! Room-scoped signed attendance leases. Observers never count as attendees.
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
 use ed25519_dalek::{Signature, VerifyingKey};
 use futures::StreamExt;
-use iroh_gossip::{Event, GossipSender, TopicId};
+use iroh::Endpoint;
+use iroh_gossip::{Event, Gossip, GossipSender, TopicId};
 use live::rooms::RoomTicket;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 
+use super::manager::CallManager;
+use super::media::MediaDevices;
 use crate::db::executor::DatabaseWorkload;
+use crate::jobs::ProfileJob;
+use crate::p2p::inbound::InboundDatabase;
 use crate::profile::scope::ProfileState;
 use crate::AppState;
 
@@ -139,6 +146,16 @@ pub(crate) fn register(conn: &Connection, id: &str, ticket: &str) -> Result<(), 
     Ok(())
 }
 
+/// Whether the profile has a session whose room presence should be attended.
+fn has_active_session(conn: &Connection) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM tutoring_sessions WHERE status='active' AND ticket IS NOT NULL)",
+        [],
+        |r| r.get(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
 pub(crate) async fn start(state: &AppState) -> Result<(), String> {
     let endpoint = state
         .content_node
@@ -150,91 +167,146 @@ pub(crate) async fn start(state: &AppState) -> Result<(), String> {
         .gossip()
         .await
         .ok_or("iroh gossip unavailable")?;
-    let db = crate::p2p::inbound::InboundDatabase::pin_on_first_use(
+    // Read before admission opens, so no command can record a session between
+    // this answer and the job's first wait.
+    let attending = {
+        let guard = state.db.lock().map_err(|e| e.to_string())?;
+        has_active_session(guard.as_ref().ok_or("database not initialized")?.conn())?
+    };
+    let db = InboundDatabase::pin_on_first_use(
         state.db_executor.clone(),
         state.profile_operations.clone(),
     );
-    let manager = state.tutoring.clone();
-    state.profile_operations.spawn_job(async move {
-        let mut subscriptions:HashMap<String,(GossipSender,bool,tokio::task::AbortHandle)>=HashMap::new();
-        let mut listeners=JoinSet::new();
-        let (tx,mut rx)=mpsc::channel::<Presence>(128);
-        let started=std::time::Instant::now();
-        let mut tick=tokio::time::interval(Duration::from_secs(10));
-        loop {
-            tokio::select! {
-                Some(p)=rx.recv()=> {
-                    let _=db.run("tutoring.presence",move|db|apply(db.conn(),&p)).await;
-                },
-                _=tick.tick()=> {
-                    let active=manager.status().await;
-                    let active_room=active.as_ref().and_then(|s|s.ticket.parse::<RoomTicket>().ok()).map(|t|room_id(&t));
-                    let active_id=active.as_ref().map(|s|s.session_id.clone());
-                    let reconcile_expiry=started.elapsed()>=Duration::from_secs(30);
-                    let rooms=db.run("tutoring.presence-rooms",move|db| {
-                        let conn=db.conn();
-                        // A profile waiting for its guardian is in no room.
-                        if !crate::outbound::active(conn)? {return Ok(None);}
-                        if let Some(id)=active_id {conn.execute("UPDATE tutoring_sessions SET last_occupied_at=unixepoch() WHERE id=?1 AND status='active'",[id]).map_err(|e|e.to_string())?;}
-                        let mut stmt=conn.prepare("SELECT id,ticket FROM tutoring_sessions WHERE status='active' AND ticket IS NOT NULL ORDER BY created_at DESC").map_err(|e|e.to_string())?;
-                        let rows=stmt.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).map_err(|e|e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;
-                        for (id,ticket) in &rows {
-                            if let Ok(parsed)=ticket.parse::<RoomTicket>() {conn.execute("UPDATE tutoring_sessions SET room_id=?2,last_occupied_at=COALESCE(last_occupied_at,unixepoch(created_at)) WHERE id=?1",params![id,room_id(&parsed)]).map_err(|e|e.to_string())?;}
-                        }
-                        if reconcile_expiry {expire(conn,chrono::Utc::now().timestamp())?;}
-                        let rows=rows.into_iter().filter(|(id,_)|conn.query_row("SELECT status='active' FROM tutoring_sessions WHERE id=?1",[id],|r|r.get::<_,bool>(0)).unwrap_or(false)).collect::<Vec<_>>();
-                        Ok(Some(rows))
-                    }).await;
-                    let Ok(rooms)=rooms else{continue};
-                    let Some(rooms)=rooms else {
-                        for (_,(_,_,task)) in subscriptions.drain() {task.abort();}
-                        if active.is_some() {
-                            if let Err(error)=manager.shutdown().await {log::warn!("tutoring: leaving the room: {error}");}
-                        }
-                        continue;
-                    };
-                    let wanted:std::collections::HashSet<String>=rooms.iter().filter_map(|(_,ticket)|ticket.parse::<RoomTicket>().ok()).map(|t|room_id(&t)).collect();
-                    subscriptions.retain(|room,(_,_,task)| {if wanted.contains(room) {true} else {task.abort();false}});
-                    for (_,ticket) in rooms {
-                        let Ok(parsed)=ticket.parse::<RoomTicket>() else{continue};
-                        let room=room_id(&parsed);
-                        if subscriptions.contains_key(&room) {continue;}
-                        let Ok(subscription)=gossip.subscribe(topic(&room),parsed.bootstrap).await else{continue};
-                        let (sender,mut receiver)=subscription.split();let tx=tx.clone();let observed=room.clone();
-                        let task=listeners.spawn(async move {
-                            while let Some(Ok(event))=receiver.next().await {
-                                if let Event::Received(message)=event {
-                                    if message.content.len()>2048 {continue;}
-                                    if let Ok(p)=serde_json::from_slice::<Presence>(&message.content) {
-                                        if validate(&p,&observed,chrono::Utc::now().timestamp()).is_ok() {let _=tx.try_send(p);}
-                                    }
-                                }
-                            }
-                        });
-                        subscriptions.insert(room,(sender,false,task));
+    state
+        .profile_operations
+        .spawn_job(
+            ProfileJob::TutoringPresence,
+            run(db, state.tutoring.clone(), endpoint, gossip, attending),
+        )
+        .await;
+    Ok(())
+}
+
+/// Attend the profile's active sessions, and rest while it has none: no timer
+/// and no query until the call manager records a session.
+async fn run<M: MediaDevices>(
+    db: InboundDatabase,
+    calls: Arc<CallManager<M>>,
+    endpoint: Endpoint,
+    gossip: Gossip,
+    mut attending: bool,
+) {
+    let started = Instant::now();
+    loop {
+        // The wake is stored when nothing waits for it, so a session recorded
+        // while `attend` was deciding to return is not missed.
+        if !attending {
+            calls.session_recorded().notified().await;
+        }
+        attend(&db, &calls, &endpoint, &gossip, started).await;
+        attending = false;
+    }
+}
+
+/// The profile's active sessions that have a room, newest first.
+fn active_rooms(conn: &Connection) -> Result<Vec<(String, String)>, String> {
+    let mut stmt = conn
+        .prepare("SELECT id,ticket FROM tutoring_sessions WHERE status='active' AND ticket IS NOT NULL ORDER BY created_at DESC")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
+}
+
+/// Heartbeat every ten seconds until no active session is left. Returning
+/// drops the room subscriptions and their listeners.
+async fn attend<M: MediaDevices>(
+    db: &InboundDatabase,
+    calls: &CallManager<M>,
+    endpoint: &Endpoint,
+    gossip: &Gossip,
+    started: Instant,
+) {
+    let mut subscriptions: HashMap<String, (GossipSender, bool, tokio::task::AbortHandle)> =
+        HashMap::new();
+    let mut listeners = JoinSet::new();
+    let (tx, mut rx) = mpsc::channel::<Presence>(128);
+    let mut tick = tokio::time::interval(Duration::from_secs(10));
+    loop {
+        tokio::select! {
+            Some(p)=rx.recv()=> {
+                let _=db.run("tutoring.presence",move|db|apply(db.conn(),&p)).await;
+            },
+            _=tick.tick()=> {
+                let active=calls.status().await;
+                let active_room=active.as_ref().and_then(|s|s.ticket.parse::<RoomTicket>().ok()).map(|t|room_id(&t));
+                let active_id=active.as_ref().map(|s|s.session_id.clone());
+                let reconcile_expiry=started.elapsed()>=Duration::from_secs(30);
+                let rooms=db.run("tutoring.presence-rooms",move|db| {
+                    let conn=db.conn();
+                    // A profile waiting for its guardian is in no room.
+                    if !crate::outbound::active(conn)? {return Ok((true,active_rooms(conn)?));}
+                    if let Some(id)=active_id {conn.execute("UPDATE tutoring_sessions SET last_occupied_at=unixepoch() WHERE id=?1 AND status='active'",[id]).map_err(|e|e.to_string())?;}
+                    let rows=active_rooms(conn)?;
+                    for (id,ticket) in &rows {
+                        if let Ok(parsed)=ticket.parse::<RoomTicket>() {conn.execute("UPDATE tutoring_sessions SET room_id=?2,last_occupied_at=COALESCE(last_occupied_at,unixepoch(created_at)) WHERE id=?1",params![id,room_id(&parsed)]).map_err(|e|e.to_string())?;}
                     }
-                    for (room,(sender,was_present,_)) in &mut subscriptions {
-                        let here=active_room.as_ref()==Some(room);
-                        if here || *was_present {
-                            if here {
-                                if let Some(active)=&active {
-                                    let peers=active.peers.iter().filter_map(|p|p.node_id.parse().ok()).collect();
-                                    let _=sender.join_peers(peers).await;
-                                }
-                            }
-                            let mut p=Presence{room:room.clone(),node:endpoint.id().to_string(),present:here,at:chrono::Utc::now().timestamp(),signature:String::new()};
-                            p.signature=hex::encode(endpoint.secret_key().sign(&bytes(&p)).to_bytes());
-                            if let Ok(json)=serde_json::to_vec(&p) {let _=sender.broadcast(Bytes::from(json)).await;}
-                            let _=db.run("tutoring.own-presence",move|db|apply(db.conn(),&p)).await;
-                        }
-                        *was_present=here;
+                    if reconcile_expiry {expire(conn,chrono::Utc::now().timestamp())?;}
+                    let rows=rows.into_iter().filter(|(id,_)|conn.query_row("SELECT status='active' FROM tutoring_sessions WHERE id=?1",[id],|r|r.get::<_,bool>(0)).unwrap_or(false)).collect::<Vec<_>>();
+                    Ok((false,rows))
+                }).await;
+                // A refused or failed read says nothing about sessions: stay awake and retry.
+                let Ok((waiting,rooms))=rooms else{continue};
+                if waiting {
+                    for (_,(_,_,task)) in subscriptions.drain() {task.abort();}
+                    if active.is_some() {
+                        if let Err(error)=calls.shutdown().await {log::warn!("tutoring: leaving the room: {error}");}
                     }
-                    while listeners.try_join_next().is_some() {}
                 }
+                // Stay awake for a session that outlasts the wait for a guardian.
+                if rooms.is_empty() {return;}
+                if waiting {continue;}
+                let wanted:std::collections::HashSet<String>=rooms.iter().filter_map(|(_,ticket)|ticket.parse::<RoomTicket>().ok()).map(|t|room_id(&t)).collect();
+                subscriptions.retain(|room,(_,_,task)| {if wanted.contains(room) {true} else {task.abort();false}});
+                for (_,ticket) in rooms {
+                    let Ok(parsed)=ticket.parse::<RoomTicket>() else{continue};
+                    let room=room_id(&parsed);
+                    if subscriptions.contains_key(&room) {continue;}
+                    let Ok(subscription)=gossip.subscribe(topic(&room),parsed.bootstrap).await else{continue};
+                    let (sender,mut receiver)=subscription.split();let tx=tx.clone();let observed=room.clone();
+                    let task=listeners.spawn(async move {
+                        while let Some(Ok(event))=receiver.next().await {
+                            if let Event::Received(message)=event {
+                                if message.content.len()>2048 {continue;}
+                                if let Ok(p)=serde_json::from_slice::<Presence>(&message.content) {
+                                    if validate(&p,&observed,chrono::Utc::now().timestamp()).is_ok() {let _=tx.try_send(p);}
+                                }
+                            }
+                        }
+                    });
+                    subscriptions.insert(room,(sender,false,task));
+                }
+                for (room,(sender,was_present,_)) in &mut subscriptions {
+                    let here=active_room.as_ref()==Some(room);
+                    if here || *was_present {
+                        if here {
+                            if let Some(active)=&active {
+                                let peers=active.peers.iter().filter_map(|p|p.node_id.parse().ok()).collect();
+                                let _=sender.join_peers(peers).await;
+                            }
+                        }
+                        let mut p=Presence{room:room.clone(),node:endpoint.id().to_string(),present:here,at:chrono::Utc::now().timestamp(),signature:String::new()};
+                        p.signature=hex::encode(endpoint.secret_key().sign(&bytes(&p)).to_bytes());
+                        if let Ok(json)=serde_json::to_vec(&p) {let _=sender.broadcast(Bytes::from(json)).await;}
+                        let _=db.run("tutoring.own-presence",move|db|apply(db.conn(),&p)).await;
+                    }
+                    *was_present=here;
+                }
+                while listeners.try_join_next().is_some() {}
             }
         }
-    }).await;
-    Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -289,5 +361,225 @@ mod tests {
         assert!(validate(&p, "room", 146).is_err());
         p.present = false;
         assert!(validate(&p, "room", 110).is_err());
+    }
+
+    use crate::db::executor::DatabaseExecutor;
+    use crate::db::Database;
+    use crate::profile::operations::ProfileOperations;
+    use crate::tutoring::call_kind::{record_session, CallKind};
+    use crate::tutoring::events::RecordedEvents;
+    use crate::tutoring::manager_tests::{request, Node};
+    use crate::tutoring::media::synthetic::SyntheticMedia;
+    use crate::tutoring::records::ProfileRecords;
+
+    /// An open profile with the presence job running on a loopback node.
+    struct Profile {
+        db: Arc<std::sync::Mutex<Option<Database>>>,
+        operations: ProfileOperations,
+        records: ProfileRecords,
+        calls: Arc<CallManager<SyntheticMedia>>,
+        node: Node,
+    }
+
+    impl Profile {
+        async fn open(sessions: &[&str]) -> Self {
+            let database = Database::open_in_memory().unwrap();
+            database.run_migrations().unwrap();
+            database
+                .conn()
+                .execute(
+                    "INSERT INTO local_identity (id,stake_address,payment_address) VALUES (1,'stake','pay')",
+                    [],
+                )
+                .unwrap();
+            for id in sessions {
+                insert_session(database.conn(), id);
+            }
+            let attending = has_active_session(database.conn()).unwrap();
+            let db = Arc::new(std::sync::Mutex::new(Some(database)));
+            let operations = ProfileOperations::default();
+            operations
+                .activate(async { Ok(()) }, async { Ok(()) })
+                .await
+                .unwrap();
+            let records = ProfileRecords {
+                executor: DatabaseExecutor::new(db.clone()),
+                profiles: operations.clone(),
+                session: operations.session().unwrap(),
+            };
+            let calls = Arc::new(CallManager::new(
+                SyntheticMedia::new(),
+                RecordedEvents::default(),
+            ));
+            let node = Node::bind(&iroh::address_lookup::memory::MemoryLookup::new()).await;
+            let network = node.network();
+            operations
+                .spawn_job(
+                    ProfileJob::TutoringPresence,
+                    run(
+                        InboundDatabase::pin_on_first_use(
+                            records.executor.clone(),
+                            operations.clone(),
+                        ),
+                        calls.clone(),
+                        network.endpoint,
+                        network.gossip,
+                        attending,
+                    ),
+                )
+                .await;
+            Self {
+                db,
+                operations,
+                records,
+                calls,
+                node,
+            }
+        }
+
+        fn with<T>(&self, work: impl FnOnce(&Connection) -> T) -> T {
+            work(self.db.lock().unwrap().as_ref().unwrap().conn())
+        }
+
+        /// Every pass of the job names the room of each active session, so a
+        /// session inserted behind its back shows whether a pass has run.
+        fn seen(&self, id: &str) -> bool {
+            self.with(|conn| {
+                conn.query_row(
+                    "SELECT room_id IS NOT NULL FROM tutoring_sessions WHERE id=?1",
+                    [id],
+                    |r| r.get(0),
+                )
+                .unwrap()
+            })
+        }
+
+        async fn until(&self, what: &str, done: impl Fn(&Self) -> bool) {
+            tokio::time::timeout(Duration::from_secs(10), async {
+                while !done(self) {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap_or_else(|_| panic!("not within one heartbeat: {what}"));
+        }
+    }
+
+    fn insert_session(conn: &Connection, id: &str) {
+        let ticket = RoomTicket::generate().to_string();
+        record_session(conn, id, id, &ticket, CallKind::Tutoring, None, false).unwrap();
+    }
+
+    /// Let heartbeats fall due on a paused clock. The database runs on its own
+    /// thread, which needs real time to answer.
+    async fn pass(heartbeats: u32) {
+        tokio::time::pause();
+        for _ in 0..heartbeats {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        tokio::time::resume();
+    }
+
+    #[tokio::test]
+    async fn a_profile_without_a_session_runs_no_presence_work() {
+        let profile = Profile::open(&[]).await;
+        profile.with(|conn| insert_session(conn, "unannounced"));
+        pass(60).await;
+        assert!(!profile.seen("unannounced"), "ten idle minutes, no pass");
+
+        profile.calls.session_recorded().notify_one();
+        profile
+            .until("the wake runs a pass", |p| p.seen("unannounced"))
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_session_created_while_resting_is_announced_within_one_heartbeat() {
+        let profile = Profile::open(&[]).await;
+        profile
+            .calls
+            .create_room(
+                request("Host", CallKind::Tutoring, None),
+                profile.node.network(),
+                &profile.records,
+            )
+            .await
+            .unwrap();
+        let host = profile.node.network().endpoint.id().to_string();
+        profile
+            .until("host is present", |p| {
+                p.with(|conn| {
+                    conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM tutoring_presence WHERE node_id=?1 AND present)",
+                        [&host],
+                        |r| r.get(0),
+                    )
+                    .unwrap()
+                })
+            })
+            .await;
+        profile.calls.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_restored_session_is_attended_until_it_ends() {
+        let profile = Profile::open(&["restored"]).await;
+        profile
+            .until("the restored session", |p| p.seen("restored"))
+            .await;
+        profile.with(|conn| {
+            conn.execute("UPDATE tutoring_sessions SET status='ended'", [])
+                .unwrap()
+        });
+        pass(3).await;
+        profile.with(|conn| insert_session(conn, "unannounced"));
+        pass(60).await;
+        assert!(!profile.seen("unannounced"), "resting again");
+    }
+
+    #[tokio::test]
+    async fn a_profile_waiting_for_its_guardian_is_in_no_room_until_activated() {
+        let profile = Profile::open(&["restored"]).await;
+        let activation = |state: &'static str| {
+            profile.with(|conn| {
+                conn.execute("UPDATE local_identity SET activation_state=?1", [state])
+                    .unwrap()
+            })
+        };
+        profile.until("attending", |p| p.seen("restored")).await;
+        activation("pending_guardian");
+        pass(3).await;
+        profile.with(|conn| insert_session(conn, "while-waiting"));
+        pass(60).await;
+        assert!(!profile.seen("while-waiting"));
+
+        activation("active");
+        pass(2).await;
+        profile
+            .until("the sessions it still has", |p| p.seen("while-waiting"))
+            .await;
+    }
+
+    #[tokio::test]
+    async fn locking_stops_the_job_resting_or_attending() {
+        for sessions in [&[][..], &["active"][..]] {
+            let profile = Profile::open(sessions).await;
+            for id in sessions {
+                profile.until("attending", |p| p.seen(id)).await;
+            }
+            let jobs = profile.operations.clone();
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                profile.operations.lock(async move {
+                    jobs.stop_jobs().await;
+                    Ok(())
+                }),
+            )
+            .await
+            .expect("locking does not wait for a wake")
+            .unwrap();
+            assert_eq!(Arc::strong_count(&profile.calls), 1, "the job is gone");
+        }
     }
 }

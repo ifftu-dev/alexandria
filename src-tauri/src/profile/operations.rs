@@ -5,12 +5,16 @@ use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 
 use super::scope::{ProfileLease, ProfileSession};
+use crate::jobs::{logged, ProfileJob};
 
 #[derive(Clone, Default)]
 pub(crate) struct ProfileOperations {
     gate: Arc<Mutex<Phase>>,
     jobs: Arc<Mutex<JoinSet<()>>>,
     admission: super::scope::Admission,
+    /// Every job started, in order.
+    #[cfg(test)]
+    started: Arc<std::sync::Mutex<Vec<ProfileJob>>>,
 }
 
 #[derive(Default, PartialEq, Eq, Debug)]
@@ -136,8 +140,20 @@ impl ProfileOperations {
         .map_err(|e| format!("profile handover failed: {e}"))?
     }
 
-    pub(crate) async fn spawn_job(&self, job: impl Future<Output = ()> + Send + 'static) {
-        self.jobs.lock().await.spawn(job);
+    /// Run `work` until it ends or the profile locks.
+    pub(crate) async fn spawn_job(
+        &self,
+        job: ProfileJob,
+        work: impl Future<Output = ()> + Send + 'static,
+    ) {
+        #[cfg(test)]
+        self.started.lock().expect("started jobs").push(job);
+        self.jobs.lock().await.spawn(logged(job, work));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn started_jobs(&self) -> Vec<ProfileJob> {
+        self.started.lock().expect("started jobs").clone()
     }
 
     pub(crate) async fn stop_jobs(&self) {
@@ -444,7 +460,7 @@ mod tests {
         let operations = ProfileOperations::default();
         let (owner, mut released) = oneshot::channel::<()>();
         operations
-            .spawn_job(async move {
+            .spawn_job(ProfileJob::Fixture, async move {
                 let _owner = owner;
                 std::future::pending::<()>().await;
             })
@@ -463,7 +479,9 @@ mod tests {
     #[tokio::test]
     async fn interrupted_job_cleanup_keeps_unjoined_handles() {
         let operations = ProfileOperations::default();
-        operations.spawn_job(std::future::pending::<()>()).await;
+        operations
+            .spawn_job(ProfileJob::Fixture, std::future::pending::<()>())
+            .await;
         {
             let mut cleanup = Box::pin(operations.stop_jobs());
             assert!(futures::poll!(&mut cleanup).is_pending());

@@ -1,6 +1,6 @@
 # 04 The assistant connection opens on first grant
 
-Triage: ready-for-agent
+Triage: ready-for-human
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/app-size-and-background-spec.md
@@ -16,8 +16,8 @@ Spec: Solution, second point.
 
 ## Acceptance criteria
 
-- [ ] Test: a fresh profile has no socket file and no listener.
-- [ ] Test: granting access opens it without a restart; revoking the last grant closes it.
+- [x] Test: a fresh profile has no socket file and no listener.
+- [x] Test: granting access opens it without a restart; revoking the last grant closes it.
 - [ ] Connecting a real assistant still works on macOS and Linux.
 
 ## Pointers

@@ -1,6 +1,6 @@
 # 05 Approved list of background jobs
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/app-size-and-background-spec.md
@@ -16,9 +16,9 @@ Spec: Solution, third point.
 
 ## Acceptance criteria
 
-- [ ] A new job without a variant does not compile.
-- [ ] Test: opening a fresh profile starts exactly the listed jobs.
-- [ ] `src-tauri/src/AGENTS.md` says how to add one.
+- [x] A new job without a variant does not compile.
+- [x] Test: opening a fresh profile starts exactly the listed jobs.
+- [x] `src-tauri/src/AGENTS.md` says how to add one.
 
 ## Pointers
 

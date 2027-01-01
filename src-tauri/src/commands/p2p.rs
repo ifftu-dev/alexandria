@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::crypto::wallet;
 use crate::db::executor::DatabaseWorkload;
 use crate::diag;
+use crate::jobs::ProfileJob;
 use crate::p2p::device_id;
 use crate::p2p::inbound::{self, InboundDatabase};
 use crate::p2p::network::{self, derive_libp2p_keypair};
@@ -242,7 +243,7 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
     // Spawn the heavy work (node startup + event loop) in a background task.
     state
         .profile_operations
-        .spawn_job(async move {
+        .spawn_job(ProfileJob::P2pStart, async move {
             diag::log("p2p_bg: background task started");
 
             // Double-check: another call may have started the node while we waited
@@ -264,7 +265,7 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
             let publisher = app_for_events.clone();
             let catalog_db = inbound_db.clone();
             operations
-                .spawn_job(async move {
+                .spawn_job(ProfileJob::ReleaseAnnouncer, async move {
                     while subscriptions.recv().await.is_some() {
                         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
                         let _ = subscriptions.try_recv();
@@ -280,13 +281,15 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
                 inbound::gossip_ingest(inbound_db.clone(), move |event, session| {
                     event.emit(&app_events, session)
                 });
-            operations.spawn_job(gossip_dispatcher).await;
+            operations
+                .spawn_job(ProfileJob::GossipDispatcher, gossip_dispatcher)
+                .await;
             let app_for_guardian = app_for_events.clone();
             let operations_for_sync = operations.clone();
 
             // Spawn event consumer
             operations
-                .spawn_job(async move {
+                .spawn_job(ProfileJob::P2pEvents, async move {
                     while let Some(event) = event_rx.recv().await {
                         match event {
                             crate::p2p::types::P2pEvent::CatalogSubscriber => {
@@ -453,7 +456,7 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
 
                 let registry_db = inbound_db.clone();
                 operations
-                    .spawn_job(async move {
+                    .spawn_job(ProfileJob::RelayIssuerRefresh, async move {
                         // Resolve chain endpoints in its own job; no
                         // database work spans the chain round-trip.
                         let endpoints = match registry_db
@@ -513,7 +516,7 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
 
             let review_db = inbound_db.clone();
             operations
-                .spawn_job(async move {
+                .spawn_job(ProfileJob::ReviewTermsRecovery, async move {
                     if crate::p2p::review_delivery::recover_pending_terms(review_db, review_content)
                         .await
                         .is_err()
@@ -535,23 +538,29 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
                 Ok(node) => {
                     if let Some(link) = discovery.link().await {
                         operations
-                            .spawn_job(node.content_while_active(
-                                inbound_db.clone(),
-                                link,
-                                CONTENT_RECHECK,
-                            ))
+                            .spawn_job(
+                                ProfileJob::ContentExchange,
+                                node.content_while_active(
+                                    inbound_db.clone(),
+                                    link,
+                                    CONTENT_RECHECK,
+                                ),
+                            )
                             .await;
                     }
                     *node_slot = Some(node);
                     diag::log(&format!("p2p_bg: node started with PeerId: {peer_id}"));
                     operations
-                        .spawn_job(crate::classroom::sync::run(
-                            inbound_db.clone(),
-                            p2p_node.clone(),
-                            sync_keystore,
-                            sync_classrooms,
-                            app_for_events.clone(),
-                        ))
+                        .spawn_job(
+                            ProfileJob::ClassroomSync,
+                            crate::classroom::sync::run(
+                                inbound_db.clone(),
+                                p2p_node.clone(),
+                                sync_keystore,
+                                sync_classrooms,
+                                app_for_events.clone(),
+                            ),
+                        )
                         .await;
                 }
                 Err(e) => {

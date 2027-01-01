@@ -15,7 +15,10 @@ pub struct StudioRuntime {
     /// its addresses were pinned, and the client.
     pub decisions: Mutex<Option<(u64, i64, std::time::Instant, alexandria_decisions::Client)>>,
     pub grants: Mutex<alexandria_studio::grants::Grants>,
-    pub broker_available: AtomicBool,
+    /// The assistant listener, present while a grant is live. Opened, closed
+    /// and replaced only under the write side of `broker_gate`.
+    #[cfg(all(desktop, unix))]
+    pub broker: tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
     pub broker_gate: tokio::sync::RwLock<()>,
     pub epoch: AtomicU64,
     pub blocked: AtomicBool,
@@ -28,7 +31,8 @@ impl Default for StudioRuntime {
         Self {
             decisions: Mutex::new(None),
             grants: Mutex::new(alexandria_studio::grants::Grants::default()),
-            broker_available: AtomicBool::new(false),
+            #[cfg(all(desktop, unix))]
+            broker: tokio::sync::Mutex::new(None),
             broker_gate: tokio::sync::RwLock::new(()),
             epoch: AtomicU64::new(0),
             blocked: AtomicBool::new(true),

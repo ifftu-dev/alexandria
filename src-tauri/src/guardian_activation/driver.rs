@@ -8,6 +8,7 @@ use chrono::Utc;
 use tauri::{Emitter, Manager};
 
 use crate::db::executor::{DatabaseExecutor, DatabaseWorkload};
+use crate::jobs::{spawn_app_job, AppJob};
 use crate::p2p::guardian::{self as proto, GuardianResponse};
 use crate::profile::scope::{ProfileLease, ProfileSession};
 
@@ -229,7 +230,7 @@ async fn attempt(
 
 /// Run the pacer for as long as the app runs.
 pub fn spawn<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
-    tauri::async_runtime::spawn(async move {
+    spawn_app_job(AppJob::GuardianPairing, async move {
         loop {
             let Some(pacer) = app.try_state::<Pacer>() else {
                 tokio::time::sleep(Duration::from_secs(1)).await;

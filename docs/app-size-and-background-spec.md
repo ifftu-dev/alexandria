@@ -40,7 +40,7 @@ Settled with the owner on 2026-12-31.
 - `media_bytes` is also read by `dev_seeds.rs`, `dev_seed_reset.rs` and tests. Seeding and reset need only the hash and size. Debug builds read clips from `demo-world/` on disk.
 - The fetched clip goes into the profile's content store, so the video player, its range requests and peer sharing work as they do now.
 - `tutoring/presence.rs` runs one 10-second loop. Wait on a notification instead while there is no row with `status = 'active'` and a ticket; creating, joining and restoring a session wake it. The 10-second heartbeat is unchanged while a session is active, and so is expiry 30 seconds after start.
-- `commands/studio_mcp.rs::start` binds the socket at launch. Grants live in memory only, so bind it at the first grant and close it when the last one is revoked.
+- `commands/studio_mcp.rs::start` binds the socket at launch. Grants live in memory only, so bind it at the first grant and close it when the last one is revoked. A last grant that expires instead closes it the next time settings loads the access list, or when the profile locks.
 - Profile jobs start through `ProfileOperations::spawn_job`. Give it a `ProfileJob` enum argument. The enum's variants, each with one line on what it does when idle, are the approved list.
 - `scripts/ci/app_sizes.py` already measures sizes. Keep it as telemetry and add a separate check against `scripts/ci/size-limits.json`, for artifacts the build itself produces. Sizes that Apple reports later cannot gate a build.
 
