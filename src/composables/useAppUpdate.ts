@@ -12,9 +12,9 @@ const { invoke } = useLocalApi()
  * In-app auto-update flow (desktop only).
  *
  * The Rust side owns the entire check/download/verify/install pipeline via
- * `check_desktop_update` and `install_desktop_update` (requiring both Tauri's
- * minisign signature and a detached SLH-DSA-SHA2-192s signature over the
- * downloaded bytes before calling install). This composable is the frontend
+ * `check_desktop_update` and `install_desktop_update` (requiring Tauri's
+ * minisign signature and two detached SLH-DSA-SHA2-192s signatures, over the
+ * downloaded bytes and over their version and platform, before calling install). This composable is the frontend
  * half: a silent check on launch that surfaces a banner when an update is
  * available, plus a manual "Check for updates" control in Settings. Nothing
  * downloads or installs without the user asking.
@@ -162,8 +162,8 @@ async function checkForUpdate(opts: { silent?: boolean } = {}): Promise<void> {
 }
 
 /**
- * Download the pending update (verified by Rust against both minisign and the
- * detached SLH-DSA-SHA2-192s signature) and install it, then relaunch into the
+ * Download the pending update (verified by Rust against minisign and both
+ * detached SLH-DSA-SHA2-192s signatures) and install it, then relaunch into the
  * new version.
  */
 async function downloadAndInstall(): Promise<void> {
