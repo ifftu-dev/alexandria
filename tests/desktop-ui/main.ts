@@ -256,13 +256,17 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const surfaces = motionBackend({
     tour: params.has('tour'),
     tourSeen: params.get('tourSeen')?.split(',').filter(Boolean) ?? [],
-    guardian: params.get('mode') === 'guardian',
+    // `?workspace=` is the open one; `?workspaces=` lists every one added here.
+    guardian: params.get('workspace') === 'family',
+    workspace: params.get('workspace') ?? undefined,
+    roles: params.get('roles')?.split(','),
+    workspaces: params.get('workspaces')?.split(',').filter(Boolean),
     developerBuild: params.has('developer'), publishedTestData: params.has('testData'), previewPack: params.get('previewPack'),
     callKind,
     inCall: params.get('call') !== 'off',
     theme: params.get('theme') === 'dark' ? 'dark' : 'light',
     locale: isAppLocale(requestedLocale) ? requestedLocale : 'en',
-    instructor: params.get('mode') === 'instructor',
+    instructor: params.get('workspace') === 'teach',
     motion: motion === 'system' || motion === 'reduced' || motion === 'off' ? motion : undefined,
     persistSettingsKey: params.get('persistSettings') === '1' ? 'alexandria-fixture-settings' : null,
     chatEntry: params.get('chatEntry') ?? undefined,
@@ -386,12 +390,12 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     unregisterCallback: (id: number) => callbacks.delete(id),
   } })
   const { useProfiles } = await import('@/composables/useProfiles')
-  const { useSettings } = await import('@/composables/useSettings')
   const { useAccountStatus } = await import('@/composables/useAccountStatus')
   const { useNotifications } = await import('@/composables/useNotifications')
   const { getProfileSessionToken } = await import('@/composables/profileSession')
   await useProfiles().initialize()
-  await Promise.all([useSettings().initialize(), useAccountStatus().refreshAccountStatus(), useNotifications().init()])
+  const { initAppearanceFromSettings } = await import('@/composables/useAppearance')
+  await Promise.all([initAppearanceFromSettings(), useAccountStatus().refreshAccountStatus(), useNotifications().init()])
   if (motion) (await import('@/composables/useMotion')).initMotion()
   if (params.has('arrival')) (await import('@/composables/useArrival')).useArrival().begin()
   const page = { render: () => h('p', 'Fixture page') }
@@ -434,12 +438,13 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
       ] : [],
       { path: '/network', name: 'network-status', component: page },
       { path: '/interview-call/:id', name: 'interview-call', component: () => import('@/pages/tutoring/Session.vue') },
+      { path: '/interviews', name: 'interviews', component: () => import('@/pages/interviews/Index.vue') },
       { path: '/interviews/:id', name: 'interview-session', component: () => import('@/pages/interviews/Session.vue') },
       { path: '/panel/:id', name: 'panel-session', component: () => import('@/pages/interviews/Session.vue') },
     ] : [],
     { path: '/learning/notebook', name: 'learner-notebook', component: () => import('@/pages/learn/LearnerNotebook.vue') },
     { path: '/learn/:id', name: 'learn', component: () => import('@/pages/learn/Player.vue') },
-    { path: '/settings/:section?', name: 'settings', component: () => import('@/pages/Settings.vue') },
+    { path: '/settings/:section?/:cid?', name: 'settings', component: () => import('@/pages/Settings.vue') },
     { path: '/chat-host', component: () => import('./ChatFixture.vue'), props: { host: true } },
     { path: '/chat', component: () => import('./ChatFixture.vue') },
     { path: '/tutoring/:id', name: 'tutoring-session', component: () => import('@/pages/tutoring/Session.vue') },
@@ -471,6 +476,11 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/notifications', component: () => import('@/pages/Notifications.vue') },
     { path: '/:pathMatch(.*)*', component: page },
   ] })
+  // Each screen belongs to the same workspace, and needs the same right, as in the app.
+  const { default: appRouter } = await import('@/router')
+  for (const route of router.getRoutes()) {
+    Object.assign(route.meta, appRouter.resolve(route.path.replace(/:\w+\??/g, 'x')).meta)
+  }
   await router.push(initialPath)
   if (usesAppLayout) {
     const { default: AppLayout } = await import('@/layouts/AppLayout.vue')

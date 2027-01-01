@@ -1,3 +1,5 @@
+import type { PairedDevice } from './usePairedWorkspaces'
+import { useWorkspace } from './useWorkspace'
 import { computed, ref } from 'vue'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useP2P } from '@/composables/useP2P'
@@ -275,12 +277,12 @@ export function useSyncBackup() {
   }
 
   async function generatePairingCode(): Promise<string> {
-    return invoke<string>('pairing_generate_code')
+    return invoke<string>('pairing_generate_code', { workspaces: useWorkspace().extras.value })
   }
 
-  async function acceptPairingCode(code: string): Promise<SyncResultWithOutcomes> {
+  async function acceptPairingCode(code: string): Promise<SyncResultWithOutcomes & { device: PairedDevice }> {
     partialSyncError.value = null
-    const res = await invoke<SyncResultWithOutcomes>('pairing_accept_code', { code })
+    const res = await invoke<SyncResultWithOutcomes & { device: PairedDevice }>('pairing_accept_code', { code, workspaces: useWorkspace().extras.value })
     syncResult.value = res
     const postRefresh = await Promise.allSettled([
       refreshCore(),

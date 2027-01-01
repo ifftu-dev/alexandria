@@ -491,7 +491,7 @@ pub async fn chat_start_run(
     let task = run::Run::new(begun, db, source, sink, slot).titled_by(titles);
     state
         .profile_operations
-        .spawn_job(async move {
+        .spawn_job(crate::jobs::ProfileJob::ChatAnswer, async move {
             let _ = lease.run_until_closed(task.drive()).await;
         })
         .await;

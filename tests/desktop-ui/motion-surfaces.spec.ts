@@ -9,7 +9,7 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
 
     await expectPressFeedback(page, sidebar.getByRole('button', { name: 'Goals', exact: true }), mode)
     await expect(page.locator('output')).toHaveText('/goals')
-    await expectPressFeedback(page, page.getByRole('radio', { name: 'Learner' }), mode)
+    await expectPressFeedback(page, sidebar.getByTestId('sidebar-add-workspace'), mode)
 
     await page.getByRole('button', { name: 'Open search' }).click()
     const search = page.getByRole('dialog', { name: /search/i })
@@ -41,7 +41,7 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
 
 for (const mode of ['System', 'Reduced', 'Off'] as const) {
   test(`navigation selection indicators follow the motion setting (${mode})`, async ({ page }) => {
-    await open(page)
+    await open(page, '/home', ['teach'])
     await setMode(page, mode)
     const sidebar = page.locator('aside')
     const goals = sidebar.getByRole('button', { name: 'Goals', exact: true })
@@ -51,18 +51,17 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
     if (mode !== 'System') expect(await indicator(goals)).toBe('1')
     await expect.poll(() => indicator(goals)).toBe('1')
 
-    const instructor = page.getByRole('radio', { name: 'Instructor' })
-    expectMotion(await motionAfter(instructor, page.getByRole('radiogroup')), mode)
-    await expect(instructor).toHaveAttribute('aria-checked', 'true')
-    await expect.poll(() => indicator(instructor)).toBe('1')
-    await expect(page.locator('output')).toHaveText('/instructor')
+    const teach = sidebar.getByTestId('sidebar-workspace-teach')
+    await teach.click()
+    await expect(teach).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.locator('output')).toHaveText('/instructor/courses')
 
     await page.setViewportSize({ width: 390, height: 844 })
-    const tabs = page.locator('nav').filter({ has: page.getByRole('button', { name: 'Courses' }) }).last()
-    const courses = tabs.getByRole('button', { name: 'Courses' })
-    expectMotion(await motionAfter(courses, tabs), mode)
-    await expect(courses).toHaveAttribute('aria-current', 'page')
-    if (mode !== 'System') expect(await indicator(courses)).toBe('1')
+    const tabs = page.locator('nav').filter({ has: page.getByRole('button', { name: 'Inbox' }) }).last()
+    const inbox = tabs.getByRole('button', { name: 'Inbox' })
+    expectMotion(await motionAfter(inbox, tabs), mode)
+    await expect(inbox).toHaveAttribute('aria-current', 'page')
+    if (mode !== 'System') expect(await indicator(inbox)).toBe('1')
   })
 }
 

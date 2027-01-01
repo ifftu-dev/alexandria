@@ -58,6 +58,10 @@
       "assistants": {
         "label": "助手访问",
         "desc": "可读取此个人资料的外部 AI 助手"
+      },
+      "workspaces": {
+        "label": "工作区",
+        "desc": "学习、教学、家庭和招聘"
       }
     }
   },
@@ -162,9 +166,9 @@
       "nav-forward": "前进",
       "focus-search": "聚焦搜索框",
       "switch-profile": "切换用户",
-      "toggle-mode": "切换学员/讲师模式",
       "shortcuts-help": "显示键盘快捷键",
-      "toggle-chat": "打开或关闭聊天"
+      "toggle-chat": "打开或关闭聊天",
+      "next-workspace": "前往下一个工作区"
     },
     "input": {
       "shortcutsSyncNote": "会为此配置文件在你的各设备间同步。",
@@ -420,7 +424,6 @@
     "sourceDefault": "默认",
     "sourceProfileSync": "配置文件覆盖 · 已同步",
     "sourceProfileDevice": "配置文件覆盖 · 此设备",
-    "roleBadge": "角色：{role}",
     "matchingSettings": "匹配的设置",
     "openSection": "打开分组",
     "protectedBadge": "受保护",
@@ -437,7 +440,6 @@
     "title": "导航",
     "subtitle": "分别自定义移动端底部标签页和桌面端侧边栏。所有页面始终可以访问。启用同步后，桌面端布局会同步到已配对的桌面设备，移动端布局会同步到已配对的移动设备。",
     "deviceScopeNote": "导航布局按设备类型（桌面端或移动端）同步。",
-    "roleContext": "正在编辑以下角色的布局：{role}",
     "mobileTitle": "移动端底部栏",
     "mobileDesc": "选择 3 到 5 个标签。“更多”始终保持在最后，以确保所有页面都可访问。“首页”为可选项。",
     "activeTabs": "已启用标签 ({count}/5)",
@@ -452,11 +454,8 @@
     "addTab": "添加到栏中",
     "removeTab": "移至“更多”",
     "desktopTitle": "桌面端侧边栏与顶栏",
-    "desktopDesc": "重新排序或隐藏侧边栏项目、控制可折叠分区、将快捷方式固定到顶栏，并选择默认启动页。",
+    "desktopDesc": "重新排序或隐藏侧边栏项目，并将快捷方式固定到顶栏。",
     "sidebarItems": "侧边栏页面",
-    "sidebarSections": "侧边栏分区",
-    "sectionTutoring": "辅导预览",
-    "sectionClassrooms": "班级预览",
     "sectionSkillGraph": "迷你技能图谱",
     "showItem": "显示",
     "hideItem": "隐藏",
@@ -465,19 +464,20 @@
     "topbarDesc": "最多可将 4 个页面固定到桌面端顶栏以便一键访问。",
     "pinAction": "固定",
     "unpinAction": "已固定",
-    "landingTitle": "默认启动页",
-    "landingDesc": "选择解锁此个人资料后 Alexandria 打开的页面。",
-    "landingAuto": "自动（角色默认）",
+    "landingTitle": "启动页",
+    "landingDesc": "选择此工作区首先打开的页面。",
+    "landingAuto": "自动",
     "saveChanges": "保存布局",
     "cancelChanges": "取消",
     "undoChanges": "撤销上次保存",
-    "resetRoleDefault": "重置为角色默认",
     "savedBanner": "已保存导航布局。",
     "unsavedChanges": "你有未保存的导航更改。",
     "saveError": "无法保存导航布局：{msg}",
     "dragHandle": "拖动 {label}",
     "swapAction": "交换",
-    "swapHint": "已有 5 个标签页时，从“更多”中将项目拖到活动标签页上即可交换。"
+    "swapHint": "已有 5 个标签页时，从“更多”中将项目拖到活动标签页上即可交换。",
+    "lockedFirst": "始终在最前",
+    "resetWorkspace": "重置“{name}”"
   },
   "appearance": {
     "title": "外观与无障碍",
@@ -495,7 +495,8 @@
       "magenta": "品红",
       "electric": "电光蓝",
       "orange": "橙色",
-      "black": "黑色"
+      "black": "黑色",
+      "teal": "蓝绿色"
     },
     "densityLabel": "界面密度",
     "densityHint": "仅应用于此设备。",

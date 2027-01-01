@@ -18,7 +18,6 @@ import { resolveGoalBadge } from '@/utils/goalBadge'
 import { useGoals } from '@/composables/useGoals'
 import { courseServesGoal, useHomeFocus } from '@/composables/useHomeFocus'
 import { usePhoneShell } from '@/composables/usePhoneLayout'
-import { useMode } from '@/composables/useMode'
 import HomeQuickActions from '@/components/HomeQuickActions.vue'
 import HomeArrival from '@/components/onboarding/HomeArrival.vue'
 import { useArrival } from '@/composables/useArrival'
@@ -63,9 +62,8 @@ const { startContentSync, completeContentSync, failContentSync } = useContentSyn
 const { isMobilePlatform } = usePlatform()
 const { goals, pathFor } = useGoals()
 // Teaching impact means nothing to someone who has not taken the instructor role.
-const { isInstructorMode, isGuardianMode } = useMode()
 const phone = usePhoneShell()
-const compactHome = computed(() => phone.value && isMobilePlatform && !isInstructorMode.value && !isGuardianMode.value)
+const compactHome = computed(() => phone.value && isMobilePlatform)
 const pickingGoal = ref(false)
 const { isInstructor, isParent } = useAccountStatus()
 const {
@@ -607,7 +605,7 @@ async function loadHome() {
         </p>
       </div>
       <div v-if="!focusLayout" class="flex shrink-0 items-center gap-2">
-        <HomeQuickActions :teaching="isInstructorMode" :compact="compactHome" />
+        <HomeQuickActions :compact="compactHome" />
         <button
           type="button"
           class="pressable grid size-11 place-items-center rounded-xl border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground md:size-10"
@@ -1028,13 +1026,6 @@ async function loadHome() {
           <p class="mt-1 text-xs text-muted-foreground">
             {{ $t('dashboard.home.courses.emptyBody') }}
           </p>
-          <router-link
-            v-if="isInstructor && isInstructorMode"
-            to="/instructor/composer/new?kind=course"
-            class="inline-flex items-center mt-4 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary-hover transition-colors"
-          >
-            {{ $t('dashboard.home.courses.create') }}
-          </router-link>
         </div>
 
         <MotionList

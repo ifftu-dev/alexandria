@@ -294,7 +294,8 @@ const WHILE_WAITING: &[&str] = &[
 
 /// The settings a waiting profile can change, which its holding screens and
 /// onboarding write: its language, how the app looks and moves, whether its
-/// recovery phrase was written down, and the goals picked at the start.
+/// recovery phrase was written down, and the goals and workspaces picked at the
+/// start. A workspace changes the menu and grants nothing.
 const SETTINGS_WHILE_WAITING: &[&str] = &[
     "user.language",
     "ui.dismissed_locale_notices",
@@ -309,6 +310,7 @@ const SETTINGS_WHILE_WAITING: &[&str] = &[
     "ui.haptics",
     "security.recovery_phrase_backed_up",
     "learner.targets",
+    crate::settings::registry::WORKSPACES_KEY,
 ];
 
 /// Refuse to change setting `key` on a profile that waits for its guardian,

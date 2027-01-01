@@ -1,0 +1,65 @@
+{
+  "title": "Espacios",
+  "menuLabel": "Espacios y menú",
+  "add": "Añadir un espacio",
+  "addDesc": "Enseña, acompaña a un niño o contrata",
+  "addNamed": "Añadir {name}",
+  "waiting": "nada pendiente | {count} pendiente | {count} pendientes",
+  "changeFailed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
+  "learn": {
+    "name": "Aprender",
+    "desc": "Cursos, sesiones en vivo, metas, habilidades y credenciales"
+  },
+  "teach": {
+    "name": "Enseñar",
+    "desc": "Crea cursos, imparte clases y revisa trabajos"
+  },
+  "family": {
+    "name": "Familia",
+    "desc": "Sigue el aprendizaje de tus hijos y planifica la semana"
+  },
+  "hiring": {
+    "name": "Contratación",
+    "desc": "Haz entrevistas y evalúa candidatos"
+  },
+  "offer": {
+    "title": "¿Mantener {name} en tu menú?",
+    "body": "Esta pantalla es parte de {name}. Puedes usarla de todos modos.",
+    "decline": "No, gracias"
+  },
+  "unavailable": {
+    "title": "Esta pantalla es parte de {name}",
+    "author": "Añade {name} para crear cursos y tutoriales aquí.",
+    "teach": "Añade {name} para revisar trabajos e impartir clases aquí.",
+    "family": "Añade {name} para vincular a un niño y seguir su aprendizaje aquí."
+  },
+  "pending": {
+    "submissions": "ninguna entrega por revisar | {count} entrega por revisar | {count} entregas por revisar",
+    "joinRequests": "ninguna solicitud para unirse a una clase | {count} solicitud para unirse a una clase | {count} solicitudes para unirse a una clase",
+    "childRequests": "ninguna petición de tus hijos | {count} petición de tus hijos | {count} peticiones de tus hijos",
+    "interviews": "ninguna entrevista abierta | {count} entrevista abierta | {count} entrevistas abiertas"
+  },
+  "settings": {
+    "intro": "Añade lo que usas. Tu trabajo se conserva si quitas un espacio.",
+    "note": "Los espacios se eligen en cada dispositivo. Sus colores y menús te acompañan en todos.",
+    "customize": "Personalizar",
+    "customizeNamed": "Personalizar {name}",
+    "alwaysOn": "Siempre activo",
+    "back": "Todos los espacios",
+    "pointer": "Menús, pestañas y página inicial de cada espacio",
+    "highlightPointer": "Cada espacio tiene el suyo, en Espacios"
+  },
+  "remove": {
+    "title": "¿Quitar {name} de este dispositivo?",
+    "confirm": "Quitar",
+    "open": "Abrir",
+    "teach": "Seguirás recibiendo avisos de trabajos nuevos. Tus cursos, clases y borradores se conservan, y los estudiantes pueden seguir usándolos.",
+    "family": "Seguirás recibiendo avisos cuando un hijo te necesite. Se conservan los hijos vinculados y el plan familiar.",
+    "hiring": "Seguirás recibiendo avisos de entrevistas y podrás abrirlas desde ahí. Todas se conservan."
+  },
+  "pairing": {
+    "title": "¿Añadir aquí también tus espacios?",
+    "body": "Tu otro dispositivo los tiene. Elige cuáles quieres en este. Los cambios posteriores se quedan en el dispositivo donde los hagas.",
+    "confirm": "Listo"
+  }
+}

@@ -10,7 +10,6 @@ import {
   type SettingPolicyView,
 } from './useSettings'
 import { useAccountStatus } from './useAccountStatus'
-import { useMode } from './useMode'
 
 export type SettingsTier = 'essentials' | 'advanced' | 'all'
 
@@ -200,7 +199,6 @@ export function isSettingInTier(entry: SettingEntry, tier: SettingsTier): boolea
 export function useSettingsHub() {
   const { entries, cacheGeneration, resetSettingsBulk, undoSettingsBulkReset } = useSettings()
   const { isInstructor, isParent } = useAccountStatus()
-  const { isInstructorMode } = useMode()
 
   const tierSetting = useSetting<string>('settings.view_tier')
   const favoritesSetting = useSetting<string[]>('settings.favorites')
@@ -235,12 +233,6 @@ export function useSettingsHub() {
     const raw = favoritesSetting.ref.value
     if (!Array.isArray(raw)) return []
     return raw.filter((x): x is string => typeof x === 'string' && x.length > 0)
-  })
-
-  const roleLabel = computed<'instructor' | 'guardian' | 'learner'>(() => {
-    if (isInstructorMode.value) return 'instructor'
-    if (isParent.value) return 'guardian'
-    return 'learner'
   })
 
   const visibleEntries = computed<SettingEntry[]>(() =>
@@ -374,7 +366,6 @@ export function useSettingsHub() {
     favorites,
     onlyFavorites,
     onlyChanged,
-    roleLabel,
     visibleEntries,
     changedEntries,
     bulkResettableChangedEntries,

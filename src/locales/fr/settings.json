@@ -58,6 +58,10 @@
       "assistants": {
         "label": "Accès des assistants",
         "desc": "Assistants IA externes pouvant lire ce profil"
+      },
+      "workspaces": {
+        "label": "Espaces",
+        "desc": "Apprendre, enseigner, famille et recrutement"
       }
     }
   },
@@ -162,9 +166,9 @@
       "nav-forward": "Aller en avant",
       "focus-search": "Placer le curseur dans la recherche",
       "switch-profile": "Changer d’utilisateur",
-      "toggle-mode": "Basculer apprenant/formateur",
       "shortcuts-help": "Afficher les raccourcis clavier",
-      "toggle-chat": "Ouvrir ou fermer le chat"
+      "toggle-chat": "Ouvrir ou fermer le chat",
+      "next-workspace": "Passer à l’espace suivant"
     },
     "input": {
       "shortcutsSyncNote": "Synchronisé sur vos appareils pour ce profil.",
@@ -420,7 +424,6 @@
     "sourceDefault": "Par défaut",
     "sourceProfileSync": "Personnalisation du profil · Synchronisé",
     "sourceProfileDevice": "Personnalisation du profil · Cet appareil",
-    "roleBadge": "Rôle : {role}",
     "matchingSettings": "Paramètres correspondants",
     "openSection": "Ouvrir la section",
     "protectedBadge": "Protégé",
@@ -437,7 +440,6 @@
     "title": "Navigation",
     "subtitle": "Personnalisez séparément les onglets de la barre inférieure sur mobile et la barre latérale sur ordinateur. Toutes les destinations restent accessibles. Lorsque la synchronisation est activée, les dispositions sur ordinateur se synchronisent avec les ordinateurs associés et celles sur mobile avec les appareils mobiles associés.",
     "deviceScopeNote": "La disposition de la navigation se synchronise par type d’appareil (ordinateur ou mobile).",
-    "roleContext": "Modification de la disposition pour : {role}",
     "mobileTitle": "Barre inférieure mobile",
     "mobileDesc": "Choisissez de 3 à 5 onglets. Plus reste toujours en dernier afin que chaque destination reste accessible. Accueil est facultatif.",
     "activeTabs": "Onglets actifs ({count}/5)",
@@ -452,11 +454,8 @@
     "addTab": "Ajouter à la barre",
     "removeTab": "Déplacer vers Plus",
     "desktopTitle": "Barre latérale et barre supérieure de bureau",
-    "desktopDesc": "Réorganisez ou masquez les éléments de la barre latérale, contrôlez les sections repliables, épinglez des raccourcis dans la barre supérieure et choisissez votre page d’accueil.",
+    "desktopDesc": "Réorganisez ou masquez les éléments de la barre latérale et épinglez des raccourcis dans la barre supérieure.",
     "sidebarItems": "Destinations de la barre latérale",
-    "sidebarSections": "Sections de la barre latérale",
-    "sectionTutoring": "Aperçus du tutorat",
-    "sectionClassrooms": "Aperçus des classes",
     "sectionSkillGraph": "Mini graphe de compétences",
     "showItem": "Afficher",
     "hideItem": "Masquer",
@@ -465,19 +464,20 @@
     "topbarDesc": "Épinglez jusqu’à 4 destinations dans la barre supérieure de bureau pour un accès en un clic.",
     "pinAction": "Épingler",
     "unpinAction": "Épinglé",
-    "landingTitle": "Page d’accueil par défaut",
-    "landingDesc": "Choisissez la page qu’Alexandria ouvre après le déverrouillage de ce profil.",
-    "landingAuto": "Automatique (par défaut selon le rôle)",
+    "landingTitle": "Page d’accueil",
+    "landingDesc": "Choisissez ce qui s’ouvre en premier dans cet espace.",
+    "landingAuto": "Automatique",
     "saveChanges": "Enregistrer la disposition",
     "cancelChanges": "Annuler",
     "undoChanges": "Annuler le dernier enregistrement",
-    "resetRoleDefault": "Réinitialiser selon le rôle",
     "savedBanner": "Disposition de navigation enregistrée.",
     "unsavedChanges": "Vous avez des modifications de navigation non enregistrées.",
     "saveError": "Impossible d’enregistrer la disposition de navigation : {msg}",
     "dragHandle": "Faire glisser {label}",
     "swapAction": "Échanger",
-    "swapHint": "Avec 5 onglets, faites glisser un élément depuis Plus sur un onglet actif pour les échanger."
+    "swapHint": "Avec 5 onglets, faites glisser un élément depuis Plus sur un onglet actif pour les échanger.",
+    "lockedFirst": "Toujours en premier",
+    "resetWorkspace": "Réinitialiser {name}"
   },
   "appearance": {
     "title": "Apparence et accessibilité",
@@ -495,7 +495,8 @@
       "magenta": "Magenta",
       "electric": "Bleu électrique",
       "orange": "Orange",
-      "black": "Noir"
+      "black": "Noir",
+      "teal": "Bleu canard"
     },
     "densityLabel": "Densité de l’interface",
     "densityHint": "S’applique uniquement à cet appareil.",

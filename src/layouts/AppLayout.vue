@@ -8,7 +8,10 @@ import { useRoute } from 'vue-router'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
 import { useInterviews } from '@/composables/useInterviews'
 import { usePlatform } from '@/composables/usePlatform'
-import { useMode } from '@/composables/useMode'
+import { useWorkspace } from '@/composables/useWorkspace'
+import { hasRouteRight } from '@/router/routeRights'
+import WorkspaceOffer from '@/components/workspaces/WorkspaceOffer.vue'
+import ScreenUnavailable from '@/components/workspaces/ScreenUnavailable.vue'
 import { useSettings, useSetting } from '@/composables/useSettings'
 import { useHistoryRestore } from '@/composables/useHistoryRestore'
 import { useSettleIn } from '@/composables/useMotion'
@@ -84,9 +87,18 @@ const sidebarCollapsed = computed({
   },
 })
 
-// Mode/role drive the accent strip on the shell (see main.css
-// `[data-mode]` / `[data-role]`) so the active surface is obvious.
-const { mode, isGuardianMode } = useMode()
+// The screen decides the workspace, and with it the colour, menu and tabs.
+const { current: workspace, added, follow, offerDeclined } = useWorkspace()
+const { ready: settingsReady } = useSettings()
+watch([() => route.name, settingsReady, added], () => {
+  if (settingsReady.value && route.meta.workspace) follow(route.meta)
+}, { immediate: true })
+const allowed = computed(() => hasRouteRight(route.meta.right))
+const offered = computed(() => {
+  const owner = route.meta.workspace
+  if (!settingsReady.value || !owner || owner === 'core' || added.value.includes(owner)) return null
+  return allowed.value && !isImmersiveRoute.value && !offerDeclined(owner) ? owner : null
+})
 
 onMounted(() => useSettings().initialize())
 
@@ -100,8 +112,7 @@ function toggleSidebar() {
     class="flex flex-col h-full overflow-hidden bg-background"
     :class="fullScreenTask && route.name !== 'learn' ? 'full-screen-task' : 'safe-area-top safe-area-lr'"
     :data-phone-shell="(phone && !fullScreenTask) || undefined"
-    :data-mode="mode === 'instructor' ? 'instructor' : undefined"
-    :data-role="isGuardianMode ? 'parent' : undefined"
+    :data-workspace="workspace"
   >
     <!-- Topbar — spans full width above everything -->
     <AppTopBar v-if="!fullScreenTask" :sidebar-collapsed="sidebarCollapsed" @toggle-sidebar="toggleSidebar" @tour="tour?.start()" />
@@ -128,7 +139,9 @@ function toggleSidebar() {
           <div v-if="phoneSearchAsk" class="mb-4 hidden phone:block">
             <PhoneSearchAsk />
           </div>
-          <slot />
+          <WorkspaceOffer v-if="offered" :id="offered" :key="offered" />
+          <ScreenUnavailable v-if="!allowed && route.meta.right && route.meta.workspace !== 'core'" :id="route.meta.workspace" :right="route.meta.right" />
+          <slot v-else />
         </div>
       </main>
 

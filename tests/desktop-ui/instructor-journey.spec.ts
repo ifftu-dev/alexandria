@@ -11,10 +11,8 @@ test.beforeAll(async ({}, info) => {
   executable = await buildReviewHost()
 })
 
-async function enterInstructor(page: Page, phone: boolean) {
-  await page.goto('/home')
-  if (phone) await page.getByRole('button', { name: /account menu/i }).click()
-  await page.getByRole('radio', { name: /instructor/i }).click()
+async function enterInstructor(page: Page) {
+  await page.goto('/instructor/courses')
   await expect(page).toHaveURL(/\/instructor(?:\/courses)?$/)
 }
 
@@ -37,8 +35,8 @@ for (const width of [390, 1280]) {
       const { course, ta: staffDid } = await host.ready
       for (const role of ['author', 'learner', 'ta'] as const) pages.push(await reviewPage(browser, width, role, host))
       const [author, learner, ta] = pages as [Page, Page, Page]
-      await enterInstructor(author, phone)
-      const coursesNav = (phone ? author.locator('nav') : author.locator('aside')).getByText('My Courses', { exact: true })
+      await enterInstructor(author)
+      const coursesNav = phone ? author.getByTestId('mobile-tab-instructor-courses') : author.locator('aside').getByText('My Courses', { exact: true })
       await coursesNav.click()
       await author.getByRole('link', { name: 'Field botany', exact: true }).click()
       await author.getByRole('button', { name: /Curriculum/ }).first().click()
@@ -81,7 +79,7 @@ for (const width of [390, 1280]) {
       await expect(activity.locator('#list')).toContainText('Submitted · completion pending')
       await host.call('learner', 'reconnect')
       await expect.poll(() => host.call('ta', 'course_staff_list_my_courses'), { timeout: 30_000 }).toEqual(expect.arrayContaining([expect.objectContaining({ course_id: course })]))
-      await enterInstructor(ta, phone)
+      await enterInstructor(ta)
       await expect.poll(() => host.call('ta', 'instructor_inbox'), { timeout: 30_000 }).toHaveLength(1)
       await ta.goto('/instructor/inbox')
       await ta.getByRole('link', { name: /Claim and open/ }).click()

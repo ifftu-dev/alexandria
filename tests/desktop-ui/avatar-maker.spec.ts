@@ -15,6 +15,7 @@ async function toLook(page: Page) {
   await page.getByRole('textbox', { name: 'Year', exact: true }).fill('2014')
   await page.getByRole('textbox', { name: 'Username' }).fill('asha_rao')
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('button', { name: 'Skip', exact: true }).click()
 }
 
 for (const size of sizes) {

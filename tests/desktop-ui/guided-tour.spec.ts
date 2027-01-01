@@ -10,7 +10,7 @@ const open = async (page: Page, query: string, width: number, height: number, th
   await page.goto(`/tests/desktop-ui/?screen=app-layout&call=off&persistSettings=1&tour=1&covers&started&theme=${theme}${query}`)
 }
 
-/** A later, previously unseen mode retains its nonblocking invitation. */
+/** A workspace added later retains its nonblocking invitation. */
 async function takeTour(page: Page) {
   await expect(page.getByTestId('tour-offer')).toBeVisible()
   await expect(page.getByTestId('tour-layer')).toHaveCount(0)
@@ -31,8 +31,8 @@ for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] 
     await open(page, '&path=/tutoring', width, height, theme)
     const card = page.getByTestId('tour-card')
     await expect(page.getByTestId('tour-chooser')).toBeVisible()
-    await page.getByTestId('tour-start-learner').click()
-    const total = width === 360 ? 9 : 7
+    await page.getByTestId('tour-start-learn').click()
+    const total = width === 360 ? 9 : 8
     await expect(card).toContainText('1 of ' + total)
     await expect(card).toContainText('Pick up where you left off')
     await expect.poll(() => page.evaluate(() => (window as unknown as { appLayoutFixture: { path: () => string } }).appLayoutFixture.path())).toBe('/home')
@@ -56,7 +56,7 @@ for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] 
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
     await page.getByTestId('tour-done').click()
     await expect(page.getByTestId('tour-layer')).toHaveCount(0)
-    await expect.poll(() => seenSetting(page)).toBe('["learner"]')
+    await expect.poll(() => seenSetting(page)).toBe('["learn"]')
 
     await page.reload()
     await expect(page.getByRole('button', { name: /Account menu for/ })).toBeVisible()
@@ -82,19 +82,19 @@ for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] 
 }
 
 for (const [width, height] of [[360, 800], [1280, 860]] as const) {
-  test(`instructor tour is offered the first time in Instructor mode at ${width}px`, async ({ page }) => {
-    await open(page, '&mode=instructor&tourSeen=learner&path=/instructor', width, height)
+  test(`Teach tour is offered the first time Teach is open at ${width}px`, async ({ page }) => {
+    await open(page, '&workspace=teach&tourSeen=learn&path=/instructor', width, height)
     const card = page.getByTestId('tour-card')
     await takeTour(page)
     await expect(card).toContainText('Start something new')
     await expect(card).toContainText('1 of 6')
     await expectCardInView(page, width)
     await page.getByTestId('tour-skip').click()
-    await expect.poll(() => seenSetting(page)).toBe('["learner","instructor"]')
+    await expect.poll(() => seenSetting(page)).toBe('["learn","teach"]')
   })
 
-  test(`guardian tour shows children, planner, alerts and the switch at ${width}px`, async ({ page }) => {
-    await open(page, '&mode=guardian&tourSeen=learner&path=/guardian', width, height)
+  test(`Family tour shows children, planner, alerts and the way back at ${width}px`, async ({ page }) => {
+    await open(page, '&workspace=family&tourSeen=learn&path=/guardian', width, height)
     const card = page.getByTestId('tour-card')
     await takeTour(page)
     await expect(card).toContainText('My children')
@@ -107,13 +107,13 @@ for (const [width, height] of [[360, 800], [1280, 860]] as const) {
       titles.push((await card.locator('h2, h3').first().textContent())?.trim() ?? '')
     }
     expect(titles).toContain('Alerts')
-    expect(titles[titles.length - 1]).toBe('Your own learning')
+    expect(titles[titles.length - 1]).toBe('Back to learning')
     expect(titles.join()).not.toContain('Sentinel')
   })
 }
 
-test('the tour is skipped once seen in that mode', async ({ page }) => {
-  await open(page, '&tourSeen=learner&path=/home', 1280, 860)
+test('the tour is skipped once seen in that workspace', async ({ page }) => {
+  await open(page, '&tourSeen=learn&path=/home', 1280, 860)
   await expect(page.getByTestId('quick-actions')).toBeVisible()
   await page.waitForTimeout(1500)
   await expect(page.getByTestId('tour-layer')).toHaveCount(0)
@@ -121,7 +121,7 @@ test('the tour is skipped once seen in that mode', async ({ page }) => {
 })
 
 for (const [width, height] of [[360, 800], [1280, 860]] as const) {
-  test(`first login shows only permitted modes and remembers Skip, at ${width}px`, async ({ page }) => {
+  test(`first login shows only the workspaces added and remembers Skip, at ${width}px`, async ({ page }) => {
     await open(page, '&path=/home', width, height)
     const offer = page.getByTestId('tour-chooser')
     await expect(offer).toContainText("who sees when you're online")
@@ -132,11 +132,12 @@ for (const [width, height] of [[360, 800], [1280, 860]] as const) {
     for (const button of await offer.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await page.waitForTimeout(1500)
     await expect(page.getByTestId('tour-layer')).toHaveCount(0)
-    await expect(page.getByTestId('tour-start-guardian')).toHaveCount(0)
-    await expect(page.getByTestId('tour-start-instructor')).toBeVisible()
+    await expect(page.getByTestId('tour-start-learn')).toBeVisible()
+    await expect(page.getByTestId('tour-start-teach')).toHaveCount(0)
+    await expect(page.getByTestId('tour-start-family')).toHaveCount(0)
     await page.getByTestId('tour-dismiss').click()
     await expect(offer).toHaveCount(0)
-    await expect.poll(() => seenSetting(page)).toBe('["learner"]')
+    await expect.poll(() => seenSetting(page)).toBe('["learn"]')
     await page.reload()
     await expect(page.getByRole('button', { name: /Account menu for/ })).toBeVisible()
     await page.waitForTimeout(1500)
@@ -162,17 +163,17 @@ test('first Home opens one chooser and keeps the arrival actions after Skip', as
 })
 
 for (const [width, height] of [[360, 800], [1280, 860]] as const) {
-  test(`first login can switch from Guardian to Instructor at ${width}px`, async ({ page }) => {
-    await open(page, '&mode=guardian&path=/guardian', width, height)
+  test(`first login can start in another workspace at ${width}px`, async ({ page }) => {
+    await open(page, '&workspace=family&workspaces=teach,family&path=/guardian', width, height)
     const dialog = page.getByRole('dialog').filter({ has: page.getByTestId('tour-chooser') })
     await expect(dialog).toBeVisible()
-    for (const id of ['learner', 'guardian', 'instructor']) {
+    for (const id of ['learn', 'family', 'teach']) {
       await expect(dialog.getByTestId('tour-start-' + id)).toBeVisible()
     }
-    await dialog.getByTestId('tour-start-instructor').click()
+    await dialog.getByTestId('tour-start-teach').click()
     await expect(page.getByTestId('tour-card')).toContainText('Start something new')
     await expect(page.getByTestId('tour-offer')).toHaveCount(0)
     await page.getByTestId('tour-skip').click()
-    await expect.poll(() => seenSetting(page)).toBe('["instructor"]')
+    await expect.poll(() => seenSetting(page)).toBe('["teach"]')
   })
 }

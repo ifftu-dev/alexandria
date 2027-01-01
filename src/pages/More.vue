@@ -7,13 +7,18 @@ import HubHeader from '@/components/hub/HubHeader.vue'
 import HubList from '@/components/hub/HubList.vue'
 import HubRow from '@/components/hub/HubRow.vue'
 import { useNotifications } from '@/composables/useNotifications'
-import ModeSwitcher from '@/components/layout/ModeSwitcher.vue'
-import { getDestination, permittedDestinations, useNavigationLayout } from '@/composables/useNavigationLayout'
+import WorkspaceIcon from '@/components/workspaces/WorkspaceIcon.vue'
+import { useLivePendingCounts, useWorkspacePending } from '@/composables/useWorkspacePending'
+import { ADD_WORKSPACE_ICON, WORKSPACE_IDS, WORKSPACES } from '@/workspaces/registry'
+import { destinationsFor, getDestination, useNavigationLayout } from '@/composables/useNavigationLayout'
 
 const { t } = useI18n()
 const router = useRouter()
 const { unread } = useNotifications()
-const { moreDestinations, activeRole, isInstructor } = useNavigationLayout()
+const { moreDestinations, current, added, open, startPath } = useNavigationLayout()
+const others = computed(() => added.value.filter((id) => id !== current.value))
+const { counts } = useWorkspacePending()
+useLivePendingCounts(() => '/more')
 
 interface Item { id: string, path: string, label: string, detail: string, icon: string }
 
@@ -36,7 +41,7 @@ const account = computed<Item[]>(() => [
   ...pick(new Set(['settings'])),
   { id: 'help', path: '/safety/help', label: t('nav.userMenu.helpSafety'), detail: '', icon: HELP_ICON },
 ])
-const others = computed(() => {
+const rest = computed(() => {
   const placed = new Set([...notifications.value, ...featured.value, ...learning.value, ...account.value].map((item) => item.id))
   return waiting.value.filter((item) => !placed.has(item.id))
 })
@@ -44,7 +49,7 @@ const others = computed(() => {
 // Finding covers every destination, including those a tab already reaches.
 const query = ref('')
 const shortcuts = computed<Item[]>(() => {
-  if (activeRole.value !== 'learner') return []
+  if (current.value !== 'learn') return []
   const learn = getDestination('learn')!
   const live = getDestination('live')!
   return [
@@ -56,7 +61,7 @@ const shortcuts = computed<Item[]>(() => {
 })
 const everything = computed<Item[]>(() => [
   ...shortcuts.value,
-  ...permittedDestinations(activeRole.value, isInstructor.value).filter((d) => d.id !== 'more').map(describe),
+  ...destinationsFor(current.value).filter((d) => d.id !== 'more').map(describe),
   ...account.value.filter((item) => item.id !== 'settings'),
 ])
 const matches = computed(() => {
@@ -78,12 +83,11 @@ const matches = computed(() => {
         size="sm"
         class="min-h-11"
         data-testid="more-customize-btn"
-        @click="router.push('/settings/personalization?group=navigation')"
+        @click="router.push(`/settings/workspaces/${current}`)"
       >
         {{ t('nav.more.customizeAction') }}
       </AppButton>
     </HubHeader>
-    <ModeSwitcher />
 
     <input
       v-model="query"
@@ -104,6 +108,21 @@ const matches = computed(() => {
     <template v-else>
       <HubList v-if="notifications.length">
         <HubRow v-for="item in notifications" :key="item.id" :to="item.path" :title="unread ? t('notifications.bellUnread', { count: unread }) : item.label" :detail="item.detail" :icon="item.icon" :data-testid="`more-card-${item.id}`" />
+      </HubList>
+
+      <HubList :title="t('workspaces.title')" data-testid="more-workspaces">
+        <HubRow
+          v-for="ws in others"
+          :key="ws"
+          :to="startPath(ws)"
+          :title="t(WORKSPACES[ws].nameKey)"
+          :detail="counts[ws] ? t('workspaces.waiting', { count: counts[ws] }, counts[ws]) : t(WORKSPACES[ws].descKey)"
+          :data-testid="`more-workspace-${ws}`"
+          @click="open(ws)"
+        >
+          <template #lead><WorkspaceIcon :id="ws" tile /></template>
+        </HubRow>
+        <HubRow v-if="added.length < WORKSPACE_IDS.length" to="/settings/workspaces" :title="t('workspaces.add')" :detail="t('workspaces.addDesc')" :icon="ADD_WORKSPACE_ICON" data-testid="more-add-workspace" />
       </HubList>
 
       <!-- Discussions and Community, side by side -->
@@ -132,8 +151,8 @@ const matches = computed(() => {
         <HubRow v-for="item in learning" :key="item.id" :to="item.path" :title="item.label" :detail="item.detail" :icon="item.icon" :data-testid="`more-card-${item.id}`" />
       </HubList>
 
-      <HubList v-if="others.length" :title="t('nav.more.destinations')" data-testid="more-destinations">
-        <HubRow v-for="item in others" :key="item.id" :to="item.path" :title="item.label" :detail="item.detail" :icon="item.icon" :data-testid="`more-card-${item.id}`" />
+      <HubList v-if="rest.length" :title="t('nav.more.destinations')" data-testid="more-destinations">
+        <HubRow v-for="item in rest" :key="item.id" :to="item.path" :title="item.label" :detail="item.detail" :icon="item.icon" :data-testid="`more-card-${item.id}`" />
       </HubList>
 
       <HubList :title="t('nav.more.accountAndTools')" data-testid="more-tools">

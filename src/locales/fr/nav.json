@@ -4,7 +4,6 @@
     "opinions": "Discussions",
     "community": "Communauté",
     "skills": "Compétences",
-    "skillsAndCredentials": "Compétences et certifications",
     "goals": "Objectifs",
     "dashboard": "Tableau de bord",
     "myCourses": "Mes cours",
@@ -22,11 +21,14 @@
     "opportunities": "Opportunités",
     "planner": "Planning",
     "learn": "Apprendre",
-    "live": "En direct"
+    "live": "En direct",
+    "courses": "Cours",
+    "credentials": "Certifications",
+    "skillsAndCredentials": "Compétences et certifications"
   },
   "more": {
     "title": "Plus",
-    "subtitle": "Toutes les destinations et tous les outils disponibles pour votre rôle actuel.",
+    "subtitle": "Tout ce que vous pouvez ouvrir d’autre ici.",
     "featured": "Explorer et communauté",
     "destinations": "Autres destinations",
     "accountAndTools": "Compte et outils",
@@ -83,13 +85,6 @@
     "ended": "Terminée",
     "cancelled": "Annulée"
   },
-  "mode": {
-    "ariaLabel": "Mode actif",
-    "learner": "Apprenant",
-    "instructor": "Instructeur",
-    "learnerHint": "Mode apprenant — suivez des cours et obtenez des justificatifs",
-    "instructorHint": "Mode instructeur — créez des cours et relisez les travaux"
-  },
   "topbar": {
     "expandSidebar": "Développer la barre latérale",
     "collapseSidebar": "Réduire la barre latérale",
@@ -99,10 +94,6 @@
     "openSearch": "Ouvrir la recherche",
     "searchPlaceholder": "Rechercher des compétences, cours, groupes communautaires…",
     "alpha": "Alpha",
-    "instructorMode": "Mode instructeur",
-    "instructorModeHint": "Vous êtes en mode instructeur — vous créez et relisez, vous n'apprenez pas",
-    "guardian": "Tuteur",
-    "guardianHint": "Compte tuteur — supervise l'apprentissage de vos enfants",
     "searchOrAsk": "Cherchez ou demandez ce que vous voulez"
   },
   "prerelease": {

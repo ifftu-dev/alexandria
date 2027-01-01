@@ -43,6 +43,8 @@ vi.mock('@/composables/useProfiles', () => ({
   useProfiles: () => ({
     activeProfileId: activeProfileIdRef,
   }),
+  onProfileReady: () => () => {},
+  onProfileLocked: () => () => {},
 }))
 
 vi.mock('@/composables/useSettings', () => ({

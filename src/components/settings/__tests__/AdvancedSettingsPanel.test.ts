@@ -6,16 +6,12 @@ import type { BulkResetOutcome, BulkUndoOutcome, SettingEntry } from '@/composab
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>(),
   listen: vi.fn<(event: string, callback: () => Promise<void>) => Promise<() => void>>(),
-  isInstructorMode: { value: false },
   isInstructor: { value: false },
   isParent: { value: false },
 }))
 
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
-vi.mock('@/composables/useMode', () => ({
-  useMode: () => ({ isInstructorMode: ref(mocks.isInstructorMode.value) }),
-}))
 vi.mock('@/composables/useAccountStatus', () => ({
   useAccountStatus: () => ({
     isInstructor: ref(mocks.isInstructor.value),
@@ -179,7 +175,6 @@ describe('AdvancedSettingsPanel policy enforcement', () => {
     vi.resetModules()
     store = buildEntries()
     mocks.isInstructor.value = false
-    mocks.isInstructorMode.value = false
     mocks.isParent.value = false
     mocks.listen.mockReset().mockResolvedValue(() => {})
     mocks.invoke.mockReset().mockImplementation(async (cmd, args) => {

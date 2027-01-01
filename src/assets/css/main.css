@@ -85,8 +85,6 @@
 
   /* Mode accents — instructor surface (amber) and guardian/parent role (teal).
      Drive the topbar strip + badges so the active surface is unmistakable. */
-  --mode-instructor-accent: rgb(180, 83, 9);
-  --mode-guardian-accent: rgb(13, 148, 136);
 
   /* Skill atlas fields: nine colours, each readable as text on cards. A field
      takes the colour of its atlas slot modulo nine (see atlasPresentation.ts). */
@@ -276,6 +274,19 @@
   --app-ring: rgb(251, 191, 36);
 }
 
+:root[data-accent="teal"] {
+  --app-primary: rgb(15, 118, 110);
+  --app-primary-hover: rgb(17, 94, 89);
+  --app-accent: rgb(15, 118, 110);
+  --app-ring: rgb(13, 148, 136);
+}
+.dark[data-accent="teal"] {
+  --app-primary: rgb(45, 212, 191);
+  --app-primary-hover: rgb(94, 234, 212);
+  --app-accent: rgb(45, 212, 191);
+  --app-ring: rgb(45, 212, 191);
+}
+
 :root[data-accent="rose"] {
   --app-primary: rgb(225, 29, 72);
   --app-primary-hover: rgb(190, 18, 60);
@@ -433,6 +444,36 @@
   --app-ring: #f4f4f5;
 }
 
+/* Each highlight's ink, for a workspace's icon while another workspace is open. */
+:root {
+  --tint-indigo: rgb(79, 70, 229);
+  --tint-emerald: rgb(5, 150, 105);
+  --tint-amber: rgb(180, 83, 9);
+  --tint-teal: rgb(15, 118, 110);
+  --tint-rose: rgb(225, 29, 72);
+  --tint-sky: rgb(2, 132, 199);
+  --tint-violet: rgb(124, 58, 237);
+  --tint-lime: #536f00;
+  --tint-magenta: #af025d;
+  --tint-electric: #3f01fb;
+  --tint-orange: #ae3700;
+  --tint-black: #000000;
+}
+.dark {
+  --tint-indigo: rgb(129, 140, 248);
+  --tint-emerald: rgb(52, 211, 153);
+  --tint-amber: rgb(251, 191, 36);
+  --tint-teal: rgb(45, 212, 191);
+  --tint-rose: rgb(251, 113, 133);
+  --tint-sky: rgb(56, 189, 248);
+  --tint-violet: rgb(167, 139, 250);
+  --tint-lime: #c0fe04;
+  --tint-magenta: #ff5e9d;
+  --tint-electric: #708aff;
+  --tint-orange: #ff7e53;
+  --tint-black: #f4f4f5;
+}
+
 /* Light mode, bright highlights: selected things are filled with the
       highlight and labelled in its foreground, instead of ink on a pale tint. */
 :root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) {
@@ -467,11 +508,6 @@
   :root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .settings-nav-item--active .settings-nav-icon {
     background-color: color-mix(in srgb, var(--on-fill) 10%, transparent);
   }
-}
-/* Top bar mode switcher: the Learner segment. */
-:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .mode-switcher-btn--active-learner {
-  --selection-background: var(--fill);
-  color: var(--on-fill);
 }
 /* Phone tab bar: the active tab's icon sits in a filled pill; label in text colour. */
 :root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .tab-item[aria-current="page"] {
@@ -1806,20 +1842,6 @@ select optgroup {
    classes here. */
 .anim-3s { animation-duration: 3s; }
 .anim-2s-reverse { animation-duration: 2s; animation-direction: reverse; }
-
-/* =========================================
-   Mode indicator strip
-   A slim accent band across the very top of the app shell so the
-   active surface (instructor mode / guardian role) is unmistakable.
-   ========================================= */
-
-[data-mode='instructor'] {
-  box-shadow: inset 0 3px 0 0 var(--mode-instructor-accent);
-}
-
-[data-role='parent'] {
-  box-shadow: inset 0 3px 0 0 var(--mode-guardian-accent);
-}
 
 /* The device preference is resolved before mount and shared with imperative effects. */
 :root[data-motion='reduced'] *:not([data-progress]), :root[data-motion='off'] *:not([data-progress]),

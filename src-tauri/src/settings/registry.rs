@@ -169,6 +169,11 @@ pub struct SettingEntry {
     pub policy: super::policy::SettingPolicyView,
 }
 
+/// The workspaces picked while setting up, which a profile may write before its
+/// guardian has activated it. For deciding that only: nothing outside this
+/// module reads the setting.
+pub(crate) const WORKSPACES_KEY: &str = keys::WORKSPACE_ADDED.key;
+
 /// Every setting the app supports. Adding a new line here is the
 /// only step required to expose a new user-tunable preference.
 pub mod keys {
@@ -313,15 +318,46 @@ pub mod keys {
         default: || "tab".to_string(),
     };
 
-    pub const UI_ACTIVE_MODE: SettingKey<String> = SettingKey {
-        key: "ui.active_mode",
+    // Which workspaces this device shows. They choose what is on screen and
+    // never what a person may do, so nothing outside settings reads them.
+    pub const WORKSPACE_ADDED: SettingKey<JsonSetting> = SettingKey {
+        key: "workspace.added",
         scope: Scope::Device,
         allowed_values: None,
-        category: "Appearance",
-        label: "Active mode",
-        description: "Whether the app presents the learner or the instructor surface. \
-                      Only instructor accounts can switch; one mode is active at a time.",
-        default: || "learner".to_string(),
+        category: "Workspaces",
+        label: "Added workspaces",
+        description: "Workspaces added on this device besides Learn, in the order they were added.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
+
+    pub const WORKSPACE_CURRENT: SettingKey<String> = SettingKey {
+        key: "workspace.current",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Workspaces",
+        label: "Current workspace",
+        description: "The workspace this device was last in.",
+        default: || "learn".to_string(),
+    };
+
+    pub const WORKSPACE_OFFERS_DECLINED: SettingKey<JsonSetting> = SettingKey {
+        key: "workspace.offers_declined",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Workspaces",
+        label: "Declined workspace offers",
+        description: "Workspaces this device no longer offers to add.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
+
+    pub const WORKSPACE_ACCENTS: SettingKey<JsonSetting> = SettingKey {
+        key: "workspace.accents",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Workspaces",
+        label: "Workspace highlights",
+        description: "Highlight chosen for each workspace. Learn uses the accent colour.",
+        default: || JsonSetting(serde_json::json!({})),
     };
 
     pub const UI_SIDEBAR_SECTIONS: SettingKey<JsonSetting> = SettingKey {
@@ -338,8 +374,8 @@ pub mod keys {
         key: "ui.accent",
         scope: Scope::Sync,
         allowed_values: Some(&[
-            "indigo", "emerald", "amber", "rose", "sky", "violet", "lime", "magenta", "electric",
-            "orange", "black",
+            "indigo", "emerald", "amber", "teal", "rose", "sky", "violet", "lime", "magenta",
+            "electric", "orange", "black",
         ]),
         category: "Appearance",
         label: "Accent colour",
@@ -470,7 +506,7 @@ pub mod keys {
         category: "Navigation",
         label: "Mobile tab bar layout",
         description:
-            "Per-role mobile bottom tabs (3-5 tabs, More always last) on your mobile devices.",
+            "Per-workspace mobile bottom tabs (3-5 tabs, More always last) on your mobile devices.",
         default: || JsonSetting(serde_json::json!({})),
     };
 
@@ -481,7 +517,7 @@ pub mod keys {
         category: "Navigation",
         label: "Desktop sidebar layout",
         description:
-            "Per-role desktop sidebar item order, hidden items, and sections on your desktop devices.",
+            "Per-workspace desktop sidebar item order and hidden items on your desktop devices.",
         default: || JsonSetting(serde_json::json!({})),
     };
 
@@ -491,53 +527,29 @@ pub mod keys {
         allowed_values: None,
         category: "Navigation",
         label: "Pinned top bar shortcuts",
-        description: "Per-role shortcuts pinned to the desktop top bar on your desktop devices.",
+        description:
+            "Per-workspace shortcuts pinned to the desktop top bar on your desktop devices.",
         default: || JsonSetting(serde_json::json!({})),
     };
 
-    pub const NAV_LANDING_PAGE: SettingKey<String> = SettingKey {
-        key: "nav.landing_page",
-        scope: Scope::Device,
-        allowed_values: Some(&[
-            "auto",
-            "/home",
-            "/goals",
-            "/opportunities",
-            "/skills",
-            "/classrooms",
-            "/tutoring",
-            "/courses",
-            "/discussions",
-            "/community",
-            "/instructor",
-            "/instructor/courses",
-            "/instructor/inbox",
-            "/guardian",
-        ]),
+    pub const NAV_START_PAGES_DESKTOP: SettingKey<JsonSetting> = SettingKey {
+        key: "nav.start_pages_desktop",
+        scope: Scope::Sync,
+        allowed_values: None,
         category: "Navigation",
-        label: "Default landing page",
-        description: "Where Alexandria opens after unlocking this profile on this device.",
-        default: || "auto".to_string(),
+        label: "Desktop start pages",
+        description: "Where each workspace opens on your desktop devices.",
+        default: || JsonSetting(serde_json::json!({})),
     };
 
-    pub const NAV_LANDING_PAGE_DESKTOP: SettingKey<String> = SettingKey {
-        key: "nav.landing_page_desktop",
+    pub const NAV_START_PAGES_MOBILE: SettingKey<JsonSetting> = SettingKey {
+        key: "nav.start_pages_mobile",
         scope: Scope::Sync,
-        allowed_values: NAV_LANDING_PAGE.allowed_values,
+        allowed_values: None,
         category: "Navigation",
-        label: "Desktop landing page",
-        description: "Where Alexandria opens after unlocking this profile on your desktop devices.",
-        default: || "auto".to_string(),
-    };
-
-    pub const NAV_LANDING_PAGE_MOBILE: SettingKey<String> = SettingKey {
-        key: "nav.landing_page_mobile",
-        scope: Scope::Sync,
-        allowed_values: NAV_LANDING_PAGE.allowed_values,
-        category: "Navigation",
-        label: "Mobile landing page",
-        description: "Where Alexandria opens after unlocking this profile on your mobile devices.",
-        default: || "auto".to_string(),
+        label: "Mobile start pages",
+        description: "Where each workspace opens on your mobile devices.",
+        default: || JsonSetting(serde_json::json!({})),
     };
 
     // ── Home dashboard ────────────────────────────
@@ -1417,7 +1429,10 @@ pub fn all_entries(
         entry!(UI_THEME),
         entry!(UI_MOTION),
         entry!(UI_HAPTICS),
-        entry!(UI_ACTIVE_MODE),
+        entry!(WORKSPACE_ADDED),
+        entry!(WORKSPACE_CURRENT),
+        entry!(WORKSPACE_OFFERS_DECLINED),
+        entry!(WORKSPACE_ACCENTS),
         entry!(UI_SIDEBAR_COLLAPSED),
         entry!(UI_SIDEBAR_SECTIONS),
         entry!(UI_ACCENT),
@@ -1431,13 +1446,12 @@ pub fn all_entries(
         entry!(NAV_MOBILE_TABS),
         entry!(NAV_DESKTOP_LAYOUT),
         entry!(NAV_TOPBAR_PINNED),
-        entry!(NAV_LANDING_PAGE),
+        entry!(NAV_START_PAGES_DESKTOP),
+        entry!(NAV_START_PAGES_MOBILE),
         entry!(HOME_SECTION_ORDER_DESKTOP),
         entry!(DASHBOARD_WIDGET_CONFIG_DESKTOP),
-        entry!(NAV_LANDING_PAGE_DESKTOP),
         entry!(HOME_SECTION_ORDER_MOBILE),
         entry!(DASHBOARD_WIDGET_CONFIG_MOBILE),
-        entry!(NAV_LANDING_PAGE_MOBILE),
         entry!(UI_HOME_CARD_LAYOUT_DESKTOP),
         entry!(UI_HOME_CARD_LAYOUT_MOBILE),
         entry!(INSTRUCTOR_DASHBOARD_DENSITY),
@@ -1587,7 +1601,10 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(UI_THEME);
     check!(UI_MOTION);
     check!(UI_HAPTICS);
-    check!(UI_ACTIVE_MODE);
+    check!(WORKSPACE_ADDED);
+    check!(WORKSPACE_CURRENT);
+    check!(WORKSPACE_OFFERS_DECLINED);
+    check!(WORKSPACE_ACCENTS);
     check!(UI_SIDEBAR_COLLAPSED);
     check!(UI_SIDEBAR_SECTIONS);
     check!(UI_ACCENT);
@@ -1601,13 +1618,12 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(NAV_MOBILE_TABS);
     check!(NAV_DESKTOP_LAYOUT);
     check!(NAV_TOPBAR_PINNED);
-    check!(NAV_LANDING_PAGE);
+    check!(NAV_START_PAGES_DESKTOP);
+    check!(NAV_START_PAGES_MOBILE);
     check!(HOME_SECTION_ORDER_DESKTOP);
     check!(DASHBOARD_WIDGET_CONFIG_DESKTOP);
-    check!(NAV_LANDING_PAGE_DESKTOP);
     check!(HOME_SECTION_ORDER_MOBILE);
     check!(DASHBOARD_WIDGET_CONFIG_MOBILE);
-    check!(NAV_LANDING_PAGE_MOBILE);
     check!(UI_HOME_CARD_LAYOUT_DESKTOP);
     check!(UI_HOME_CARD_LAYOUT_MOBILE);
     check!(INSTRUCTOR_DASHBOARD_DENSITY);
@@ -1826,7 +1842,12 @@ mod tests {
             ("nav.mobile_tabs", Scope::Sync, "json"),
             ("nav.desktop_layout", Scope::Sync, "json"),
             ("nav.topbar_pinned", Scope::Sync, "json"),
-            ("nav.landing_page", Scope::Device, "string"),
+            ("nav.start_pages_desktop", Scope::Sync, "json"),
+            ("nav.start_pages_mobile", Scope::Sync, "json"),
+            ("workspace.added", Scope::Device, "json"),
+            ("workspace.current", Scope::Device, "string"),
+            ("workspace.offers_declined", Scope::Device, "json"),
+            ("workspace.accents", Scope::Sync, "json"),
         ];
         for (key, scope, kind) in expected {
             assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
@@ -1842,11 +1863,37 @@ mod tests {
             .allowed_values
             .unwrap()
             .contains(&"indigo"));
-        assert!(lookup("nav.landing_page")
-            .unwrap()
-            .allowed_values
-            .unwrap()
-            .contains(&"/home"));
+    }
+
+    /// A workspace changes what is on screen and never grants a right, so no
+    /// command, sync handler or domain rule may read one of its settings.
+    #[test]
+    fn workspace_settings_are_read_only_by_the_settings_module() {
+        fn visit(dir: &std::path::Path, readers: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.ends_with("src/settings") {
+                    continue;
+                }
+                if path.is_dir() {
+                    visit(&path, readers);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    let source = std::fs::read_to_string(&path).unwrap();
+                    if source.contains("\"workspace.") || source.contains("keys::WORKSPACE_") {
+                        readers.push(path);
+                    }
+                }
+            }
+        }
+        let mut readers = Vec::new();
+        visit(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut readers,
+        );
+        assert!(
+            readers.is_empty(),
+            "workspace settings read outside settings/: {readers:?}"
+        );
     }
 
     #[test]

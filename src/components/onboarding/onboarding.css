@@ -118,6 +118,9 @@
 .onb-extra[aria-checked="true"] { border-color: var(--app-primary-ink); box-shadow: inset 0 0 0 1px var(--app-primary-ink); }
 .onb-extra[aria-checked="true"] .onb-extra__tick { border-color: var(--app-primary); background: var(--app-primary); color: var(--app-primary-foreground); }
 
+.onb-extra--tall { padding-block: 0.875rem; }
+.onb-extra small { display: block; margin-top: 0.125rem; font-size: 0.875rem; font-weight: 400; line-height: 1.4; color: var(--app-muted-foreground); }
+
 .onb-pics > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .onb-pic { position: relative; border-radius: 50%; cursor: pointer; }
 .onb-pic input { position: absolute; opacity: 0; }

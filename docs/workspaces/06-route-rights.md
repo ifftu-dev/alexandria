@@ -1,6 +1,6 @@
 # 06 Routes say what right they need
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/workspaces-spec.md
@@ -16,10 +16,21 @@ Spec: Decisions 3, 7, 9.
 
 ## Acceptance criteria
 
-- [ ] The route table is in this ticket's Notes.
-- [ ] Test per route: with the right and no workspace, it opens; with the workspace and no right, it does not.
-- [ ] `useMode` is gone.
+- [x] The route table is in this ticket's Notes.
+- [x] Test per route: with the right and no workspace, it opens; with the workspace and no right, it does not.
+- [x] `useMode` is gone.
 
 ## Pointers
 
 `src/router/index.ts`, `src-tauri/src/course_staff/`.
+
+## Notes
+
+| Screens | Right |
+|---|---|
+| `/instructor`, `/instructor/composer/*`, `/instructor/courses/:id/learners`, `/instructor/workflows`, `/instructor/ai` | Makes courses |
+| `/instructor/courses`, `/instructor/team`, `/instructor/inbox`, `/instructor/review/:id` | Makes courses, or helps on somebody's course |
+| `/guardian`, `/guardian/child/:linkId`, `/guardian/local-child` | Looks after a child's learning |
+
+- "Makes courses" and "looks after a child" read the `instructor` and `parent` roles, which adding Teach or Family sets (decision 7).
+- No other screen needs a right. Interviews and panel rooms show only what the person holds on this device or was invited to.

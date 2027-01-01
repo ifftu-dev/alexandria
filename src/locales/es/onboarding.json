@@ -258,11 +258,7 @@
     "heading": "Sobre ti",
     "name": "Tu nombre",
     "nameHint": "Es lo que ven los demás. Puedes cambiarlo cuando quieras.",
-    "usernamePublic": "Es público y permite que te encuentren. Usa de 3 a 32 caracteres (a–z, 0–9 o _).",
-    "also": "También quiero",
-    "teach": "Enseñar",
-    "guide": "Guiar a un menor",
-    "alwaysLearn": "Aprender está siempre activado. Puedes cambiar esto más tarde en Ajustes."
+    "usernamePublic": "Es público y permite que te encuentren. Usa de 3 a 32 caracteres (a–z, 0–9 o _)."
   },
   "look": {
     "heading": "Hazlo tuyo",
@@ -325,5 +321,10 @@
   "lock": {
     "show": "Mostrar contraseña",
     "hide": "Ocultar contraseña"
+  },
+  "extras": {
+    "heading": "¿Qué más harás aquí?",
+    "lead": "Aprender siempre está aquí. Cada opción añade su propio menú y puedes cambiarlo cuando quieras.",
+    "skip": "Omitir"
   }
 }

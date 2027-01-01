@@ -4,13 +4,15 @@
 // arrow keys to move, and the choice applies as it moves.
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ACCENT_COLORS, UI_FONT_SCALES, type AccentColor, type DarkDepth, type UiFontScale } from '@/composables/useAppearance'
+import AccentDots from '@/components/settings/AccentDots.vue'
+import { UI_FONT_SCALES, type AccentColor, type DarkDepth, type UiFontScale } from '@/composables/useAppearance'
 import type { LookTheme } from '@/composables/useOnboardingLook'
 
 /** `scopes` says which choices follow the person and which stay on the device. */
 withDefaults(defineProps<{ scopes?: boolean }>(), { scopes: false })
 const theme = defineModel<LookTheme>('theme', { required: true })
-const accent = defineModel<AccentColor>('accent', { required: true })
+/** Left out in Settings, where each workspace has its own. */
+const accent = defineModel<AccentColor>('accent')
 const fontScale = defineModel<UiFontScale>('fontScale', { required: true })
 /** Left out where dark depth is not offered (onboarding). */
 const depth = defineModel<DarkDepth>('depth')
@@ -19,14 +21,10 @@ const { t } = useI18n()
 const id = useId()
 const THEMES: readonly LookTheme[] = ['light', 'dark', 'system']
 const DEPTHS: readonly DarkDepth[] = ['pitch', 'black']
-const SWATCH: Record<AccentColor, string> = {
-  indigo: '#4f46e5', emerald: '#059669', amber: '#d97706', rose: '#e11d48', sky: '#0284c7', violet: '#7c3aed',
-  lime: '#c0fe04', magenta: '#ea027e', electric: '#3f01fb', orange: '#ff5c00', black: '#000000',
-}
 const LETTER: Record<UiFontScale, string> = { sm: '0.875rem', md: '1.0625rem', lg: '1.3125rem', xl: '1.625rem' }
 const themeName = (value: LookTheme) => t({ light: 'settings.personalization.themeLight', dark: 'settings.personalization.themeDark', system: 'settings.personalization.themeSystem' }[value])
 const scaleName = (value: UiFontScale) => t({ sm: 'settings.appearance.fontScaleSm', md: 'settings.appearance.fontScaleMd', lg: 'settings.appearance.fontScaleLg', xl: 'settings.appearance.fontScaleXl' }[value])
-const accentName = computed(() => t(`settings.appearance.accents.${accent.value}`))
+const accentName = computed(() => accent.value && t(`settings.appearance.accents.${accent.value}`))
 </script>
 
 <template>
@@ -68,14 +66,9 @@ const accentName = computed(() => t(`settings.appearance.accents.${accent.value}
       </div>
     </fieldset>
 
-    <fieldset class="lp-set">
+    <fieldset v-if="accent" class="lp-set">
       <legend class="lp-legend">{{ t('settings.appearance.highlightLabel') }} <span class="lp-value" data-look-accent>{{ accentName }}</span> <small v-if="scopes">{{ t('settings.appearance.syncedShort') }}</small></legend>
-      <div class="lp-dots">
-        <label v-for="color in ACCENT_COLORS" :key="color" class="lp-dot pressable" :title="t(`settings.appearance.accents.${color}`)" :style="{ '--dot': SWATCH[color] }">
-          <input v-model="accent" type="radio" :name="`${id}-accent`" :value="color" :aria-label="t(`settings.appearance.accents.${color}`)" :data-testid="`appearance-accent-${color}`">
-          <span aria-hidden="true" />
-        </label>
-      </div>
+      <AccentDots v-model="accent" />
     </fieldset>
 
     <fieldset class="lp-set">
@@ -123,21 +116,6 @@ const accentName = computed(() => t(`settings.appearance.accents.${accent.value}
 .lp-depth--off { opacity: 0.4; }
 .lp-depth__label { display: block; margin-bottom: 0.5rem; font-size: 0.8125rem; color: var(--app-muted-foreground); }
 .lp-depths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
-
-.lp { container-type: inline-size; }
-.lp-dots { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); max-width: 32rem; margin-inline-start: -0.375rem; }
-@container (max-width: 25rem) { .lp-dots { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-.lp-dot { display: grid; place-items: center; height: 2.75rem; cursor: pointer; position: relative; }
-.lp-dot > span {
-  width: 1.875rem;
-  height: 1.875rem;
-  border-radius: 50%;
-  background: var(--dot);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-foreground) 28%, transparent);
-  transition: box-shadow var(--duration-fast), scale var(--duration-fast);
-}
-.lp-dot:has(input:checked) > span { scale: 0.86; box-shadow: 0 0 0 3px var(--app-background), 0 0 0 5.5px var(--app-foreground); }
-.lp-dot:has(input:focus-visible) > span { box-shadow: 0 0 0 3px var(--app-background), 0 0 0 7px var(--app-ring); }
 
 .lp-scale { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0.25rem; border-radius: 0.875rem; background: var(--app-muted); }
 .lp-size { position: relative; display: grid; place-items: center; min-height: 2.75rem; border-radius: 0.6875rem; cursor: pointer; font-weight: 600; color: var(--app-muted-foreground); }

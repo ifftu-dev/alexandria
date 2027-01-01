@@ -15,7 +15,7 @@ import { useProfiles } from '@/composables/useProfiles'
 const { t } = useI18n()
 const { theme: storedTheme, setTheme } = useTheme()
 const theme = computed({ get: () => storedTheme.value, set: setTheme })
-const { accent, density, fontScale, darkDepth, highContrast, reduceTransparency, resetAppearance } = useAppearance()
+const { density, fontScale, darkDepth, highContrast, reduceTransparency, resetAppearance } = useAppearance()
 const { activeProfile } = useProfiles()
 const firstName = computed(() => activeProfile.value?.display_name.trim().split(/\s+/)[0] ?? '')
 
@@ -34,7 +34,11 @@ const densities = computed(() => UI_DENSITIES.map(value => ({ value, label: t(DE
     </div>
 
     <div class="look-controls">
-      <LookPicker v-model:theme="theme" v-model:accent="accent" v-model:font-scale="fontScale" v-model:depth="darkDepth" scopes />
+      <LookPicker v-model:theme="theme" v-model:font-scale="fontScale" v-model:depth="darkDepth" scopes />
+      <router-link to="/settings/workspaces" class="look-line look-link" data-testid="appearance-highlights">
+        <span>{{ t('settings.appearance.highlightLabel') }}<small>{{ t('workspaces.settings.highlightPointer') }}</small></span>
+        <svg class="size-4 shrink-0 text-muted-foreground rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+      </router-link>
       <ChoiceRow v-model="density" :label="t('settings.appearance.densityLabel')" :options="densities" :note="t('settings.appearance.deviceShort')" test-id="appearance-density" />
       <div class="look-line" data-settings-group="language">
         <span>{{ t('common.language.label') }}</span>

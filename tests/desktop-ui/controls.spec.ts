@@ -209,8 +209,7 @@ test('phone onboarding respects reduced motion and keeps setup choices in view',
   await expect(page.getByRole('button', { name: 'I have a recovery phrase' })).toBeInViewport()
   await expect(page.locator('.sf-peer').first()).toHaveCSS('animation-name', 'none')
   await create.click()
-  await expect(page.getByRole('checkbox', { name: 'Teach' })).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: 'Guide a child' })).toBeInViewport()
+  await expect(page.getByRole('textbox', { name: 'Username' })).toBeInViewport()
   // No stars behind a form, and the ones left in the page stay still.
   await expect(page.locator('.sf-peer').first()).toBeHidden()
   await expect(page.locator('.sf-peer').first()).toHaveCSS('animation-name', 'none')
@@ -271,7 +270,9 @@ for (const width of [360, 1280]) {
       if (text === '२०/०६/२०१८') await expect(page.getByText(/Because you're under 18/)).toBeVisible()
     }
     await year.press('Enter')
+    await page.getByRole('button', { name: 'Skip', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Make it yours' })).toBeVisible()
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
     await page.getByRole('button', { name: 'Back', exact: true }).click()
     await expect(day).toHaveValue('29')
     await expect(month).toHaveValue('02')

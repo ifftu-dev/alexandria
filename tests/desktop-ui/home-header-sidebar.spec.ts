@@ -70,7 +70,7 @@ test('phone instructor Home is a root tab without a back arrow', async ({ page }
 })
 
 test('Tutoring and Classes tint only the sidebar icon on hover and selection', async ({ page }) => {
-  await openShell(page, '/home', { viewport: { width: 1280, height: 860 } })
+  await openShell(page, '/instructor', { instructor: true, viewport: { width: 1280, height: 860 } })
   const sidebar = desktopSidebar(page)
   for (const [name, path] of [['Tutoring', '/tutoring'], ['Classes', '/classrooms']] as const) {
     const item = sidebar.locator('.sb-item').getByText(name, { exact: true }).locator('..')

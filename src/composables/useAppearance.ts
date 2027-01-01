@@ -1,5 +1,7 @@
 import { computed, effectScope, watch } from 'vue'
+import { WORKSPACES, type WorkspaceId } from '@/workspaces/registry'
 import { useSetting, useSettings } from './useSettings'
+import { useWorkspace } from './useWorkspace'
 
 export type UiDensity = 'compact' | 'comfortable' | 'spacious'
 export type UiFontScale = 'sm' | 'md' | 'lg' | 'xl'
@@ -10,6 +12,7 @@ export const ACCENT_COLORS = [
   'indigo',
   'emerald',
   'amber',
+  'teal',
   'rose',
   'sky',
   'violet',
@@ -25,7 +28,10 @@ export type AccentColor = (typeof ACCENT_COLORS)[number]
 export const UI_DENSITIES: readonly UiDensity[] = ['compact', 'comfortable', 'spacious']
 export const UI_FONT_SCALES: readonly UiFontScale[] = ['sm', 'md', 'lg', 'xl']
 
+/** The person's own highlight, which is Learn's. */
 const accentSetting = useSetting<string>('ui.accent')
+const workspaceAccents = useSetting<Partial<Record<WorkspaceId, string>>>('workspace.accents')
+const { current: currentWorkspace } = useWorkspace()
 const darkDepthSetting = useSetting<string>('ui.dark_depth')
 const densitySetting = useSetting<string>('ui.density')
 const fontScaleSetting = useSetting<string>('ui.font_scale')
@@ -35,6 +41,23 @@ const reduceTransparencySetting = useSetting<boolean>('ui.reduce_transparency')
 
 function parseAccent(raw: string | null): AccentColor {
   return ACCENT_COLORS.find((color) => color === raw) ?? 'indigo'
+}
+
+/** The highlight a workspace is shown in. */
+export function accentFor(ws: WorkspaceId): AccentColor {
+  const own = WORKSPACES[ws].accent
+  if (!own) return parseAccent(accentSetting.ref.value)
+  const chosen = workspaceAccents.ref.value?.[ws]
+  return ACCENT_COLORS.find((color) => color === chosen) ?? own
+}
+
+/** `null` puts the workspace's starting highlight back. */
+export async function setAccentFor(ws: WorkspaceId, accent: AccentColor | null): Promise<void> {
+  if (!WORKSPACES[ws].accent) return accent ? accentSetting.set(accent) : accentSetting.reset()
+  const next = { ...workspaceAccents.ref.value }
+  if (accent) next[ws] = accent
+  else delete next[ws]
+  await workspaceAccents.set(next)
 }
 
 function parseDarkDepth(raw: string | null): DarkDepth {
@@ -52,7 +75,7 @@ function parseFontScale(raw: string | null): UiFontScale {
 export function applyAppearanceToDocument() {
   if (typeof document === 'undefined') return
   const root = document.documentElement
-  const accent = parseAccent(accentSetting.ref.value)
+  const accent = accentFor(currentWorkspace.value)
   const density = parseDensity(densitySetting.ref.value)
   const fontScale = parseFontScale(fontScaleSetting.ref.value)
   const highContrast = Boolean(highContrastSetting.ref.value || guardianContrastSetting.ref.value)
@@ -87,7 +110,7 @@ function ensureWatcher() {
   effectScope(true).run(() => {
     watch(
       [
-        accentSetting.ref,
+        () => accentFor(currentWorkspace.value),
         darkDepthSetting.ref,
         densitySetting.ref,
         fontScaleSetting.ref,

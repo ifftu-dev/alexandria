@@ -207,7 +207,7 @@ use super::records::MemoryRecords;
 
 /// An iroh node bound to loopback, findable only through a shared
 /// in-memory address book: no relay, no DNS, nothing leaves the machine.
-struct Node {
+pub(super) struct Node {
     endpoint: Endpoint,
     gossip: Gossip,
     live: Live,
@@ -215,7 +215,7 @@ struct Node {
 }
 
 impl Node {
-    async fn bind(book: &MemoryLookup) -> Self {
+    pub(super) async fn bind(book: &MemoryLookup) -> Self {
         let endpoint = Endpoint::builder(iroh::endpoint::presets::Minimal)
             .relay_mode(RelayMode::Disabled)
             .address_lookup(book.clone())
@@ -247,7 +247,7 @@ impl Node {
         }
     }
 
-    fn network(&self) -> Network {
+    pub(super) fn network(&self) -> Network {
         Network {
             endpoint: self.endpoint.clone(),
             gossip: self.gossip.clone(),
@@ -256,7 +256,7 @@ impl Node {
     }
 }
 
-fn request(name: &str, kind: CallKind, context: Option<&str>) -> RoomRequest {
+pub(super) fn request(name: &str, kind: CallKind, context: Option<&str>) -> RoomRequest {
     RoomRequest {
         session_id: uuid::Uuid::new_v4().to_string(),
         title: format!("{name}'s call"),

@@ -1,12 +1,12 @@
 import { computed } from 'vue'
+import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import type { MessageKey } from '@/i18n/keys'
-import { useSetting, useSettings } from './useSettings'
-import { useMode } from './useMode'
+import { isWorkspaceId, WORKSPACES, type ScreenOwner, type WorkspaceId } from '@/workspaces/registry'
 import { useAccountStatus } from './useAccountStatus'
+import { useSetting, useSettings } from './useSettings'
+import { useWorkspace } from './useWorkspace'
 import { useAskTab } from './useDisplayChoices'
 import { customizationPlatform } from './usePlatform'
-
-export type NavSurfaceRole = 'learner' | 'instructor' | 'guardian'
 
 export type NavDestinationId =
   | 'home'
@@ -19,7 +19,6 @@ export type NavDestinationId =
   | 'tutoring'
   | 'discussions'
   | 'community'
-  | 'courses'
   | 'credentials'
   | 'notifications'
   | 'settings'
@@ -27,7 +26,6 @@ export type NavDestinationId =
   | 'instructor-dashboard'
   | 'instructor-courses'
   | 'instructor-inbox'
-  | 'instructor-interviews'
   | 'instructor-team'
   | 'instructor-workflows'
   | 'instructor-ai'
@@ -35,19 +33,23 @@ export type NavDestinationId =
   | 'guardian-children'
   | 'guardian-progress'
   | 'guardian-alerts'
+  | 'interviews'
 
-export type DesktopSectionId = 'tutoring' | 'classrooms' | 'skill_graph'
+/** A phone tab: a screen, or the way into another workspace. */
+export type NavTabId = NavDestinationId | `ws:${WorkspaceId}`
 
-export interface NavDestination {
-  id: NavDestinationId
+export interface NavDestination<Id extends NavTabId = NavDestinationId> {
+  id: Id
   path: string
   labelKey: MessageKey
   mobileLabelKey?: MessageKey
   descKey: MessageKey
   /** Heroicons 24px outline path; empty string draws the concentric Goals target. */
   icon: string
-  roles: NavSurfaceRole[]
-  requiresInstructor?: boolean
+  /** The one workspace this belongs to, or `core` when every workspace has it. */
+  workspace: ScreenOwner
+  /** Other workspaces whose menu may hold it; opening it there stays there. */
+  alsoIn?: readonly WorkspaceId[]
   /** Destinations a phone hub already holds, so More leaves them out while the hub is in the bar. */
   contains?: readonly NavDestinationId[]
   /** Other sections this tab stands for, unless a tab of their own is in the bar. */
@@ -57,19 +59,16 @@ export interface NavDestination {
   supportsTopBarPin?: boolean
   supportsLanding?: boolean
 }
+export type NavTab = NavDestination<NavTabId>
 
-export interface DesktopRoleLayout {
+export interface DesktopLayout {
   order: NavDestinationId[]
   hidden: NavDestinationId[]
-  sections: DesktopSectionId[]
-  hiddenSections: DesktopSectionId[]
+  /** The skill graph at the foot of Learn's sidebar. */
+  hideGraph: boolean
 }
 
-export type MobileTabsConfig = Partial<Record<NavSurfaceRole, NavDestinationId[]>>
-export type DesktopLayoutConfig = Partial<Record<NavSurfaceRole, Partial<DesktopRoleLayout>>>
-export type TopBarPinnedConfig =
-  | NavDestinationId[]
-  | Partial<Record<NavSurfaceRole, NavDestinationId[]>>
+type PerWorkspace<T> = Partial<Record<WorkspaceId, T>>
 
 export const MOBILE_TAB_MIN = 3
 export const MOBILE_TAB_MAX = 5
@@ -83,16 +82,14 @@ export function mobileTabMax(askTab: boolean): number {
 }
 
 /**
- * Whether `role`'s phone tab bar carries the raised Ask tab when `ui.chat_entry`
- * chooses it. Only the learner bar does; instructor and guardian bars keep all
- * five places, and their chat opens from the floating button instead.
+ * Whether a workspace's phone tab bar carries the raised Ask tab when
+ * `ui.chat_entry` chooses it. Only Learn's does; the others keep all five
+ * places, and their chat opens from the floating button instead.
  */
-export function hasAskTab(role: NavSurfaceRole, askTabChosen: boolean): boolean {
-  return askTabChosen && role === 'learner'
+export function hasAskTab(ws: WorkspaceId, askTabChosen: boolean): boolean {
+  return askTabChosen && ws === 'learn'
 }
 export const TOPBAR_PIN_MAX = 4
-
-export const DEFAULT_DESKTOP_SECTIONS: DesktopSectionId[] = ['tutoring', 'classrooms', 'skill_graph']
 
 export const NAV_DESTINATIONS: readonly NavDestination[] = [
   {
@@ -101,21 +98,23 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'nav.primary.home',
     descKey: 'nav.more.homeDesc',
     icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
-    roles: ['learner', 'guardian'],
+    workspace: 'learn',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
   },
-  // The learner's phone hubs. Desktop keeps the separate destinations they hold.
+  // Learn's two hubs, each with its sections under `?tab=`.
   {
     id: 'learn',
     path: '/learn',
-    labelKey: 'nav.primary.learn',
+    labelKey: 'nav.primary.courses',
     descKey: 'nav.more.learnDesc',
     icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
-    roles: ['learner'],
-    contains: ['courses'],
+    workspace: 'learn',
     alsoActiveOn: ['/courses', '/learning'],
+    supportsDesktopSidebar: true,
+    supportsTopBarPin: true,
+    supportsLanding: true,
   },
   {
     id: 'live',
@@ -123,9 +122,12 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'nav.primary.live',
     descKey: 'nav.more.liveDesc',
     icon: 'M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z',
-    roles: ['learner'],
+    workspace: 'learn',
     contains: ['classrooms', 'tutoring'],
     alsoActiveOn: ['/classrooms', '/tutoring'],
+    supportsDesktopSidebar: true,
+    supportsTopBarPin: true,
+    supportsLanding: true,
   },
   {
     id: 'goals',
@@ -134,7 +136,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'nav.primary.goals',
     descKey: 'nav.more.goalsDesc',
     icon: '',
-    roles: ['learner', 'guardian'],
+    workspace: 'learn',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
@@ -145,7 +147,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'nav.primary.opportunities',
     descKey: 'nav.more.opportunitiesDesc',
     icon: 'M20.25 14.15v4.25c0 1.094-.787 2.036-1.872 2.18-2.087.277-4.216.42-6.378.42s-4.291-.143-6.378-.42c-1.085-.144-1.872-1.086-1.872-2.18v-4.25m16.5 0a2.18 2.18 0 00.75-1.661V8.706c0-1.081-.768-2.015-1.837-2.175a48.114 48.114 0 00-3.413-.387m4.5 8.006c-.194.165-.42.295-.673.38A23.978 23.978 0 0112 15.75c-2.648 0-5.195-.429-7.577-1.22a2.016 2.016 0 01-.673-.38m0 0A2.18 2.18 0 013 12.489V8.706c0-1.081.768-2.015 1.837-2.175a48.111 48.111 0 013.413-.387m7.5 0V5.25A2.25 2.25 0 0013.5 3h-3a2.25 2.25 0 00-2.25 2.25v.894m7.5 0a48.667 48.667 0 00-7.5 0',
-    roles: ['learner'],
+    workspace: 'learn',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
@@ -153,11 +155,10 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
   {
     id: 'skills',
     path: '/skills',
-    labelKey: 'nav.primary.skillsAndCredentials',
-    mobileLabelKey: 'nav.primary.skills',
+    labelKey: 'nav.primary.skills',
     descKey: 'nav.more.skillsDesc',
     icon: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z',
-    roles: ['learner', 'instructor', 'guardian'],
+    workspace: 'learn',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
@@ -169,8 +170,9 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     mobileLabelKey: 'nav.primary.classes',
     descKey: 'nav.more.classroomsDesc',
     icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
-    roles: ['learner', 'instructor', 'guardian'],
-    supportsDesktopSidebar: false,
+    workspace: 'learn',
+    alsoIn: ['teach'],
+    supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
   },
@@ -181,8 +183,9 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     mobileLabelKey: 'nav.primary.tutoring',
     descKey: 'nav.more.tutoringDesc',
     icon: 'M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z',
-    roles: ['learner', 'instructor', 'guardian'],
-    supportsDesktopSidebar: false,
+    workspace: 'learn',
+    alsoIn: ['teach'],
+    supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
   },
@@ -192,7 +195,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'nav.primary.opinions',
     descKey: 'nav.more.discussionsDesc',
     icon: 'M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z',
-    roles: ['learner', 'instructor', 'guardian'],
+    workspace: 'learn',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
@@ -203,32 +206,22 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'nav.primary.community',
     descKey: 'nav.more.communityDesc',
     icon: 'M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3',
-    roles: ['learner', 'instructor', 'guardian'],
+    workspace: 'learn',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
   },
   {
-    id: 'courses',
-    path: '/courses',
-    labelKey: 'courses.index.title',
-    descKey: 'nav.more.coursesDesc',
-    icon: 'M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25',
-    roles: ['learner', 'guardian'],
-    supportsDesktopSidebar: false,
-    supportsTopBarPin: true,
-    supportsLanding: true,
-  },
-  {
     id: 'credentials',
-    path: '/dashboard/credentials',
-    labelKey: 'credentials.page.title',
+    path: '/skills?tab=credentials',
+    alsoActiveOn: ['/credentials'],
+    labelKey: 'nav.primary.credentials',
     descKey: 'nav.more.credentialsDesc',
     icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
-    roles: ['learner', 'instructor', 'guardian'],
-    supportsDesktopSidebar: false,
+    workspace: 'learn',
+    supportsDesktopSidebar: true,
     supportsTopBarPin: true,
-    supportsLanding: false,
+    supportsLanding: true,
   },
   {
     id: 'notifications',
@@ -236,7 +229,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'notifications.title',
     descKey: 'nav.more.notificationsDesc',
     icon: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9',
-    roles: ['learner', 'instructor', 'guardian'],
+    workspace: 'core',
     supportsDesktopSidebar: false,
     supportsTopBarPin: false,
     supportsLanding: false,
@@ -247,20 +240,19 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'settings.nav.heading',
     descKey: 'nav.more.settingsDesc',
     icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z',
-    roles: ['learner', 'instructor', 'guardian'],
+    workspace: 'core',
     supportsDesktopSidebar: false,
     supportsTopBarPin: false,
     supportsLanding: false,
   },
-  // Instructor destinations
+  // Teach
   {
     id: 'instructor-dashboard',
     path: '/instructor',
     labelKey: 'nav.primary.dashboard',
     descKey: 'nav.more.instructorDashboardDesc',
     icon: 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z',
-    roles: ['instructor'],
-    requiresInstructor: true,
+    workspace: 'teach',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
@@ -269,9 +261,10 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     id: 'instructor-courses',
     path: '/instructor/courses',
     labelKey: 'nav.primary.myCourses',
+    mobileLabelKey: 'nav.primary.courses',
     descKey: 'nav.more.instructorCoursesDesc',
     icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
-    roles: ['instructor'],
+    workspace: 'teach',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
@@ -282,22 +275,21 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'nav.primary.inbox',
     descKey: 'nav.more.instructorInboxDesc',
     icon: 'M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859m-19.5.338V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 00-2.15-1.588H6.911a2.25 2.25 0 00-2.15 1.588L2.35 13.177a2.25 2.25 0 00-.1.661z',
-    roles: ['instructor'],
+    workspace: 'teach',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
   },
   {
-    id: 'instructor-interviews',
+    id: 'interviews',
     path: '/interviews',
     labelKey: 'nav.primary.interviews',
     descKey: 'nav.more.interviewsDesc',
     icon: 'M8.25 6.75h7.5M8.25 10.5h7.5M8.25 14.25h4.5M6 21h12a2.25 2.25 0 002.25-2.25V5.25A2.25 2.25 0 0018 3H6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 006 21z',
-    roles: ['instructor'],
-    requiresInstructor: true,
+    workspace: 'hiring',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
-    supportsLanding: false,
+    supportsLanding: true,
   },
   {
     id: 'instructor-team',
@@ -305,7 +297,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'instructor.workspace.team',
     descKey: 'nav.more.instructorTeamDesc',
     icon: 'M4 20a6 6 0 0112 0M14 7a4 4 0 11-8 0 4 4 0 018 0zM20 20a6 6 0 00-3-5',
-    roles: ['instructor'],
+    workspace: 'teach',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: false,
@@ -316,8 +308,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'instructor.studio.workflows',
     descKey: 'nav.more.instructorWorkflowsDesc',
     icon: 'M4 4h6v6H4zM14 14h6v6h-6zM14 7h3v7M7 10v7h7',
-    roles: ['instructor'],
-    requiresInstructor: true,
+    workspace: 'teach',
     supportsDesktopSidebar: true,
     supportsTopBarPin: false,
     supportsLanding: false,
@@ -328,13 +319,12 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'instructor.studio.aiSettings',
     descKey: 'nav.more.instructorAiDesc',
     icon: 'M4 7h16M4 17h16M8 4v6M16 14v6',
-    roles: ['instructor'],
-    requiresInstructor: true,
+    workspace: 'teach',
     supportsDesktopSidebar: true,
     supportsTopBarPin: false,
     supportsLanding: false,
   },
-  // Guardian destinations
+  // Family
   {
     id: 'guardian-family',
     path: '/guardian?tab=planner',
@@ -342,8 +332,8 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     mobileLabelKey: 'nav.primary.planner',
     descKey: 'nav.more.guardianFamilyDesc',
     icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
-    roles: ['guardian'],
-    supportsDesktopSidebar: false,
+    workspace: 'family',
+    supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: false,
   },
@@ -353,7 +343,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'nav.primary.children',
     descKey: 'nav.more.guardianChildrenDesc',
     icon: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z',
-    roles: ['guardian'],
+    workspace: 'family',
     supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: true,
@@ -364,8 +354,8 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'nav.primary.progress',
     descKey: 'nav.more.guardianProgressDesc',
     icon: 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z',
-    roles: ['guardian'],
-    supportsDesktopSidebar: false,
+    workspace: 'family',
+    supportsDesktopSidebar: true,
     supportsTopBarPin: true,
     supportsLanding: false,
   },
@@ -375,9 +365,9 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'nav.primary.alerts',
     descKey: 'nav.more.guardianAlertsDesc',
     icon: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9',
-    roles: ['guardian'],
-    supportsDesktopSidebar: false,
-    supportsTopBarPin: false,
+    workspace: 'family',
+    supportsDesktopSidebar: true,
+    supportsTopBarPin: true,
     supportsLanding: false,
   },
   // More hub — always last in mobile bottom bar
@@ -387,7 +377,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     labelKey: 'nav.primary.more',
     descKey: 'nav.more.subtitle',
     icon: 'M4 6h16M4 12h16M4 18h16',
-    roles: ['learner', 'instructor', 'guardian'],
+    workspace: 'core',
     alwaysLastOnMobile: true,
     supportsDesktopSidebar: false,
     supportsTopBarPin: false,
@@ -399,444 +389,254 @@ const DESTINATION_MAP = new Map<NavDestinationId, NavDestination>(
   NAV_DESTINATIONS.map((d) => [d.id, d]),
 )
 
+const isPresent = <T>(value: T | undefined): value is T => value !== undefined
+
 export function getDestination(id: NavDestinationId): NavDestination | undefined {
   return DESTINATION_MAP.get(id)
 }
 
-export function isDestinationPermitted(
-  dest: NavDestination,
-  role: NavSurfaceRole,
-  hasFullInstructorRole: boolean,
-): boolean {
-  if (!dest.roles.includes(role)) return false
-  if (dest.requiresInstructor && !hasFullInstructorRole) return false
+/** Whether a workspace's menu, tabs and pins may hold this destination. */
+export function belongsTo(dest: NavDestination, ws: WorkspaceId): boolean {
   if (dest.id === 'opportunities' && !useAccountStatus().openingsAvailable.value) return false
-  return true
+  return dest.workspace === 'core' || dest.workspace === ws || Boolean(dest.alsoIn?.includes(ws))
 }
 
-export function permittedDestinations(
-  role: NavSurfaceRole,
-  hasFullInstructorRole: boolean,
-): NavDestination[] {
-  return NAV_DESTINATIONS.filter((d) => isDestinationPermitted(d, role, hasFullInstructorRole))
+export function destinationsFor(ws: WorkspaceId): NavDestination[] {
+  return NAV_DESTINATIONS.filter((d) => belongsTo(d, ws))
 }
 
-export function defaultMobileTabsForRole(
-  role: NavSurfaceRole,
-  hasFullInstructorRole: boolean,
-  askTabChosen = false,
-): NavDestinationId[] {
-  if (role === 'instructor') {
-    return hasFullInstructorRole
-      ? ['instructor-dashboard', 'instructor-courses', 'instructor-inbox', 'more']
-      : ['instructor-courses', 'instructor-inbox', 'instructor-team', 'more']
-  }
-  if (role === 'guardian') {
-    return ['guardian-family', 'guardian-children', 'guardian-progress', 'guardian-alerts', 'more']
-  }
-  // With the Ask tab in the middle, Goals moves under More.
-  return hasAskTab(role, askTabChosen)
-    ? ['home', 'learn', 'live', 'more']
-    : ['home', 'learn', 'goals', 'live', 'more']
+/** The workspace another workspace's tab leads to. */
+export function tabWorkspace(id: NavTabId): WorkspaceId | null {
+  const ws = id.startsWith('ws:') ? id.slice(3) : null
+  return isWorkspaceId(ws) ? ws : null
 }
 
-export function defaultDesktopSidebarOrderForRole(
-  role: NavSurfaceRole,
-  hasFullInstructorRole: boolean,
-): NavDestinationId[] {
-  if (role === 'instructor') {
-    return hasFullInstructorRole
-      ? [
-          'instructor-dashboard',
-          'instructor-interviews',
-          'instructor-courses',
-          'instructor-team',
-          'instructor-workflows',
-          'instructor-ai',
-          'instructor-inbox',
-          'skills',
-          'community',
-        ]
-      : ['instructor-courses', 'instructor-inbox', 'instructor-team']
-  }
-  if (role === 'guardian') {
-    return ['guardian-children', 'home', 'discussions', 'community', 'skills', 'goals']
-  }
-  return ['home', 'goals', 'discussions', 'opportunities', 'skills', 'community']
+export interface TabContext {
+  askTab?: boolean
+  /** Workspaces added on this device, first added first. */
+  extras?: readonly WorkspaceId[]
+}
+
+export function defaultMobileTabs(ws: WorkspaceId, { askTab = false, extras = [] }: TabContext = {}): NavTabId[] {
+  if (ws !== 'learn') return ['ws:learn', ...WORKSPACES[ws].tabs, 'more']
+  // With the Ask tab in the middle, Goals moves under More. The first
+  // workspace added takes Live's place.
+  const first = extras[0]
+  return [
+    ...WORKSPACES.learn.tabs
+      .filter((id) => id !== 'goals' || !hasAskTab(ws, askTab))
+      .map((id): NavTabId => id === 'live' && first ? `ws:${first}` : id),
+    'more',
+  ]
+}
+
+/** Whether a workspace's phone tab bar may hold this tab. */
+function mayHoldTab(id: NavTabId, ws: WorkspaceId, extras: readonly WorkspaceId[]): boolean {
+  const target = tabWorkspace(id)
+  if (target) return target !== ws && (target === 'learn' || extras.includes(target))
+  const dest = DESTINATION_MAP.get(id as NavDestinationId)
+  return Boolean(dest && belongsTo(dest, ws))
 }
 
 /**
- * Enforce mobile tab bar invariants:
- * - Only destinations permitted for the role.
- * - `more` is ALWAYS last and never duplicated.
- * - Total count is between 3 and 5 tabs (inclusive of `more`).
- * - `home` is optional — never forced back in if the user removed it, unless
- *   needed to satisfy the minimum of 3 tabs.
+ * Enforce the phone tab bar's rules:
+ * - Only tabs this workspace may hold.
+ * - `more` is always last. Outside Learn, Learn is always first: it is the way back.
+ * - Three to five tabs, counting both.
  */
 export function normalizeMobileTabs(
-  candidate: NavDestinationId[] | undefined,
-  role: NavSurfaceRole,
-  hasFullInstructorRole: boolean,
-  askTabChosen = false,
-): NavDestinationId[] {
-  const defaults = defaultMobileTabsForRole(role, hasFullInstructorRole, askTabChosen)
-  const max = mobileTabMax(hasAskTab(role, askTabChosen))
+  candidate: readonly NavTabId[] | undefined,
+  ws: WorkspaceId,
+  context: TabContext = {},
+): NavTabId[] {
+  const defaults = defaultMobileTabs(ws, context)
+  const max = mobileTabMax(hasAskTab(ws, context.askTab ?? false))
   const raw = Array.isArray(candidate) && candidate.length > 0 ? candidate : defaults
 
-  const seen = new Set<NavDestinationId>()
-  const picked: NavDestinationId[] = []
-  for (const id of raw) {
-    if (id === 'more' || seen.has(id)) continue
-    const dest = DESTINATION_MAP.get(id)
-    if (!dest || !isDestinationPermitted(dest, role, hasFullInstructorRole)) continue
-    seen.add(id)
-    picked.push(id)
-    if (picked.length >= max - 1) break
+  const picked: NavTabId[] = ws === 'learn' ? [] : ['ws:learn']
+  const take = (ids: readonly NavTabId[], limit: number) => {
+    for (const id of ids) {
+      if (picked.length >= limit) return
+      if (id === 'more' || picked.includes(id) || !mayHoldTab(id, ws, context.extras ?? [])) continue
+      picked.push(id)
+    }
   }
-
-  // Backfill from defaults if fewer than MOBILE_TAB_MIN - 1 non-More tabs.
-  for (const fallbackId of defaults) {
-    if (picked.length >= MOBILE_TAB_MIN - 1) break
-    if (fallbackId === 'more' || seen.has(fallbackId)) continue
-    const dest = DESTINATION_MAP.get(fallbackId)
-    if (!dest || !isDestinationPermitted(dest, role, hasFullInstructorRole)) continue
-    seen.add(fallbackId)
-    picked.push(fallbackId)
-  }
-
-  picked.push('more')
-  return picked
+  take(raw, max - 1)
+  take(defaults, MOBILE_TAB_MIN - 1)
+  return [...picked, 'more']
 }
 
 export function normalizeDesktopLayout(
-  raw: Partial<DesktopRoleLayout> | undefined,
-  role: NavSurfaceRole,
-  hasFullInstructorRole: boolean,
-): DesktopRoleLayout {
-  const defaultOrder = defaultDesktopSidebarOrderForRole(role, hasFullInstructorRole).filter((id) => {
-    const dest = DESTINATION_MAP.get(id)
-    return !dest || isDestinationPermitted(dest, role, hasFullInstructorRole)
-  })
-  const permittedSet = new Set(defaultOrder)
+  raw: Partial<DesktopLayout> | undefined,
+  ws: WorkspaceId,
+): DesktopLayout {
+  const menu = WORKSPACES[ws].menu
+  // Screens outside the default menu start hidden, and can be pinned into it.
+  const optional = destinationsFor(ws)
+    .filter((d) => d.supportsDesktopSidebar && !menu.includes(d.id))
+    .map((d) => d.id)
+  const all = [...menu, ...optional]
+  const known = (ids: readonly NavDestinationId[] | undefined) =>
+    [...new Set((ids ?? []).filter((id) => all.includes(id)))]
 
-  const order: NavDestinationId[] = []
-  const seen = new Set<NavDestinationId>()
-  for (const id of raw?.order ?? []) {
-    if (permittedSet.has(id) && !seen.has(id)) {
-      seen.add(id)
-      order.push(id)
-    }
+  const chosen = known(raw?.order)
+  return {
+    order: [...chosen, ...all.filter((id) => !chosen.includes(id))],
+    hidden: known([...(raw?.hidden ?? []), ...optional.filter((id) => !chosen.includes(id))]),
+    hideGraph: raw?.hideGraph === true,
   }
-  for (const id of defaultOrder) {
-    if (!seen.has(id)) {
-      seen.add(id)
-      order.push(id)
-    }
-  }
-
-  const hidden = (raw?.hidden ?? []).filter((id, idx, arr) =>
-    permittedSet.has(id) && arr.indexOf(id) === idx,
-  )
-
-  const sections: DesktopSectionId[] = []
-  const seenSections = new Set<DesktopSectionId>()
-  for (const sec of raw?.sections ?? []) {
-    if (DEFAULT_DESKTOP_SECTIONS.includes(sec) && !seenSections.has(sec)) {
-      seenSections.add(sec)
-      sections.push(sec)
-    }
-  }
-  for (const sec of DEFAULT_DESKTOP_SECTIONS) {
-    if (!seenSections.has(sec)) {
-      seenSections.add(sec)
-      sections.push(sec)
-    }
-  }
-
-  const hiddenSections = (raw?.hiddenSections ?? []).filter((sec, idx, arr) =>
-    DEFAULT_DESKTOP_SECTIONS.includes(sec) && arr.indexOf(sec) === idx,
-  )
-
-  return { order, hidden, sections, hiddenSections }
 }
 
-export function normalizeTopBarPinned(
-  raw: unknown,
-  role: NavSurfaceRole,
-  hasFullInstructorRole: boolean,
-): NavDestinationId[] {
+export function normalizeTopBarPinned(raw: unknown, ws: WorkspaceId): NavDestinationId[] {
   if (!Array.isArray(raw)) return []
-  const out: NavDestinationId[] = []
-  const seen = new Set<NavDestinationId>()
-  for (const id of raw) {
-    if (typeof id !== 'string' || seen.has(id as NavDestinationId)) continue
-    const dest = DESTINATION_MAP.get(id as NavDestinationId)
-    if (!dest || !dest.supportsTopBarPin) continue
-    if (!isDestinationPermitted(dest, role, hasFullInstructorRole)) continue
-    seen.add(dest.id)
-    out.push(dest.id)
-    if (out.length >= TOPBAR_PIN_MAX) break
-  }
-  return out
+  return [...new Set<unknown>(raw)]
+    .map((id) => DESTINATION_MAP.get(id as NavDestinationId))
+    .filter((d): d is NavDestination => Boolean(d?.supportsTopBarPin && belongsTo(d, ws)))
+    .slice(0, TOPBAR_PIN_MAX)
+    .map((d) => d.id)
 }
 
-export function isLandingPermitted(
-  path: string,
-  role: NavSurfaceRole,
-  hasFullInstructorRole: boolean,
+export const startPagesFor = (ws: WorkspaceId) =>
+  destinationsFor(ws).filter((d) => d.supportsLanding)
+
+export const isStartPage = (path: string, ws: WorkspaceId) =>
+  startPagesFor(ws).some((d) => d.path === path)
+
+/**
+ * Whether `dest` is where the person is. `peers` are the entries beside it: a
+ * hub stands for the sections it holds unless one has an entry of its own.
+ */
+export function isDestinationActive(
+  dest: NavTab,
+  route: Pick<RouteLocationNormalizedLoaded, 'path' | 'query'>,
+  peers: readonly NavTab[],
+  familyStart: 'planner' | 'notebooks' = 'notebooks',
 ): boolean {
-  if (path === 'auto') return true
-  const basePath = path.split('?')[0]
-  const dest = NAV_DESTINATIONS.find(
-    (d) => d.supportsLanding && (d.path === path || d.path.split('?')[0] === basePath),
-  )
-  if (!dest) return false
-  return isDestinationPermitted(dest, role, hasFullInstructorRole)
-}
-
-function readRolePinnedRaw(
-  cfg: TopBarPinnedConfig | null,
-  role: NavSurfaceRole,
-  activeRole: NavSurfaceRole,
-): unknown {
-  if (!cfg) return []
-  if (Array.isArray(cfg)) {
-    // Legacy flat array applies only to the active role; other roles start empty.
-    return role === activeRole ? cfg : []
+  if (tabWorkspace(dest.id)) return false
+  const under = (path: string) => route.path === path || route.path.startsWith(`${path}/`)
+  const [base = dest.path, query] = dest.path.split('?')
+  const tab = query ? new URLSearchParams(query).get('tab') : null
+  if (base === '/guardian') {
+    if (route.path === base) return (route.query.tab || familyStart) === tab
+    return dest.id === 'guardian-children' && under('/guardian/child')
   }
-  if (typeof cfg === 'object') {
-    return cfg[role] ?? []
-  }
-  return []
-}
-
-function landingPageKey() {
-  return `nav.landing_page_${customizationPlatform()}`
-}
-
-export function configuredLandingPage(key = landingPageKey()): string {
-  const { byKey } = useSettings()
-  const entry = byKey.value.get(key)
-  if (entry && !entry.is_default) return entry.current_value
-  return byKey.value.get('nav.landing_page')?.current_value ?? 'auto'
+  const held = dest.alsoActiveOn?.find(under)
+  if (held) return !peers.some((peer) => peer.path === held)
+  if (tab) return route.path === base && route.query.tab === tab
+  if (base === '/home' || base === '/instructor') return route.path === base
+  if (dest.id === 'instructor-inbox' && under('/instructor/review')) return true
+  // Another entry for one tab of this page takes over while that tab is open.
+  if (peers.some((peer) => peer !== dest && peer.path === `${base}?tab=${String(route.query.tab)}`)) return false
+  return under(base)
 }
 
 export function useNavigationLayout() {
-  const modeApi = useMode()
-  const { isInstructor, isParent } = useAccountStatus()
+  const { current, added, extras, open } = useWorkspace()
 
-  const mobileTabsSetting = useSetting<MobileTabsConfig>('nav.mobile_tabs')
-  const desktopLayoutSetting = useSetting<DesktopLayoutConfig>('nav.desktop_layout')
-  const topBarPinnedSetting = useSetting<TopBarPinnedConfig>('nav.topbar_pinned')
-  const landingKey = landingPageKey()
-  const landingPageSetting = useSetting<string>(landingKey)
+  const mobileTabsSetting = useSetting<PerWorkspace<NavTabId[]>>('nav.mobile_tabs')
+  const desktopLayoutSetting = useSetting<PerWorkspace<Partial<DesktopLayout>>>('nav.desktop_layout')
+  const topBarPinnedSetting = useSetting<PerWorkspace<NavDestinationId[]>>('nav.topbar_pinned')
+  const startKey = `nav.start_pages_${customizationPlatform()}` as const
+  const startPagesSetting = useSetting<PerWorkspace<string>>(startKey)
   const askTabChosen = useAskTab()
 
-  const activeRole = computed<NavSurfaceRole>(() => {
-    const m = modeApi.mode?.value
-    if (m === 'instructor' || m === 'guardian' || m === 'learner') return m
-    if (modeApi.isInstructorMode?.value) return 'instructor'
-    if (isParent.value) return 'guardian'
-    return 'learner'
-  })
-  const askTab = computed(() => hasAskTab(activeRole.value, askTabChosen.value))
+  const askTab = computed(() => hasAskTab(current.value, askTabChosen.value))
+  const tabContext = computed<TabContext>(() => ({ askTab: askTabChosen.value, extras: extras.value }))
 
-  function getMobileTabsForRole(role: NavSurfaceRole): NavDestinationId[] {
-    const cfg = mobileTabsSetting.ref.value
-    const roleCfg = cfg && typeof cfg === 'object' ? cfg[role] : undefined
-    return normalizeMobileTabs(roleCfg, role, isInstructor.value, askTabChosen.value)
+  const getMobileTabs = (ws: WorkspaceId) =>
+    normalizeMobileTabs(mobileTabsSetting.ref.value?.[ws], ws, tabContext.value)
+  const getDesktopLayout = (ws: WorkspaceId) =>
+    normalizeDesktopLayout(desktopLayoutSetting.ref.value?.[ws], ws)
+  const getTopBarPinned = (ws: WorkspaceId) =>
+    normalizeTopBarPinned(topBarPinnedSetting.ref.value?.[ws], ws)
+  /** The start page chosen for a workspace, or `auto` for its own. */
+  function getStartPage(ws: WorkspaceId): string {
+    const path = startPagesSetting.ref.value?.[ws]
+    return path && isStartPage(path, ws) ? path : 'auto'
+  }
+  function startPath(ws: WorkspaceId): string {
+    const path = getStartPage(ws)
+    return path === 'auto' ? WORKSPACES[ws].start : path
   }
 
-  function getDesktopLayoutForRole(role: NavSurfaceRole): DesktopRoleLayout {
-    const cfg = desktopLayoutSetting.ref.value
-    const roleCfg = cfg && typeof cfg === 'object' ? cfg[role] : undefined
-    return normalizeDesktopLayout(roleCfg, role, isInstructor.value)
+  function getTab(id: NavTabId): NavTab | undefined {
+    const ws = tabWorkspace(id)
+    if (!ws) return DESTINATION_MAP.get(id as NavDestinationId)
+    const { nameKey, descKey, icon } = WORKSPACES[ws]
+    return { id, path: startPath(ws), labelKey: nameKey, descKey, icon, workspace: 'core' }
   }
 
-  function getTopBarPinnedForRole(role: NavSurfaceRole): NavDestinationId[] {
-    const raw = readRolePinnedRaw(topBarPinnedSetting.ref.value, role, activeRole.value)
-    return normalizeTopBarPinned(raw, role, isInstructor.value)
-  }
+  const mobileTabIds = computed(() => getMobileTabs(current.value))
+  const mobileTabs = computed(() => mobileTabIds.value.map(getTab).filter(isPresent))
 
-  function getLandingPageForRole(role: NavSurfaceRole): string {
-    const val = configuredLandingPage(landingKey)
-    return isLandingPermitted(val, role, isInstructor.value) ? val : 'auto'
-  }
-
-  const mobileTabIds = computed<NavDestinationId[]>(() => getMobileTabsForRole(activeRole.value))
-
-  const mobileTabs = computed<NavDestination[]>(() =>
-    mobileTabIds.value
-      .map((id) => DESTINATION_MAP.get(id))
-      .filter((d): d is NavDestination => Boolean(d)),
-  )
-
-  /** Destinations permitted for this role that the mobile tab bar does not reach, directly or through a hub. */
-  const moreDestinations = computed<NavDestination[]>(() => {
-    const pinnedSet = new Set(mobileTabs.value.flatMap((tab) => [tab.id, ...tab.contains ?? []]))
-    return permittedDestinations(activeRole.value, isInstructor.value).filter(
-      (d) => d.id !== 'more' && !pinnedSet.has(d.id),
-    )
+  /** Destinations of this workspace that the phone tab bar does not reach, directly or through a hub. */
+  const moreDestinations = computed(() => {
+    const reached = new Set<NavTabId>(mobileTabs.value.flatMap((tab) => [tab.id, ...tab.contains ?? []]))
+    return destinationsFor(current.value).filter((d) => d.id !== 'more' && !reached.has(d.id))
   })
 
-  const desktopLayout = computed<DesktopRoleLayout>(() => getDesktopLayoutForRole(activeRole.value))
+  function menuFor(ws: WorkspaceId): NavDestination[] {
+    const { order, hidden } = getDesktopLayout(ws)
+    return order.filter((id) => !hidden.includes(id)).map(getDestination).filter(isPresent)
+  }
 
-  const desktopPrimaryNav = computed<NavDestination[]>(() => {
-    const hiddenSet = new Set(desktopLayout.value.hidden)
-    return desktopLayout.value.order
-      .filter((id) => !hiddenSet.has(id))
-      .map((id) => DESTINATION_MAP.get(id))
-      .filter((d): d is NavDestination => Boolean(d))
-  })
+  const desktopLayout = computed(() => getDesktopLayout(current.value))
+  /** Default menu entries the person hid, which More still reaches. */
+  const hasHiddenMenu = computed(() =>
+    WORKSPACES[current.value].menu.some((id) => desktopLayout.value.hidden.includes(id)))
+  const topBarPinned = computed(() =>
+    getTopBarPinned(current.value).map(getDestination).filter(isPresent))
 
-  const desktopHiddenNav = computed<NavDestination[]>(() =>
-    desktopLayout.value.hidden
-      .map((id) => DESTINATION_MAP.get(id))
-      .filter((d): d is NavDestination => Boolean(d)),
-  )
-
-  const topBarPinnedIds = computed<NavDestinationId[]>(() =>
-    getTopBarPinnedForRole(activeRole.value),
-  )
-
-  const topBarPinned = computed<NavDestination[]>(() =>
-    topBarPinnedIds.value
-      .map((id) => DESTINATION_MAP.get(id))
-      .filter((d): d is NavDestination => Boolean(d)),
-  )
-
-  const landingPage = computed<string>(() => getLandingPageForRole(activeRole.value))
-
-  function requireSetting(key: string) {
+  /** Write one workspace's part of a layout setting; `undefined` puts its defaults back. */
+  async function save<T>(
+    key: string,
+    setting: ReturnType<typeof useSetting<PerWorkspace<T>>>,
+    ws: WorkspaceId,
+    value: T | undefined,
+  ) {
     if (!useSettings().byKey.value.has(key)) throw new Error(`Setting unavailable: ${key}`)
+    const next = { ...setting.ref.value }
+    if (value === undefined) delete next[ws]
+    else next[ws] = value
+    if (Object.keys(next).length) await setting.set(next)
+    else await setting.reset()
   }
 
-  async function saveMobileTabsForRole(role: NavSurfaceRole, ids: NavDestinationId[]) {
-    requireSetting('nav.mobile_tabs')
-    const current =
-      mobileTabsSetting.ref.value && typeof mobileTabsSetting.ref.value === 'object'
-        ? { ...mobileTabsSetting.ref.value }
-        : {}
-    current[role] = normalizeMobileTabs(ids, role, isInstructor.value, askTabChosen.value)
-    await mobileTabsSetting.set(current)
-  }
-
-  async function resetMobileTabsForRole(role: NavSurfaceRole) {
-    requireSetting('nav.mobile_tabs')
-    const current =
-      mobileTabsSetting.ref.value && typeof mobileTabsSetting.ref.value === 'object'
-        ? { ...mobileTabsSetting.ref.value }
-        : {}
-    delete current[role]
-    if (Object.keys(current).length === 0) {
-      await mobileTabsSetting.reset()
-    } else {
-      await mobileTabsSetting.set(current)
-    }
-  }
-
-  async function saveDesktopLayoutForRole(role: NavSurfaceRole, layout: DesktopRoleLayout) {
-    requireSetting('nav.desktop_layout')
-    const current =
-      desktopLayoutSetting.ref.value && typeof desktopLayoutSetting.ref.value === 'object'
-        ? { ...desktopLayoutSetting.ref.value }
-        : {}
-    current[role] = normalizeDesktopLayout(layout, role, isInstructor.value)
-    await desktopLayoutSetting.set(current)
-  }
-
-  async function resetDesktopLayoutForRole(role: NavSurfaceRole) {
-    requireSetting('nav.desktop_layout')
-    const current =
-      desktopLayoutSetting.ref.value && typeof desktopLayoutSetting.ref.value === 'object'
-        ? { ...desktopLayoutSetting.ref.value }
-        : {}
-    delete current[role]
-    if (Object.keys(current).length === 0) {
-      await desktopLayoutSetting.reset()
-    } else {
-      await desktopLayoutSetting.set(current)
-    }
-  }
-
-  async function saveTopBarPinnedForRole(role: NavSurfaceRole, ids: NavDestinationId[]) {
-    requireSetting('nav.topbar_pinned')
-    const prev = topBarPinnedSetting.ref.value
-    const map: Partial<Record<NavSurfaceRole, NavDestinationId[]>> =
-      prev && !Array.isArray(prev) && typeof prev === 'object'
-        ? { ...prev }
-        : Array.isArray(prev) && prev.length > 0
-          ? { [activeRole.value]: prev }
-          : {}
-    map[role] = normalizeTopBarPinned(ids, role, isInstructor.value)
-    await topBarPinnedSetting.set(map)
-  }
-
-  async function resetTopBarPinnedForRole(role: NavSurfaceRole) {
-    requireSetting('nav.topbar_pinned')
-    const prev = topBarPinnedSetting.ref.value
-    if (!prev || Array.isArray(prev)) {
-      if (role === activeRole.value) await topBarPinnedSetting.reset()
-      return
-    }
-    const map = { ...prev }
-    delete map[role]
-    if (Object.keys(map).length === 0) {
-      await topBarPinnedSetting.reset()
-    } else {
-      await topBarPinnedSetting.set(map)
-    }
-  }
-
-  async function saveTopBarPinned(ids: NavDestinationId[]) {
-    await saveTopBarPinnedForRole(activeRole.value, ids)
-  }
-
-  async function saveLandingPageForRole(role: NavSurfaceRole, path: string) {
-    requireSetting(landingKey)
-    if (path === 'auto') {
-      await landingPageSetting.reset()
-      return
-    }
-    const canonical = path.split('?')[0] ?? path
-    if (isLandingPermitted(canonical, role, isInstructor.value)) {
-      await landingPageSetting.set(canonical)
-    }
-  }
-
-  async function saveLandingPage(path: string) {
-    await saveLandingPageForRole(activeRole.value, path)
-  }
+  const saveMobileTabs = (ws: WorkspaceId, ids?: NavTabId[]) =>
+    save('nav.mobile_tabs', mobileTabsSetting, ws, ids && normalizeMobileTabs(ids, ws, tabContext.value))
+  const saveDesktopLayout = (ws: WorkspaceId, layout?: DesktopLayout) =>
+    save('nav.desktop_layout', desktopLayoutSetting, ws, layout && normalizeDesktopLayout(layout, ws))
+  const saveTopBarPinned = (ws: WorkspaceId, ids?: NavDestinationId[]) =>
+    save('nav.topbar_pinned', topBarPinnedSetting, ws, ids && normalizeTopBarPinned(ids, ws))
+  const saveStartPage = (ws: WorkspaceId, path: string) =>
+    save(startKey, startPagesSetting, ws, isStartPage(path, ws) ? path : undefined)
 
   return {
-    activeRole,
-    /** The raised Ask tab holds the middle of the active role's phone tab bar. */
+    current,
+    added,
+    extras,
+    open,
+    /** The raised Ask tab holds the middle of this workspace's phone tab bar. */
     askTab,
-    /** `ui.chat_entry` chooses the Ask tab (which only the learner bar shows). */
+    /** `ui.chat_entry` chooses the Ask tab (which only Learn's bar shows). */
     askTabChosen,
-    isInstructor,
-    isParent,
+    tabContext,
     mobileTabIds,
     mobileTabs,
     moreDestinations,
+    menuFor,
     desktopLayout,
-    desktopPrimaryNav,
-    desktopHiddenNav,
-    topBarPinnedIds,
+    hasHiddenMenu,
     topBarPinned,
-    landingPage,
-    getMobileTabsForRole,
-    getDesktopLayoutForRole,
-    getTopBarPinnedForRole,
-    getLandingPageForRole,
-    saveMobileTabsForRole,
-    resetMobileTabsForRole,
-    saveDesktopLayoutForRole,
-    resetDesktopLayoutForRole,
-    saveTopBarPinnedForRole,
-    resetTopBarPinnedForRole,
+    startPath,
+    getTab,
+    getMobileTabs,
+    getDesktopLayout,
+    getTopBarPinned,
+    getStartPage,
+    saveMobileTabs,
+    saveDesktopLayout,
     saveTopBarPinned,
-    saveLandingPageForRole,
-    saveLandingPage,
+    saveStartPage,
   }
 }

@@ -1,11 +1,12 @@
 // First-run guides this profile has finished or dismissed on this device:
-// the tour of each mode and the Sentinel introduction. Backed by the
+// the tour of each workspace and the Sentinel introduction. Backed by the
 // device-scoped `ui.tour_seen` list, so each guide shows once per profile.
 
 import { computed } from 'vue'
+import type { TourWorkspace } from '@/components/layout/tourStops'
 import { useSetting } from './useSettings'
 
-export type GuideId = 'learner' | 'instructor' | 'guardian' | 'sentinel'
+export type GuideId = TourWorkspace | 'sentinel'
 
 export function useGuidanceSeen() {
   const setting = useSetting<unknown>('ui.tour_seen')

@@ -7,6 +7,7 @@
  */
 export type SettingsSectionId =
   | 'account'
+  | 'workspaces'
   | 'security'
   | 'personalization'
   | 'system'

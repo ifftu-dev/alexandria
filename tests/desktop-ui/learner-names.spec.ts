@@ -26,7 +26,7 @@ async function openReview(page: Page, viewport: { width: number, height: number 
 /** The app shell in instructor mode over `instructorScreensBackend.ts`. */
 async function openInstructor(page: Page, viewport: { width: number, height: number }, path: string) {
   await page.setViewportSize(viewport)
-  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=en&theme=light&mode=instructor&call=off&instructorScreens&path=${encodeURIComponent(path)}`)
+  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=en&theme=light&workspace=teach&call=off&instructorScreens&path=${encodeURIComponent(path)}`)
   await expect(page.getByRole('main').first()).toBeVisible({ timeout: 25_000 })
 }
 

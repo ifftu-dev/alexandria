@@ -111,15 +111,12 @@ async function expectSingleRow(items: Locator[], width: number) {
   }
 }
 
-test('instructor mode uses avatar ring while truncated course title shares a row at default and 200% text', async ({ page }) => {
+test('another workspace leaves the phone bar alone while a truncated course title shares a row at default and 200% text', async ({ page }) => {
   const viewport = PHONES[1]
   await openShell(page, '/courses/course-sorting', { viewport, instructor: true })
   const bar = appTopBar(page)
   const title = bar.getByRole('heading', { name: 'Sorting algorithms' })
-  const badge = bar.locator('.topbar-mode-badge')
   const [back, search, bell, avatar] = await bar.getByRole('button').all()
-  await expect(badge).toBeHidden()
-  await expect(avatar!).toHaveClass(/user-avatar-btn--instructor/)
   for (const size of [100, 200]) {
     await page.evaluate(size => { document.documentElement.style.fontSize = size + '%' }, size)
     await expectSingleRow([back!, title, search!, bell!, avatar!], viewport.width)
@@ -130,8 +127,6 @@ test('instructor mode uses avatar ring while truncated course title shares a row
       expect((await box(bar))!.height).toBeGreaterThan(48)
     }
   }
-  await avatar!.click()
-  await expect(bar.getByText('Instructor', { exact: true }).filter({ visible: true })).toBeVisible()
 })
 
 test('Urdu places Back at the right and the translation notice below the phone bar', async ({ page }) => {

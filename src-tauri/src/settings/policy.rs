@@ -94,15 +94,9 @@ pub enum ValidationPolicy {
     /// Only registry primitive parsing and `allowed_values` apply.
     RegistryDefault,
     /// Integer within inclusive `[min, max]`.
-    IntRange {
-        min: i64,
-        max: i64,
-    },
+    IntRange { min: i64, max: i64 },
     /// Finite float within inclusive `[min, max]`.
-    FloatRange {
-        min: f64,
-        max: f64,
-    },
+    FloatRange { min: f64, max: f64 },
     /// 24-hour clock string `HH:MM` (`00:00`..=`23:59`).
     TimeHHMM,
     /// JSON value must be an array.
@@ -111,7 +105,6 @@ pub enum ValidationPolicy {
     JsonStringArray,
     /// JSON value must be an object.
     JsonObject,
-    TopBarPins,
 }
 
 /// Complete static policy metadata for a registry key.
@@ -385,7 +378,13 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
         "ui.theme" => sync_standard(Appearance),
         "ui.motion" => sync_standard(Appearance),
         "ui.haptics" => device_standard(),
-        "ui.active_mode" => device_layout(),
+        "workspace.added" | "workspace.offers_declined" => {
+            device_layout().with_validation(ValidationPolicy::JsonStringArray)
+        }
+        "workspace.current" => device_layout(),
+        "workspace.accents" => sync_standard(Appearance)
+            .with_log(LogPolicy::KeyOnly)
+            .with_validation(ValidationPolicy::JsonObject),
         "ui.sidebar_collapsed" => {
             sync_standard(Appearance).with_backup_excluded(REASON_DEVICE_LAYOUT)
         }
@@ -447,9 +446,10 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
         "nav.topbar_pinned" => sync_standard(Appearance)
             .with_backup_excluded(REASON_DEVICE_LAYOUT)
             .with_log(LogPolicy::KeyOnly)
-            .with_validation(ValidationPolicy::TopBarPins),
-        "nav.landing_page" => device_layout(),
-        "nav.landing_page_desktop" | "nav.landing_page_mobile" => sync_standard(Appearance),
+            .with_validation(ValidationPolicy::JsonObject),
+        "nav.start_pages_desktop" | "nav.start_pages_mobile" => sync_standard(Appearance)
+            .with_log(LogPolicy::KeyOnly)
+            .with_validation(ValidationPolicy::JsonObject),
         "home.section_order_desktop" | "home.section_order_mobile" => sync_standard(Appearance)
             .with_log(LogPolicy::KeyOnly)
             .with_validation(ValidationPolicy::JsonStringArray),
@@ -867,25 +867,6 @@ pub fn validate_value(key: &str, meta: KeyMeta, value: &str) -> bool {
             .ok()
             .is_some_and(|v| v.is_array()),
         ValidationPolicy::JsonStringArray => serde_json::from_str::<Vec<String>>(value).is_ok(),
-        ValidationPolicy::TopBarPins => {
-            let valid_pins = |raw: &serde_json::Value| {
-                raw.as_array().is_some_and(|pins| {
-                    pins.len() <= 4
-                        && pins
-                            .iter()
-                            .all(|pin| pin.as_str().is_some_and(|id| !id.trim().is_empty()))
-                })
-            };
-            match serde_json::from_str::<serde_json::Value>(value) {
-                Ok(serde_json::Value::Object(roles)) => roles.iter().all(|(role, pins)| {
-                    matches!(role.as_str(), "learner" | "instructor" | "guardian")
-                        && valid_pins(pins)
-                }),
-                // Existing flat lists are still readable and may be restored by Undo.
-                Ok(legacy) => valid_pins(&legacy),
-                Err(_) => false,
-            }
-        }
         ValidationPolicy::JsonObject => serde_json::from_str::<serde_json::Value>(value)
             .ok()
             .is_some_and(|v| v.is_object()),
