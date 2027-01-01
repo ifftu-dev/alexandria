@@ -1,3 +1,4 @@
+use super::authorship::{require_author, CourseRow};
 use crate::profile::scope::ProfileState as State;
 use rusqlite::{params, OptionalExtension};
 
@@ -268,6 +269,7 @@ fn update_course_db(
     course_id: &str,
     req: UpdateCourseRequest,
 ) -> Result<Course, String> {
+    require_author(db.conn(), CourseRow::Course(course_id))?;
     let mut set_clauses = Vec::new();
     let mut values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
 
@@ -357,6 +359,7 @@ pub async fn delete_course(state: State<'_, AppState>, course_id: String) -> Res
 }
 
 fn delete_course_db(db: &crate::db::Database, course_id: &str) -> Result<(), String> {
+    require_author(db.conn(), CourseRow::Course(course_id))?;
     let rows = db
         .conn()
         .execute("DELETE FROM courses WHERE id = ?1", params![course_id])
@@ -1336,6 +1339,28 @@ mod tests {
         let db = test_db();
         let result = get_course_by_id(db.conn(), "nonexistent");
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn only_the_author_changes_or_deletes_a_course() {
+        let db = test_db();
+        setup_identity(&db);
+        insert_course(&db, "foreign", "Theirs", "published");
+        db.conn()
+            .execute(
+                "UPDATE courses SET author_address = 'stake_test1uother'",
+                [],
+            )
+            .unwrap();
+
+        for result in [
+            update_course_db(&db, "foreign", cover_request(COVER)).map(|_| ()),
+            delete_course_db(&db, "foreign"),
+        ] {
+            assert!(result.unwrap_err().contains("not its author"));
+        }
+        let kept = get_course_by_id(db.conn(), "foreign").unwrap();
+        assert_eq!(kept.thumbnail_svg, None);
     }
 
     #[test]

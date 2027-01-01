@@ -7,6 +7,7 @@
 //! Caller-declared taxonomy ratification is deleted; the taxonomy is the
 //! bundled public taxonomy installed by `db::bundled`.
 
+use super::authorship::{require_author, CourseRow};
 use crate::profile::scope::ProfileState as State;
 use rusqlite::params;
 use serde::Serialize;
@@ -573,6 +574,7 @@ pub async fn tag_element_skill(
             state.profile_lease(),
             "taxonomy.element-skill.tag",
             move |db| {
+                require_author(db.conn(), CourseRow::Element(&element_id))?;
                 db.conn()
                     .execute(
                         "INSERT OR REPLACE INTO element_skill_tags (element_id, skill_id, weight)
@@ -600,6 +602,7 @@ pub async fn untag_element_skill(
             state.profile_lease(),
             "taxonomy.element-skill.untag",
             move |db| {
+                require_author(db.conn(), CourseRow::Element(&element_id))?;
                 db.conn()
                     .execute(
                         "DELETE FROM element_skill_tags WHERE element_id = ?1 AND skill_id = ?2",
