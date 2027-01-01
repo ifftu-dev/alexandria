@@ -106,11 +106,11 @@ function navigate(path: string, tab: NavTab) {
   box-shadow: 0 2px 4px rgb(0 0 0 / 5%), 0 8px 22px -7px rgb(0 0 0 / 23%);
 }
 
-/* Let longer translations borrow room from short neighbouring labels.
+/* Let a long label borrow room from short neighbours.
    Keep equal columns whenever the labels already fit. */
-.tab-item:not(:lang(en)), .ask-tab:not(:lang(en)) { min-inline-size: min-content; }
+.tab-item, .ask-tab { min-inline-size: min-content; }
+:is(.tab-item, .ask-tab) > .truncate { max-inline-size: 21vw; }
 :is(.tab-item, .ask-tab):not(:lang(en)) > .truncate {
-  max-inline-size: 21vw;
   padding-inline: 1px;
   line-height: 1.45;
 }
