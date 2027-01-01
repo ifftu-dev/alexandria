@@ -42,7 +42,6 @@ const nav = (id: string) => `[data-tour="nav-${id}"]`
 const PROFILE = '[data-tour="profile-menu"]'
 const SWITCH = '[data-tour="mode-switch"]'
 const CHILD_CARD = '[data-tour="child-cards"]'
-const WORKSPACE: Stop = { id: 'workspace', target: '[data-tour="workspace"]', copy: 'workspace' }
 // The learner's online status stop rings their own avatar, which carries their dot.
 const PRESENCE: Stop = { id: 'presence', target: PROFILE, copy: 'learnerPresence', panel: 'learner' }
 
@@ -78,7 +77,6 @@ function stopsFor(tourMode: AppMode, onPhone: boolean, modes: readonly AppMode[]
   const other = modes.includes('instructor') ? 'Teach' : modes.includes('guardian') ? 'Family' : null
   const head: Stop[] = [
     { id: 'resume', target: '[data-testid="home-resume"]', copy: 'learnerResume' },
-    WORKSPACE,
     { id: 'courses', target: '[data-testid="home-widget-courses"]', copy: 'learnerCourses' },
   ]
   if (onPhone) {

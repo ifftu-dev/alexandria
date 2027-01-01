@@ -11,7 +11,6 @@ import { useChat } from '@/composables/useChat'
 import { useChatAvailability } from '@/composables/useChatAvailability'
 import { useCourseNotes } from '@/composables/useCourseNotes'
 import { useLearnerNotebook } from '@/composables/useLearnerNotebook'
-import { useWorkspaces } from '@/composables/useWorkspaces'
 import type { CourseNote, SavedRecallQuestion } from '@/types'
 
 /** The latest few of each; the notebook holds and searches them all. */
@@ -22,7 +21,6 @@ const QUESTION_ICON = 'M9 9a3 3 0 114 2.8c-.7.3-1 .9-1 1.7M12 17h.01M21 12a9 9 0
 const { t } = useI18n()
 const courseNotes = useCourseNotes()
 const notebook = useLearnerNotebook()
-const { includesCourse } = useWorkspaces()
 const chat = useChat()
 const { restricted: chatRestricted } = useChatAvailability()
 
@@ -45,8 +43,8 @@ async function load() {
 onMounted(load)
 watch(courseNotes.revision, load)
 
-const shownNotes = computed(() => notes.value.filter((note) => includesCourse(note.course_id)).slice(0, LIMIT))
-const shownQuestions = computed(() => questions.value.filter((q) => !q.course_id || includesCourse(q.course_id)).slice(0, LIMIT))
+const shownNotes = computed(() => notes.value.slice(0, LIMIT))
+const shownQuestions = computed(() => questions.value.slice(0, LIMIT))
 const showChat = computed(() => !chatRestricted.value && chat.savedArtifacts.value.length > 0)
 const nothing = computed(() => !shownNotes.value.length && !shownQuestions.value.length && !showChat.value && !chatFailed.value)
 

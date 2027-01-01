@@ -197,10 +197,6 @@
         "title": "Find anything",
         "body": "Search skills, courses and people from anywhere."
       },
-      "workspace": {
-        "title": "Workspaces",
-        "body": "Switch between private views of your courses, goals and classes. Choose All Learning to see everything again."
-      },
       "learnerLearn": {
         "title": "Learn",
         "body": "Resume a lesson, browse courses and tutorials, or revisit saved material."

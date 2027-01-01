@@ -2,12 +2,12 @@
 
 Status: draft
 Updated: 2027-01-01
-Triage: needs-triage
+Triage: ready-for-agent
 Repos: alexandria
 
 A new learner sees a learning app and nothing else. Teaching, family and hiring tools are workspaces that people add when they want them, each with its own colour, menu and start page. Workspaces replace the learner, instructor and guardian modes, and the earlier "Workspaces" feature that grouped courses and goals. The principle is recorded in [ADR 0011](adr/0011-workspaces-are-views.md). It follows [app-size-and-background-spec.md](app-size-and-background-spec.md), and both land before the app store launch.
 
-`needs-triage` until the owner approves the mocks in ticket 01.
+The owner approved the mocks on 2027-01-01. The answers are in [ticket 01](workspaces/01-mocks.md).
 
 ## Problem Statement
 
@@ -23,7 +23,7 @@ A new learner sees a learning app and nothing else. Teaching, family and hiring 
 | **Learn** | Home, Learn, Live, Goals, Skills, Discussions, Credentials | The person's highlight colour |
 | **Teach** | Course authoring, classes, review inbox, course team, offering tutoring | Amber |
 | **Family** | Children, progress, alerts, planner | Teal |
-| **Hiring** | Running interviews, reviewing candidates | A new one, chosen in the mocks |
+| **Hiring** | Running interviews, reviewing candidates | Sky |
 | **Research** | Papers, peer review, journals | Arrives with [its own spec](research-and-peer-review-spec.md) |
 
 Learn is always on. The rest are added from onboarding, Settings or an offer. Applying for jobs and attending tutoring or interviews stay in Learn.
@@ -32,7 +32,7 @@ Learn is always on. The rest are added from onboarding, Settings or an offer. Ap
 
 **Desktop.** One sidebar. The workspace in use is open; the others stay on one line each.
 
-**Phone.** The first workspace a person adds takes Live's place in Learn's tab bar, and Live moves to More. Other workspaces sit under More and can be pinned.
+**Phone.** The first workspace a person adds takes Live's place in Learn's tab bar, and Live moves to More. Other workspaces sit under More and can be pinned. Every other workspace keeps Learn as its first tab, which is the way back.
 
 ## User Stories
 
@@ -57,7 +57,7 @@ Settled with the owner on 2026-12-31.
 5. The learner menu is Home, Learn, Live, Goals, Skills, Discussions and Credentials. Opportunities and Community are reached from search and More, and can be pinned.
 6. The mode switcher goes. The old Workspaces feature goes, with its "All Learning" menu, panel, filters and settings. Nothing is migrated.
 7. Adding Teach or Family sets the existing `instructor` or `parent` role underneath, because authoring and child notebooks still read it. Replacing declared roles with facts is separate work and not part of this spec.
-8. Colour, menu order, phone tabs and start page belong to each workspace and sync between a person's devices. Which workspaces are added belongs to each device. Theme, text size and accessibility settings stay app-wide.
+8. Colour, menu order, phone tabs and start page belong to each workspace and sync between a person's devices. Which workspaces are added belongs to each device. Theme, text size and accessibility settings stay app-wide. Settings has a Workspaces page, right after Account, where each workspace is added, removed and customized.
 9. An invitation or link offers the workspace and never adds it. A link opens its screen whether or not the workspace is added, provided the person has the right to see it.
 10. Removing a workspace shows what is pending and never blocks. It deletes no data, and there is no "delete all workspace data".
 11. Pairing a device offers the person's workspaces: ticked between two devices of the same kind, unticked between a phone and a computer.

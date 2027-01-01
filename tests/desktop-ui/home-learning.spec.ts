@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PHONES, THEMES, box, navigateShell, openShell, pickOption, tabBar } from './appShellHelpers'
+import { PHONES, THEMES, appTopBar, box, navigateShell, openShell, pickOption, tabBar } from './appShellHelpers'
 
 // Home holds two sections, Courses and Tutorials, with in-progress learning
 // first. Covers carry a length pill and, once started, a progress bar; on a
@@ -235,7 +235,7 @@ for (const [platform, width] of [['ios', 390], ['android', 320]] as const) {
       await page.getByTestId(`home-open-${section}`).click()
       await expect(page.locator(`#learn-tab-${section}`)).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByTestId('mobile-tab-learn')).toHaveAttribute('aria-current', 'page')
-      await expect(page.getByTestId('workspace-name')).toBeVisible()
+      await expect(appTopBar(page).getByRole('heading', { name: 'Learn', exact: true })).toBeVisible()
       await page.getByTestId('mobile-tab-home').click()
     }
   })
@@ -245,11 +245,11 @@ for (const [platform, width, theme] of [['ios', 390, 'light'], ['android', 360, 
   test(`learner journey keeps context across all five phone controls on ${platform}`, async ({ page }, info) => {
     await openShell(page, '/home', {
       viewport: { width, height: 820 }, theme, covers: true, started: true, motion: 'off',
-      extra: `&platform=${platform}&resume&workspaces`,
+      extra: `&platform=${platform}&resume`,
     })
     const tab = (id: string) => page.getByTestId(`mobile-tab-${id}`)
     const capture = async (id: string) => {
-      await expect(page.getByTestId('workspace-name')).toBeVisible()
+      await expect(appTopBar(page).getByRole('heading', { level: 1 })).toHaveText(new RegExp(`^${id}$`, 'i'))
       await expect(tab(id)).toHaveAttribute('aria-current', 'page')
       await expect(tabBar(page).locator('[aria-current="page"]')).toHaveCount(1)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)

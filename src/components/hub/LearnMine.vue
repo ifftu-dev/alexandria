@@ -6,14 +6,12 @@ import { useI18n } from 'vue-i18n'
 import { AppButton, EmptyState } from '@/components/ui'
 import CourseThumb from '@/components/course/CourseThumb.vue'
 import HomeContinueLearning from '@/components/course/HomeContinueLearning.vue'
-import WorkspaceContext from '@/components/workspaces/WorkspaceContext.vue'
 import HubList from './HubList.vue'
 import HubRow from './HubRow.vue'
 import { useCourseTimings } from '@/composables/useCourseTimings'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { getDestination } from '@/composables/useNavigationLayout'
 import { useSettings } from '@/composables/useSettings'
-import { useWorkspaces } from '@/composables/useWorkspaces'
 import { formatLength, lengthKind } from '@/utils/courseLength'
 import { isInProgress, latestEnrollments, progressOf, resumeSlides } from '@/utils/resumeSlides'
 import type { Course, Enrollment } from '@/types'
@@ -23,7 +21,6 @@ defineEmits<{ browse: [] }>()
 const { t } = useI18n()
 const { invoke } = useLocalApi()
 const { timingFor, refresh: refreshTimings } = useCourseTimings()
-const { activeWorkspaceId, includesCourse } = useWorkspaces()
 
 const enrollments = ref<Enrollment[]>([])
 const courses = ref<ReadonlyMap<string, Course>>(new Map())
@@ -50,11 +47,10 @@ async function load() {
 }
 onMounted(load)
 
-const shown = computed(() => enrollments.value.filter((e) => includesCourse(e.course_id)))
-const slides = computed(() => resumeSlides(shown.value, courses.value, timingFor))
+const slides = computed(() => resumeSlides(enrollments.value, courses.value, timingFor))
 
 function rowsOf(kind: 'course' | 'tutorial') {
-  return shown.value.filter(isInProgress).flatMap((enrollment) => {
+  return enrollments.value.filter(isInProgress).flatMap((enrollment) => {
     const course = courses.value.get(enrollment.course_id)
     if (!course || lengthKind(course.kind) !== kind) return []
     const progress = progressOf(enrollment, timingFor(course.id))
@@ -83,9 +79,8 @@ const groups = computed(() => [
       <AppButton variant="outline" @click="load">{{ t('common.actions.retry') }}</AppButton>
     </div>
     <template v-else>
-      <WorkspaceContext v-if="enrollments.length" class="mb-0" :shown="shown.length" :total="enrollments.length" />
       <section v-if="slides.length" class="highlight-fill rounded-2xl bg-card p-4 [overflow-wrap:anywhere]" aria-labelledby="home-continue-heading" data-testid="learn-resume">
-        <HomeContinueLearning :key="activeWorkspaceId" :slides="slides" show-progress />
+        <HomeContinueLearning :slides="slides" show-progress />
       </section>
       <EmptyState
         v-if="!groups.length"

@@ -1,6 +1,6 @@
 # 01 Mocks
 
-Triage: ready-for-human
+Triage: done
 Type: prototype
 Repos: alexandria
 Part of: alexandria/docs/workspaces-spec.md
@@ -16,5 +16,16 @@ Spec: all decisions, and the questions below.
 
 ## Acceptance criteria
 
-- [ ] The owner has approved the mocks, and the answers are in this ticket's Notes.
-- [ ] Every screen is shown in light and dark, at phone 360 and desktop 1280.
+- [x] The owner has approved the mocks, and the answers are in this ticket's Notes.
+- [x] Every screen is shown in light and dark, at phone 360 and desktop 1280.
+
+## Notes
+
+2027-01-01: the owner approved the mocks.
+
+- **Back to Learn on a phone.** Learn is the first tab in every other workspace and cannot be moved or removed. Teach's tabs are Learn, Dashboard, Courses, Inbox and More; Family's are Learn, Children, Planner, Alerts and More; Hiring's are Learn, Interviews and More.
+- **Hiring's colour** is sky. Violet is too close to Learn's indigo, and magenta needs black button labels.
+- **Settings has its own Workspaces page**, right after Account. It adds, removes and customizes each workspace: highlight, menu, phone tabs and start page. Personalization keeps what is app-wide. This replaces the picker that ticket 10 put in Personalization.
+- **The Learn page is called Courses** inside the Learn workspace, so the menu does not show Learn under Learn. Teach keeps My Courses, with a shorter label on the phone tab bar.
+- **First run.** "What else will you do here?" is its own step after the name, with Skip.
+- **Offers** are one card at the top of the page with Add and No thanks.

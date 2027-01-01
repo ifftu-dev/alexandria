@@ -24,6 +24,13 @@ for (const viewport of PHONES) {
   }
 }
 
+test('a phone hub with no actions starts at its tabs', async ({ page }) => {
+  await openShell(page, '/live?tab=upcoming', { viewport: PHONE, call: false })
+  const bar = await page.locator('header').first().boundingBox()
+  const tabs = await page.getByRole('tablist').first().boundingBox()
+  expect(tabs!.y - (bar!.y + bar!.height)).toBeLessThan(32)
+})
+
 test('Learn resumes a course and splits courses from tutorials', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE, call: false, covers: true, extra: '&resume&platform=ios' })
   await tabBar(page).getByRole('button', { name: 'Learn', exact: true }).click()

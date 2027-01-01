@@ -30,10 +30,9 @@ for (const viewport of PHONES) {
         await navigateShell(page, path)
         await expect(bar.getByRole('button', { name: 'Go back' })).toHaveCount(deep ? 1 : 0)
         await expect(bar.getByRole('heading', { name: title, exact: true })).toBeVisible()
-        // Workspace, search, notifications and account, after Back.
-        await expect(bar.getByRole('button', { name: 'Workspace: All Learning' })).toBeVisible()
+        // Search, notifications and account, after Back.
         const controls = bar.getByRole('button')
-        await expect(controls).toHaveCount(deep ? 5 : 4)
+        await expect(controls).toHaveCount(deep ? 4 : 3)
         expect((await box(bar))!.height).toBe(48)
         for (const control of await controls.all()) {
           const bounds = (await box(control))!
@@ -118,12 +117,12 @@ test('instructor mode uses avatar ring while truncated course title shares a row
   const bar = appTopBar(page)
   const title = bar.getByRole('heading', { name: 'Sorting algorithms' })
   const badge = bar.locator('.topbar-mode-badge')
-  const [back, workspace, search, bell, avatar] = await bar.getByRole('button').all()
+  const [back, search, bell, avatar] = await bar.getByRole('button').all()
   await expect(badge).toBeHidden()
   await expect(avatar!).toHaveClass(/user-avatar-btn--instructor/)
   for (const size of [100, 200]) {
     await page.evaluate(size => { document.documentElement.style.fontSize = size + '%' }, size)
-    await expectSingleRow([back!, title, workspace!, search!, bell!, avatar!], viewport.width)
+    await expectSingleRow([back!, title, search!, bell!, avatar!], viewport.width)
     await expect(title).toHaveCSS('text-overflow', 'ellipsis')
     await expect(title).toHaveCSS('white-space', 'nowrap')
     if (size === 200) {

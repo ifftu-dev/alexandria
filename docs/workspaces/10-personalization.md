@@ -10,8 +10,8 @@ Spec: Decision 8.
 
 ## What to build
 
-- Settings → Personalization gains a workspace picker above colour, menu order, phone tabs and start page.
-- Everything app-wide (theme, text size, accessibility) sits apart from it.
+- Settings → Workspaces, right after Account, opens each workspace's own page with its highlight, menu order, phone tabs and start page.
+- Personalization keeps only what is app-wide: theme, text size, accessibility.
 
 ## Acceptance criteria
 

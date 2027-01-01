@@ -273,8 +273,6 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     resume: params.has('resume'),
     resumeCount: params.get('resume') ? Number(params.get('resume')) : null,
     covers: params.has('covers') ? await demoCovers() : null,
-    workspaces: params.has('workspaces'),
-    workspaceFailures: Number(params.get('workspaceFailures') ?? 0),
   })
   const { withSearchHistory } = await import('./searchHistoryBackend')
   const seed = params.get('history')
