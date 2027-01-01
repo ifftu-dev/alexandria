@@ -1,12 +1,14 @@
-import type { CouncilAssessment, CouncilBallot, CouncilComment, CouncilPerson, CouncilProposal, CouncilProposalDraft, CouncilView, CouncilsView } from '@/types'
+import type { CouncilAssessment, CouncilBallot, CouncilComment, CouncilPerson, CouncilProposal, CouncilProposalDraft, CouncilView, CouncilsView, CourseCopying } from '@/types'
+import { reportBackend } from './councilReports'
 
 // Test councils for the shell fixture, following the backend's rules: seat
 // holders vote once, only members propose, 3 of 5 "for" votes pass, and seat 1
 // signs the result. `council=member` (the default) looks through seat 5,
 // `signer` through seat 1, `author` through someone off the council, and
-// `none` is a device with no councils yet.
+// `reporter` the other course author, and `none` is a device with no councils
+// yet. `reports=1` adds a copying report in every stage.
 
-type Viewer = 'member' | 'signer' | 'author' | 'none'
+type Viewer = 'member' | 'signer' | 'author' | 'reporter' | 'none'
 type Row = Omit<CouncilProposal, 'status' | 'votes' | 'closed_at'> & { ballots: Map<string, { ballot: CouncilBallot, at: number }>, outcome: 'passed' | 'rejected' | null, closed_at: number | null }
 
 const now = Math.floor(Date.now() / 1000)
@@ -14,9 +16,11 @@ const H = 3600
 const MEMBERS = ['Amara Okafor', 'Mateo Álvarez', 'Mei Lin', 'Priya Raghavan', 'Ravi Kumar']
 const id = (name: string) => name.replace(/ .*/, '').toLowerCase()
 
-export function councilBackend(viewer: Viewer) {
-  const you = viewer === 'signer' ? 'amara' : viewer === 'author' ? 'leo' : 'ravi'
-  const people: CouncilPerson[] = [...MEMBERS, 'Leo Fischer'].map((name, i) => ({ id: id(name), display_name: name, username: null, is_you: id(name) === you, seat: i < 5 ? i + 1 : null }))
+export function councilBackend(viewer: Viewer, withReports = false) {
+  const you = viewer === 'signer' ? 'amara' : viewer === 'author' ? 'leo' : viewer === 'reporter' ? 'sana' : 'ravi'
+  const seated = you !== 'leo' && you !== 'sana'
+  const reports = withReports ? reportBackend(you) : null
+  const people: CouncilPerson[] = [...MEMBERS, 'Leo Fischer', 'Sana Malik'].map((name, i) => ({ id: id(name), display_name: name, username: null, is_you: id(name) === you, seat: i < 5 ? i + 1 : null }))
   const comment = (key: string, parent: string | null, author: string, hours: number, body: string): CouncilComment => ({ id: key, parent_id: parent, author_id: author, body, created_at: now + hours * H })
   const votes = (at: number, cast: Record<string, CouncilBallot>) => new Map(Object.entries(cast).map(([who, ballot]) => [who, { ballot, at: now + at * H }]))
   const row = (key: string, change: CouncilProposal['change'], summary: string, proposer_id: string, created: number, opens: number, closes: number, extra: Partial<Row> = {}): Row =>
@@ -41,8 +45,8 @@ export function councilBackend(viewer: Viewer) {
     ],
     lang: [] as Row[],
   }
-  const councils: (Omit<CouncilView, 'id' | 'proposals' | 'people'> & { id: keyof typeof rows })[] = ([['cs', 'Computer Science', '💻'], ['math', 'Mathematics', '📐'], ['lang', 'Languages', '🗣️']] as const).map(([key, name, icon]) => ({
-    id: key, name, subject_field_id: key, field_icon: icon, following: you !== 'leo', member: you !== 'leo', short: key !== 'lang', needed: 3, discussion_secs: 48 * H, voting_secs: 72 * H, created_at: now - 400 * H,
+  const councils: (Omit<CouncilView, 'id' | 'proposals' | 'people' | 'reports'> & { id: keyof typeof rows })[] = ([['cs', 'Computer Science', '💻'], ['math', 'Mathematics', '📐'], ['lang', 'Languages', '🗣️']] as const).map(([key, name, icon]) => ({
+    id: key, name, subject_field_id: key, field_icon: icon, following: seated, member: seated, short: key !== 'lang', needed: 3, discussion_secs: 48 * H, voting_secs: 72 * H, created_at: now - 400 * H,
   }))
   const known = viewer === 'none' ? [] : councils
   const t = () => Math.floor(Date.now() / 1000)
@@ -63,9 +67,11 @@ export function councilBackend(viewer: Viewer) {
   return async (command: string, args: Record<string, unknown> = {}): Promise<unknown> => {
     sign()
     if (command === 'council_list') {
-      const view: CouncilsView = { active: true, can_set_up: !known.length, now: t(), councils: known.map(c => ({ ...c, people: structuredClone(people), proposals: rows[c.id].map(project) })) }
+      const view: CouncilsView = { active: true, can_set_up: !known.length, now: t(), councils: known.map(c => ({ ...c, people: structuredClone(people), proposals: rows[c.id].map(project), reports: c.id === 'cs' ? reports?.list() ?? [] : [] })) }
       return view
     }
+    if (command === 'council_course') return reports?.course(String(args.courseId)) ?? { can_report: false, report: null, ruling: null } satisfies CourseCopying
+    if (command.startsWith('council_report') && reports) return reports.run(command, args)
     if (command === 'council_set_up') return void known.push(...councils)
     const council = known.find(c => c.id === args.councilId) ?? refuse('not_found')
     const find = () => rows[council.id].find(r => r.id === args.proposalId) ?? refuse('not_found')

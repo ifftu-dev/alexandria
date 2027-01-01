@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::council_case::CaseView;
 use super::people::NameSnapshot;
 
 /// Five people agreeing on who they are, what they decide and how long they
@@ -107,9 +108,22 @@ pub enum Body {
         ballots: Vec<String>,
         outcome: Outcome,
     },
+    /// One statement in a copying report, encrypted. Signed with the case's
+    /// own key, so it does not say who is involved. `keys` are the case key,
+    /// sealed to each person who may read it from here on.
+    Sealed {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        keys: Vec<String>,
+        data: String,
+    },
+    /// Publishes an upheld report by giving out the key to it.
+    Reveal {
+        key: String,
+    },
 }
 
-/// One signed public statement about a council.
+/// One signed statement about a council. All are public; a copying report's
+/// are encrypted until it is upheld.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CouncilRecord {
@@ -154,6 +168,8 @@ pub struct CouncilView {
     /// Members in seat order, then everyone else who took part.
     pub people: Vec<CouncilPerson>,
     pub proposals: Vec<ProposalView>,
+    /// Copying reports this profile can read, newest first.
+    pub reports: Vec<CaseView>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

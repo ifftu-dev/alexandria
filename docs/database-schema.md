@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 94 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 229 tables, 165 indexes, 2 views, 33 triggers.
+**Schema**: 95 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 231 tables, 168 indexes, 3 views, 33 triggers.
 
 ---
 
@@ -117,6 +117,7 @@ and requires a database's history to be an exact prefix of this list:
 92. `status_list_purposes`
 93. `notebook_anchors_and_video_signals`
 94. `councils`
+95. `council_cases`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -1572,7 +1573,22 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `body` TEXT NOT NULL
 - `subject_field_id` TEXT → `subject_fields.id`
 
-### Test councils (4)
+### Test councils (6)
+
+#### `council_cases`
+
+- `case_id` TEXT PK
+- `council_id` TEXT NOT NULL → `councils.id`
+- `case_key` TEXT — NULL until this person is given it, or it is published
+- `offers` INTEGER NOT NULL default `0` — records that hand the key to someone
+- `tried` INTEGER NOT NULL default `0` — how many of them this profile has tried to open
+- `public` INTEGER NOT NULL default `0`
+- `review_json` TEXT — own review, until all three open
+
+#### `council_course_stops`
+
+- `course_id` TEXT NOT NULL
+- `cid` TEXT — the version; NULL for every one
 
 #### `council_pass_marks`
 
@@ -2866,6 +2882,19 @@ WHERE d.kind <> 'classroom' OR (r.status = 'active' AND EXISTS (
 ));
 ```
 
+**`council_stopped_courses`**
+
+```sql
+CREATE VIEW council_stopped_courses AS
+SELECT s.course_id FROM council_course_stops s
+ WHERE (s.cid IS NULL
+    OR s.cid = (SELECT content_cid FROM courses WHERE id = s.course_id)
+    OR s.cid = (SELECT content_cid FROM catalog WHERE course_id = s.course_id))
+   AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id = s.course_id)
+   AND NOT EXISTS (SELECT 1 FROM courses c JOIN local_identity i ON i.stake_address = c.author_address
+                    WHERE i.id = 1 AND c.id = s.course_id);
+```
+
 Triggers: `chat_message_search_delete`, `chat_message_search_insert`, `chat_message_search_update`, `completion_request_existing_journal`, `completion_request_journal_handoff`, `guardian_access_revision`, `guardian_freeze_adaptive_audience`, `guardian_freeze_attempt_audience`, `invalidate_meaning_vector`, `irl_check_local_enrollment`, `irl_local_enrollment_deleted`, `keyword_catalog_delete`, `keyword_catalog_insert`, `keyword_catalog_update`, `keyword_classroom_delete`, `keyword_classroom_insert`, `keyword_classroom_update`, `keyword_course_delete`, `keyword_course_insert`, `keyword_course_update`, `keyword_document_delete`, `keyword_document_insert`, `keyword_document_update`, `keyword_skill_delete`, `keyword_skill_insert`, `keyword_skill_update`, `package_element_never_graded`, `package_element_never_skill_tagged`, `package_element_no_grading_insert`, `package_element_no_grading_update`, `reading_position_on_completed_insert`, `reading_position_on_completed_update`, `snapshot_submission_checkpoint`.
 
 ---
@@ -2920,6 +2949,7 @@ erDiagram
     package_attempts ||--o{ cmi5_statements : attempt_id
     enrollments ||--o{ completion_claims : enrollment_id
     completion_claims ||--o{ completion_witness_requests : claim_id
+    councils ||--o{ council_cases : council_id
     councils ||--o{ council_records : council_id
     courses ||--o{ course_chapters : course_id
     completion_claims ||--o{ course_completion_endorsements : claim_id

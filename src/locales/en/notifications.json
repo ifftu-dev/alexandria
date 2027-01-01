@@ -97,6 +97,10 @@
       "title": "Feedback overdue",
       "body": "Feedback on an interview is past its deadline."
     },
+    "council_report": {
+      "title": "Copying report",
+      "body": "A report about course content needs your attention."
+    },
     "generic": {
       "title": "New activity",
       "body": "Open Alexandria to view the update."

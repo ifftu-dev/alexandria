@@ -1,3 +1,4 @@
+use crate::council::effects::stopped_courses;
 use crate::db::executor::DatabaseWorkload;
 use crate::keyword_search::{search, KeywordHit};
 use crate::profile::scope::ProfileState as State;
@@ -14,9 +15,19 @@ pub async fn keyword_search(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "palette.keyword_search",
-            move |db| search(db.conn(), &query).map_err(|err| err.to_string()),
+            move |db| {
+                let mut hits = search(db.conn(), &query).map_err(|err| err.to_string())?;
+                let stopped = stopped_courses(db.conn()).map_err(|err| err.to_string())?;
+                hits.retain(|hit| !is_stopped(&stopped, hit));
+                Ok(hits)
+            },
         )
         .await
+}
+
+/// Whether a followed council keeps this hit out of search.
+pub(super) fn is_stopped(stopped: &std::collections::BTreeSet<String>, hit: &KeywordHit) -> bool {
+    matches!(hit.kind.as_str(), "course" | "catalog") && stopped.contains(&hit.id)
 }
 
 #[cfg(test)]

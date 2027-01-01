@@ -1,7 +1,8 @@
 //! What followed councils change on this device: skills and subjects added to
-//! the skill map, and pass marks for new attempts.
+//! the skill map, pass marks for new attempts, and courses kept out of search
+//! because they were copied.
 //!
-//! Both are layers over the built-in data. The bundled taxonomy and every
+//! All are layers over the built-in data. The bundled taxonomy and every
 //! question bank keep their own rows and values, so nothing that names them
 //! changes, and leaving a council restores them.
 
@@ -9,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::{record, Council, CouncilError, Result};
+use super::{cases, record, Council, CouncilError, Result};
 use crate::domain::council::*;
 
 /// The id a council's addition gets on every device.
@@ -32,8 +33,10 @@ fn percent(fraction: f64) -> u32 {
 /// times.
 pub fn rebuild(conn: &Connection) -> Result<()> {
     let mut passed = Vec::new();
+    conn.execute("DELETE FROM council_course_stops", [])?;
     for id in following(conn)? {
         let council = Council::load(conn, &id)?;
+        stop_courses(conn, &council.charter, &id)?;
         for proposal in council.proposals {
             if let Some(result) = proposal.result.filter(|r| r.outcome == Outcome::Passed) {
                 passed.push((
@@ -96,6 +99,25 @@ pub fn rebuild(conn: &Connection) -> Result<()> {
         )?;
     }
     hide_except(conn, &shown)
+}
+
+fn stop_courses(conn: &Connection, charter: &Charter, council_id: &str) -> Result<()> {
+    for case in cases::all(conn, charter, council_id)? {
+        for version in case.stopped() {
+            conn.execute(
+                "INSERT INTO council_course_stops (course_id, cid) VALUES (?1, ?2)",
+                params![case.course.course_id, version],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Courses a followed council keeps out of search and closed to this person.
+pub fn stopped_courses(conn: &Connection) -> rusqlite::Result<BTreeSet<String>> {
+    let mut stmt = conn.prepare("SELECT course_id FROM council_stopped_courses")?;
+    let ids = stmt.query_map([], |r| r.get(0))?.collect();
+    ids
 }
 
 fn following(conn: &Connection) -> Result<Vec<String>> {

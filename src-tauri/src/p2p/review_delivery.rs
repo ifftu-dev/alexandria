@@ -355,6 +355,8 @@ pub(crate) struct Client {
     tx: mpsc::Sender<SwarmCommand>,
     me: PeerId,
     key: Arc<HybridSigningKey>,
+    /// Opens copying reports sealed to this person.
+    open: Option<x_wing::DecapsulationKey>,
     db: InboundDatabase,
     events: mpsc::Sender<super::types::P2pEvent>,
     identities: Arc<tokio::sync::RwLock<std::collections::HashMap<PeerId, String>>>,
@@ -373,11 +375,16 @@ impl Client {
             tx,
             me,
             key,
+            open: None,
             db,
             events,
             identities: Default::default(),
             council_turns: Default::default(),
         }
+    }
+    pub fn with_open_key(mut self, open: Option<x_wing::DecapsulationKey>) -> Self {
+        self.open = open;
+        self
     }
     async fn peers(&self) -> Result<Vec<PeerId>> {
         let (tx, mut rx) = mpsc::channel(1);
@@ -639,6 +646,7 @@ impl Client {
             }
             if tokio::time::Instant::now() >= next_discovery {
                 next_discovery = tokio::time::Instant::now() + Duration::from_secs(15);
+                self.settle_councils().await;
                 let active = self
                     .run(|db, _| {
                         Ok(db.conn().query_row(

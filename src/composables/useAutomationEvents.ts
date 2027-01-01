@@ -92,6 +92,7 @@ export function mapNotificationToAutomationEvent(
     case 'application_interview_offered':
     case 'interview_feedback_sent':
     case 'interview_feedback_overdue':
+    case 'council_report':
     case 'generic':
       return null
   }

@@ -65,6 +65,7 @@ pub fn search_catalog(conn: &Connection, q: &CatalogQuery<'_>) -> Result<Value> 
          WHERE (?1 = '' OR k.title LIKE ?2 ESCAPE '\\' OR k.description LIKE ?2 ESCAPE '\\' OR k.tags LIKE ?2 ESCAPE '\\')
            AND (?3 = '' OR k.skill_ids LIKE ?4 ESCAPE '\\')
            AND (?5 = 0 OR EXISTS(SELECT 1 FROM courses c WHERE c.id = k.course_id AND {VISIBLE}))
+           AND k.course_id NOT IN (SELECT course_id FROM council_stopped_courses)
          ORDER BY k.published_at DESC, k.course_id
          LIMIT ?6 OFFSET ?7"
     ))?;

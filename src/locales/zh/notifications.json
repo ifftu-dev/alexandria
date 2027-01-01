@@ -97,6 +97,10 @@
       "title": "反馈逾期",
       "body": "一场面试的反馈已超过截止日期。"
     },
+    "council_report": {
+      "title": "抄袭举报",
+      "body": "一份关于课程内容的举报需要你处理。"
+    },
     "generic": {
       "title": "新动态",
       "body": "打开 Alexandria 查看更新。"

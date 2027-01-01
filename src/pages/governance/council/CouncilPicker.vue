@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { decided, reportClosed } from './useCouncils'
 import type { CouncilView } from '@/types'
 defineProps<{ councils: CouncilView[]; selected?: string }>()
 defineEmits<{ select: [id: string] }>()
-const open = (council: CouncilView) => council.proposals.filter(p => p.status !== 'passed' && p.status !== 'rejected').length
+const open = (council: CouncilView) => council.proposals.filter(p => !decided(p)).length + council.reports.filter(r => !reportClosed(r)).length
 </script>
 <template>
   <div class="flex gap-2 overflow-x-auto pb-1" role="radiogroup" :aria-label="$t('governance.list.councils')" data-testid="council-chips">

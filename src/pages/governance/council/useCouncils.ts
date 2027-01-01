@@ -5,7 +5,7 @@ import type { Composer } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { onProfileLocked } from '@/composables/useProfiles'
 import { useSkillAtlas } from '@/composables/useSkillAtlas'
-import type { CouncilAssessment, CouncilBallot, CouncilChange, CouncilPerson, CouncilProposal, CouncilProposalDraft, CouncilView, CouncilsView } from '@/types'
+import type { CouncilAssessment, CouncilBallot, CouncilChange, CouncilPerson, CouncilProposal, CouncilProposalDraft, CouncilReport, CouncilReportAction, CouncilReportOptions, CouncilReportPair, CouncilView, CouncilsView } from '@/types'
 
 type Translate = Composer['t']
 
@@ -29,6 +29,9 @@ const ERROR_KEYS: Record<string, string> = {
   'council.invalid': 'governance.errors.invalid',
   'council.name_taken': 'governance.errors.nameTaken',
   'council.full': 'governance.errors.full',
+  'council.too_large': 'governance.errors.tooLarge',
+  'council.paused': 'governance.errors.paused',
+  'council.already_reported': 'governance.errors.alreadyReported',
 }
 
 /** The translation key for a backend error code; unknown errors read as generic. */
@@ -102,6 +105,9 @@ export function useCouncils() {
     comment: (councilId: string, proposalId: string, body: string, parentId?: string) => run(() => invoke<string>('council_comment', { councilId, proposalId, parentId: parentId ?? null, body })),
     propose: (councilId: string, draft: CouncilProposalDraft, summary: string) => run(() => invoke<string>('council_propose', { councilId, draft, summary })),
     openVoting: (councilId: string, proposalId: string) => run(() => invoke<string>('council_open_voting', { councilId, proposalId })),
+    reportOptions: (courseId: string) => invoke<CouncilReportOptions>('council_report_options', { courseId }),
+    report: (councilId: string, courseCid: string, sourceCid: string, matches: CouncilReportPair[], statement: string) => run(() => invoke<string>('council_report', { councilId, courseCid, sourceCid, matches, statement })),
+    act: (councilId: string, reportId: string, action: CouncilReportAction) => run(() => invoke<void>('council_report_act', { councilId, reportId, action })),
     assessments: (councilId: string) => invoke<CouncilAssessment[]>('council_assessments', { councilId }),
   }
 }
@@ -147,5 +153,12 @@ export function tally(proposal: CouncilProposal): Tally {
   const missing = proposal.votes.length - yes - no - abstain
   return proposal.status === 'voting' ? { yes, no, abstain, pending: missing } : { yes, no, abstain: abstain + missing, pending: 0 }
 }
+
+const CLOSED_STAGES = ['ruled', 'no_ruling', 'withdrawn']
+export const reportClosed = (report: CouncilReport) => CLOSED_STAGES.includes(report.stage) && !report.can.includes('check')
+/** Whether the council's "copied" or "needs credit" ruling still counts. */
+export const reportUpheld = (report: CouncilReport) => report.stage === 'ruled' && report.ruling?.finding !== 'not_copied' && !report.appeal?.overturned
+/** The one thing a report asks of the reader, if any. */
+export const reportNeeds = (report: CouncilReport) => (['review', 'decide', 'check', 'ask', 'reply'] as const).find(what => report.can.includes(what))
 
 export const decided = (proposal: CouncilProposal) => proposal.status === 'passed' || proposal.status === 'rejected'

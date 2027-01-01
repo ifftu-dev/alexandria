@@ -196,6 +196,8 @@ tracing = "0.1"
 tracing-log = "0.2"
 libc = "0.2"
 base64 = "0.21"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+dom_query = "0.27"
 
 # Portable vault encryption (all platforms — replaces Stronghold on mobile)
 argon2 = "0.5"

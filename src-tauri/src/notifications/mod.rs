@@ -234,6 +234,7 @@ pub fn cloud_copy(
         | K::ApplicationInterviewOffered
         | K::InterviewFeedbackSent
         | K::InterviewFeedbackOverdue
+        | K::CouncilReport
         | K::Generic => return None,
     };
     let (title, body) = copy::localized("en", kind);
@@ -482,6 +483,18 @@ pub fn record_if_enabled(
         preferences::mark_banner_suppressed(&row.id);
     }
     Ok(Some(Recorded { row, unread }))
+}
+
+/// [`record_if_enabled`] for a producer that cannot announce: the peer
+/// connection's loop announces it on its next pass.
+pub fn queue(conn: &Connection, new: &NewNotification) -> Result<(), NotificationError> {
+    if let Some(recorded) = record_if_enabled(conn, new)? {
+        conn.execute(
+            "INSERT INTO irl_notification_events VALUES (?1, ?2)",
+            rusqlite::params![recorded.row.id, serde_json::to_string(&recorded.row)?],
+        )?;
+    }
+    Ok(())
 }
 
 /// What goes out for one recorded notification: the session the webview

@@ -884,6 +884,18 @@ fn setup_creates_seven_profiles_that_open_with_one_password() {
         assert!(!view.can_set_up);
         let author = ["Leo Fischer", "Sana Malik"].contains(&person.display_name.as_str());
         assert!(view.councils.iter().all(|c| c.member != author));
+        let drafts: i64 = db
+            .conn()
+            .query_row(
+                "SELECT COUNT(DISTINCT c.id) FROM courses c
+                   JOIN course_chapters h ON h.course_id = c.id
+                   JOIN course_elements e ON e.chapter_id = h.id
+                  WHERE c.status = 'draft' AND e.content_inline LIKE '%hand of cards%'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(drafts, i64::from(author));
         dids.insert(local_did(db.conn()));
     }
     assert_eq!(dids.len(), 7);

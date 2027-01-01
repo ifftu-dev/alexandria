@@ -172,6 +172,26 @@ fn take(db: &Database, answer: Answer) -> Result<Step> {
 }
 
 impl Client {
+    /// Sign and open what this device owes its councils, even while Community
+    /// is shut: results, reviews that open together, reports to answer.
+    pub(super) async fn settle_councils(&self) {
+        let (key, open) = (self.key.clone(), self.open.clone());
+        let settled = self
+            .run(move |db, _| {
+                if !takes_part(db)? {
+                    return Ok(());
+                }
+                let conn = db.conn();
+                Ok(crate::db::with_typed_transaction(conn, || {
+                    council::settle(conn, &key, open.as_ref(), chrono::Utc::now().timestamp())
+                })?)
+            })
+            .await;
+        if let Err(e) = settled {
+            log::debug!("councils: {e}");
+        }
+    }
+
     pub(super) async fn sync_councils(&self, peer: PeerId, did: &str) {
         let now = Instant::now();
         let from = {
@@ -211,18 +231,12 @@ impl Client {
     }
 
     async fn swap_councils(&self, peer: PeerId, did: &str, from: String) -> Result<Swapped> {
-        let key = self.key.clone();
         let mut swapped = Swapped::default();
         let mut page = self
             .run(move |db, _| {
                 if !takes_part(db)? {
                     return Ok(None);
                 }
-                // Seat 1's device signs results even while Community is shut.
-                let conn = db.conn();
-                crate::db::with_typed_transaction(conn, || {
-                    council::close_finished(conn, &key, chrono::Utc::now().timestamp())
-                })?;
                 Page::of(db, from).map(Some)
             })
             .await?;

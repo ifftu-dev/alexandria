@@ -56,8 +56,8 @@ const comments: DiscussionItem[] = [
   item('m1', 't-merge', 't-merge', 'cs', people.mei, 20, 'Nice summary. The recurrence diagram helps.', 2),
 ]
 
-export function withCommunity(base: Invoke, feed: string | null, viewer: string | null): Invoke {
-  const council = councilBackend((viewer ?? 'member') as Parameters<typeof councilBackend>[0])
+export function withCommunity(base: Invoke, feed: string | null, viewer: string | null, reports = false): Invoke {
+  const council = councilBackend((viewer ?? 'member') as Parameters<typeof councilBackend>[0], reports)
   return async (command, args) => {
     if (command.startsWith('council_')) return council(command, args)
     if (!feed) return base(command, args)

@@ -97,6 +97,10 @@
       "title": "Comentarios atrasados",
       "body": "Los comentarios de una entrevista pasaron su plazo."
     },
+    "council_report": {
+      "title": "Informe de copia",
+      "body": "Un informe sobre el contenido de un curso requiere tu atención."
+    },
     "generic": {
       "title": "Nueva actividad",
       "body": "Abre Alexandria para ver la actualización."

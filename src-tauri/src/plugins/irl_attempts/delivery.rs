@@ -512,18 +512,13 @@ fn persist(conn: &Connection, learner: &str, m: &Manifest, now: DateTime<Utc>) -
 }
 
 pub(crate) fn notify(conn: &Connection, key: &str, title: &str, route: &str) -> Result<()> {
-    if let Some(recorded) = notifications::record_if_enabled(
+    notifications::queue(
         conn,
         &NewNotification::new(NotificationKind::Generic, title, "")
             .route(route)
             .payload(serde_json::json!({"review_action":title}))
             .dedupe(key),
-    )? {
-        conn.execute(
-            "INSERT INTO irl_notification_events VALUES(?1,?2)",
-            params![recorded.row.id, serde_json::to_string(&recorded.row)?],
-        )?;
-    }
+    )?;
     Ok(())
 }
 

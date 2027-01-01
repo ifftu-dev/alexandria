@@ -16,6 +16,7 @@ import EnrollPluginDialog, {
   type RequiredPlugin,
   type PluginProgress,
 } from '@/components/course/EnrollPluginDialog.vue'
+import CourseCopyingNote from '@/components/course/CourseCopyingNote.vue'
 import LeaveCourseDialog from '@/components/course/LeaveCourseDialog.vue'
 import { useNetwork } from '@/composables/useNetwork'
 import { useAccountStatus } from '@/composables/useAccountStatus'
@@ -26,6 +27,7 @@ import { bloomRank } from '@/utils/bloom'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
 import type {
   Course,
+  CourseCopying,
   Chapter,
   Element,
   Enrollment,
@@ -68,6 +70,8 @@ const resolvedSkills = computed(() => {
     return { id, name: node?.skill.name ?? id, bloomLevel: node?.skill.bloom_level, earned: node?.status === 'earned', earnedRank: node?.earnedBloom?.rank ?? null, known: !!node }
   })
 })
+/** What a council has to say about this course. */
+const copying = ref<CourseCopying | null>(null)
 const previewPlugins = ref<RequiredPlugin[]>([])
 let disposed = false
 const thumbnailUrl = ref<string | null>(null)
@@ -259,6 +263,11 @@ onMounted(async () => {
 
     if (disposed) return
     if (c?.skill_ids?.length) void atlas.ensureLoaded()
+    if (c) {
+      void invoke<CourseCopying>('council_course', { courseId })
+        .then(found => { if (!disposed) copying.value = found ?? null })
+        .catch(() => { /* The page works without it. */ })
+    }
     if (c?.content_cid) {
       void invoke<RequiredPlugin[]>('course_required_plugins', { courseId })
         .then(list => { previewPlugins.value = list ?? [] })
@@ -636,8 +645,9 @@ function elementTypeLabel(elementType: string): string {
 
         <!-- Paired Action Cluster (matched heights, single-line primary CTA first on mobile) -->
         <div class="cd-actions flex flex-wrap items-center gap-2 w-full lg:w-auto lg:max-w-[44%] lg:justify-end">
+          <AppButton v-if="copying?.ruling?.blocks_you && enrollment?.status !== 'active'" disabled class="flex-1 lg:flex-none whitespace-nowrap lg:order-3">{{ $t('governance.courseRuling.closed') }}</AppButton>
           <AppButton
-            v-if="!enrollment"
+            v-else-if="!enrollment"
             :loading="enrolling"
             :disabled="needsDocument && !ownDraft"
             variant="primary"
@@ -696,8 +706,9 @@ function elementTypeLabel(elementType: string): string {
       </header>
 
       <p v-if="enrollmentError" role="alert" class="rounded-lg border border-error/30 bg-error/10 px-3.5 py-2.5 text-sm text-error">
-        {{ enrollmentError }}
+        {{ enrollmentError.includes('course.stopped_by_council') ? $t('governance.courseRuling.closed') : enrollmentError }}
       </p>
+      <CourseCopyingNote v-if="copying?.ruling" :ruling="copying.ruling" />
 
       <!-- Mobile Compact Metadata Strip (keeps Course Content above the fold) -->
       <section class="flex flex-wrap items-center gap-1.5 md:hidden" :aria-label="$t('courses.detail.details')">
@@ -1120,6 +1131,8 @@ function elementTypeLabel(elementType: string): string {
               </div>
             </details>
           </div>
+          <p v-if="copying?.report" class="px-1 text-xs"><router-link :to="`/community/reports/${copying.report.report_id}`" class="font-medium text-primary hover:underline">{{ $t('governance.report.open') }}</router-link></p>
+          <p v-else-if="copying?.can_report" class="px-1 text-xs text-muted-foreground">{{ $t('governance.report.ask') }} <router-link :to="`/courses/${course.id}/report`" class="font-medium text-primary hover:underline">{{ $t('governance.report.title') }}</router-link></p>
         </aside>
       </div>
     </div>

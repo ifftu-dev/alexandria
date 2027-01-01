@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-use super::{council_ids, local_did, network, Council, Proposal, Result, NEEDED};
+use super::{cases, council_ids, local_did, network, Council, Proposal, Result, NEEDED};
 use crate::domain::council::*;
 
 pub fn councils(conn: &Connection, now: i64, may_set_up: bool) -> Result<CouncilsView> {
@@ -62,7 +62,13 @@ fn council(conn: &Connection, council: Council, you: &str, now: i64) -> Result<C
             seat: Some(seat),
         })
         .collect();
-    for (did, name) in &council.names {
+    let mut names = council.names.clone();
+    let mut reports = Vec::new();
+    for case in cases::all(conn, &council.charter, &council.id)? {
+        reports.push(cases::view(conn, &case, you, now)?);
+        names.extend(case.names);
+    }
+    for (did, name) in &names {
         if council.seat(did).is_none() {
             people.push(CouncilPerson {
                 id: did.clone(),
@@ -87,6 +93,7 @@ fn council(conn: &Connection, council: Council, you: &str, now: i64) -> Result<C
         created_at: council.charter.created_at,
         people,
         proposals,
+        reports,
     })
 }
 
