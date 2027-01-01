@@ -303,6 +303,7 @@ it('camera consent carries to a newer version and only the capability it adds is
     camera: true,
     microphone: false,
     pluginId: 'did:peer:4zQm#runner',
+    pluginCid: 'cid-1-9',
   })
   const frame = wrapper.getComponent(PluginIframe)
   frame.vm.$emit('request-capability', 1, 'camera', '')

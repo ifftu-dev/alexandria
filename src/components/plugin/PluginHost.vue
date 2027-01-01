@@ -603,14 +603,14 @@ watch(
 
 // Mirror the granted media capabilities into the platform layer.
 //
-// On macOS, WKWebView asks the app's UIDelegate whether to allow getUserMedia,
+// On macOS and iOS, WKWebView asks the app's UIDelegate whether to allow getUserMedia,
 // and that delegate cannot see this component's state. Without this mirror it
 // would have to answer from nothing — and it used to answer "grant", which
 // meant a plugin could capture silently by calling getUserMedia directly
 // instead of going through the consent prompt below.
 watch(
-  grantedCapabilities,
-  async (granted) => {
+  [grantedCapabilities, pluginCid],
+  async ([granted]) => {
     const gen = sessionGeneration
     const camera = granted.includes('camera')
     const microphone = granted.includes('microphone')
@@ -618,7 +618,7 @@ watch(
       await invoke(
         'plugin_set_media_grants',
         camera || microphone
-          ? { camera, microphone, pluginId: pluginId.value }
+          ? { camera, microphone, pluginId: pluginId.value, pluginCid: pluginCid.value }
           : { camera: false, microphone: false },
       )
     }

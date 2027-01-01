@@ -69,8 +69,8 @@ mod untrusted_page;
 mod video_signals;
 pub(crate) mod vocabulary;
 
-#[cfg(target_os = "macos")]
-mod macos_media_delegate;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod media_delegate;
 
 #[cfg(target_os = "macos")]
 mod macos_secure_input;
@@ -1815,7 +1815,7 @@ pub fn run() {
                             // The main app uses WebKit's media permission
                             // prompt; plugin frames require the grants
                             // recorded by PermissionPrompt in PluginHost.
-                            crate::macos_media_delegate::install(wk);
+                            crate::media_delegate::install(wk);
                         }
 
                         log::info!(
@@ -1849,6 +1849,7 @@ pub fn run() {
                         unsafe {
                             let wk: &AnyObject = &*(wk_webview as *const AnyObject);
                             let _: () = objc2::msg_send![wk, setAllowsBackForwardNavigationGestures: true];
+                            crate::media_delegate::install(wk);
 
                             // UIScrollView *scrollView = [wkWebView scrollView];
                             let scroll_view: Retained<AnyObject> = objc2::msg_send![wk, scrollView];

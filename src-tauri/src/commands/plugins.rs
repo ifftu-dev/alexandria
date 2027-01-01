@@ -1277,45 +1277,45 @@ fn check_media_grant_allowed(
 }
 
 /// Tell the platform which media captures the user has consented to for the
-/// plugin currently mounted.
+/// plugin currently mounted, and which plugin that is.
 ///
-/// macOS is the one that needs this. WKWebView asks the app's UIDelegate
-/// whether to allow `getUserMedia`, and the delegate has no way to reach the
-/// Vue consent state on its own — so the host pushes it here whenever the
-/// granted set changes, and on teardown pushes an empty set.
-///
-/// Without it the delegate would have to answer from nothing, and the only
-/// two options are "always deny" (which breaks every camera plugin) and
-/// "always grant" (which is what the audit found: a plugin could capture
-/// silently by calling `getUserMedia` directly and never asking the host).
+/// On macOS and iOS WebKit asks the app whether a frame may capture
+/// (`media_delegate`), and the answer cannot reach the Vue consent state on
+/// its own, so the host pushes it here whenever the granted set changes, and
+/// an empty set on teardown. A grant names the plugin's CID: it answers for
+/// that plugin's frame and no other. Elsewhere the frame's `allow` attribute,
+/// built from the same grants, decides.
 #[tauri::command]
 pub async fn plugin_set_media_grants(
     state: State<'_, AppState>,
     camera: bool,
     microphone: bool,
     plugin_id: Option<String>,
+    plugin_cid: Option<String>,
 ) -> Result<(), String> {
-    if camera || microphone {
-        let allowed = plugin_db(
-            &state,
-            DatabaseWorkload::Learner,
-            "plugin.set-media-grants",
-            move |db| check_media_grant_allowed(db, camera, microphone, plugin_id.as_deref()),
-        )
-        .await;
-        #[cfg(target_os = "macos")]
-        if allowed.is_err() {
-            crate::macos_media_delegate::revoke_all();
-        }
-        allowed?;
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    crate::media_delegate::revoke_all();
+    if !camera && !microphone {
+        return Ok(());
     }
-    #[cfg(target_os = "macos")]
-    crate::macos_media_delegate::grant(crate::macos_media_delegate::MediaGrants {
+    let cid = plugin_cid
+        .filter(|cid| registry::is_valid_plugin_cid(cid))
+        .ok_or("a media grant names the plugin it is for")?;
+    plugin_db(
+        &state,
+        DatabaseWorkload::Learner,
+        "plugin.set-media-grants",
+        move |db| check_media_grant_allowed(db, camera, microphone, plugin_id.as_deref()),
+    )
+    .await?;
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    crate::media_delegate::grant(crate::media_delegate::MediaGrant {
+        plugin_cid: cid,
         camera,
         microphone,
     });
-    #[cfg(not(target_os = "macos"))]
-    let _ = (camera, microphone);
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    let _ = cid;
     Ok(())
 }
 
@@ -1325,8 +1325,8 @@ pub async fn plugin_set_media_grants(
 pub async fn plugin_clear_media_grants(
     _profile: crate::profile::scope::ProfileLease,
 ) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    crate::macos_media_delegate::revoke_all();
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    crate::media_delegate::revoke_all();
     Ok(())
 }
 
