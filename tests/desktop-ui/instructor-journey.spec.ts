@@ -36,7 +36,7 @@ for (const width of [390, 1280]) {
       for (const role of ['author', 'learner', 'ta'] as const) pages.push(await reviewPage(browser, width, role, host))
       const [author, learner, ta] = pages as [Page, Page, Page]
       await enterInstructor(author)
-      const coursesNav = (phone ? author.locator('nav') : author.locator('aside')).getByText('My Courses', { exact: true })
+      const coursesNav = phone ? author.getByTestId('mobile-tab-instructor-courses') : author.locator('aside').getByText('My Courses', { exact: true })
       await coursesNav.click()
       await author.getByRole('link', { name: 'Field botany', exact: true }).click()
       await author.getByRole('button', { name: /Curriculum/ }).first().click()
