@@ -506,9 +506,10 @@ mod tests {
         let factory = delayed.clone();
         let db = registry_database(&handle).await;
         operations
-            .spawn_job(refresh_loop(db, Network::Preprod, move |_| {
-                Some(factory.clone())
-            }))
+            .spawn_job(
+                crate::jobs::ProfileJob::RegistryRefresh,
+                refresh_loop(db, Network::Preprod, move |_| Some(factory.clone())),
+            )
             .await;
         tokio::time::timeout(Duration::from_secs(5), delayed.started.notified())
             .await

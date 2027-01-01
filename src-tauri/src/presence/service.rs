@@ -32,6 +32,7 @@ use super::{
     Policy, Reach, Status, MAX_STATUS_BYTES,
 };
 use crate::db::executor::DatabaseWorkload;
+use crate::jobs::{spawn_app_job, AppJob};
 use crate::outbound::{self, Purpose};
 use crate::p2p::guardian::{self as proto, GuardianRequest, GuardianResponse};
 use crate::p2p::types::SignedGossipMessage;
@@ -625,7 +626,7 @@ struct Round {
 
 /// Run the presence loop for as long as the app runs.
 pub fn spawn<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
-    tauri::async_runtime::spawn(async move {
+    spawn_app_job(AppJob::OnlinePresence, async move {
         let mut round: Option<Round> = None;
         let mut seen_generation = store::generation();
         loop {

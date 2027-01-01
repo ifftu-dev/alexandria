@@ -188,6 +188,40 @@ async fn failed_profile_start_reclaims_database_keystore_and_content_key() {
     );
 }
 
+/// Admission stays closed, so no job reaches the database or the chain.
+#[tokio::test]
+async fn opening_a_fresh_profile_starts_exactly_the_approved_jobs() {
+    use crate::jobs::ProfileJob::*;
+    let directory = tempfile::TempDir::new().expect("temporary profile directory");
+    let state = state_in(directory.path());
+    let paths = state
+        .profile_manager
+        .create("Test learner", Avatar::default())
+        .expect("profile");
+    #[allow(unused_mut)]
+    let mut keystore = Keystore::create(&paths.vault_dir, "test-password-123").expect("vault");
+    let wallet = crate::crypto::wallet::generate_wallet().expect("wallet");
+    keystore.store_mnemonic(&wallet.mnemonic).expect("mnemonic");
+
+    state
+        .start_new_profile(paths, keystore)
+        .await
+        .expect("profile opens");
+
+    assert_eq!(
+        state.profile_operations.started_jobs(),
+        [
+            PluginFileOffer,
+            RegistryRefresh,
+            RecordSender,
+            DiscussionRelay,
+            TutoringPresence
+        ],
+        "a new job at profile open needs approval: see `crate::jobs`"
+    );
+    state.stop_active_profile().await.expect("profile stops");
+}
+
 #[test]
 fn default_genesis_initializes_each_new_profile_but_not_existing_profile_unlocks() {
     let directory = tempfile::TempDir::new().unwrap();

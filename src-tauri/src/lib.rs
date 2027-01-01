@@ -34,6 +34,7 @@ pub mod guardian_notebooks;
 pub mod interview_booking;
 mod interview_choices;
 pub mod interview_panel;
+pub(crate) mod jobs;
 #[cfg(test)]
 mod json_limit_boundaries;
 pub mod launch_window;
@@ -83,6 +84,7 @@ use content_store::http::HttpClient;
 use content_store::node::ContentNode;
 use content_store::resolver::ContentResolver;
 use crypto::keystore::Keystore;
+use jobs::ProfileJob;
 use p2p::network::P2pNode;
 use profile::{ProfileId, ProfileManager, ProfilePaths};
 use tutoring::TutoringManager;
@@ -353,9 +355,11 @@ impl AppState {
                 plugins::sharing::set_device_store(store.clone());
                 let node = self.content_node.clone();
                 let discovery = self.discovery.clone();
-                tauri::async_runtime::spawn(async move {
-                    plugins::sharing::offer_all_stored(&node, &discovery, &store).await;
-                });
+                self.profile_operations
+                    .spawn_job(ProfileJob::PluginFileOffer, async move {
+                        plugins::sharing::offer_all_stored(&node, &discovery, &store).await;
+                    })
+                    .await;
             }
             Err(e) => log::warn!("plugin file store unavailable for sharing: {e}"),
         }
@@ -492,7 +496,10 @@ impl AppState {
             self.profile_operations.clone(),
         );
         self.profile_operations
-            .spawn_job(record_sending::destinations::run(db, self.keystore.clone()))
+            .spawn_job(
+                ProfileJob::RecordSender,
+                record_sending::destinations::run(db, self.keystore.clone()),
+            )
             .await;
     }
 
@@ -511,11 +518,14 @@ impl AppState {
             cardano::ledger::from_endpoints(settings.endpoints.clone()).ok()
         };
         self.profile_operations
-            .spawn_job(p2p::registry_chain::refresh_loop(
-                registry_db,
-                cardano::stake_pubkey::Network::Preprod,
-                ledger_factory,
-            ))
+            .spawn_job(
+                ProfileJob::RegistryRefresh,
+                p2p::registry_chain::refresh_loop(
+                    registry_db,
+                    cardano::stake_pubkey::Network::Preprod,
+                    ledger_factory,
+                ),
+            )
             .await;
     }
 
@@ -1226,7 +1236,7 @@ pub fn run() {
                 let operations_for_queue = profile_operations.clone();
                 let app_for_notifications = app.handle().clone();
                 diag::log("spawning on-chain queue processor");
-                tauri::async_runtime::spawn(async move {
+                jobs::spawn_app_job(jobs::AppJob::ProfilePass, async move {
                     // Wait for app to fully initialize before processing
                     tokio::time::sleep(std::time::Duration::from_secs(10)).await;
 

@@ -166,7 +166,7 @@ pub(crate) async fn start_relay(state: &AppState) -> Result<(), String> {
         state.profile_operations.clone(),
     );
     let node = state.p2p_node.clone();
-    state.profile_operations.spawn_job(async move {
+    state.profile_operations.spawn_job(crate::jobs::ProfileJob::DiscussionRelay, async move {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(30)).await;
             let batch=db.run_active("discussion.retry",|db| {

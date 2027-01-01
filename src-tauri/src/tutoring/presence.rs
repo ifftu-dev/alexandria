@@ -18,6 +18,7 @@ use tokio::time::Instant;
 use super::manager::CallManager;
 use super::media::MediaDevices;
 use crate::db::executor::DatabaseWorkload;
+use crate::jobs::ProfileJob;
 use crate::p2p::inbound::InboundDatabase;
 use crate::profile::scope::ProfileState;
 use crate::AppState;
@@ -178,7 +179,10 @@ pub(crate) async fn start(state: &AppState) -> Result<(), String> {
     );
     state
         .profile_operations
-        .spawn_job(run(db, state.tutoring.clone(), endpoint, gossip, attending))
+        .spawn_job(
+            ProfileJob::TutoringPresence,
+            run(db, state.tutoring.clone(), endpoint, gossip, attending),
+        )
         .await;
     Ok(())
 }
@@ -410,13 +414,19 @@ mod tests {
             let node = Node::bind(&iroh::address_lookup::memory::MemoryLookup::new()).await;
             let network = node.network();
             operations
-                .spawn_job(run(
-                    InboundDatabase::pin_on_first_use(records.executor.clone(), operations.clone()),
-                    calls.clone(),
-                    network.endpoint,
-                    network.gossip,
-                    attending,
-                ))
+                .spawn_job(
+                    ProfileJob::TutoringPresence,
+                    run(
+                        InboundDatabase::pin_on_first_use(
+                            records.executor.clone(),
+                            operations.clone(),
+                        ),
+                        calls.clone(),
+                        network.endpoint,
+                        network.gossip,
+                        attending,
+                    ),
+                )
                 .await;
             Self {
                 db,

@@ -1,6 +1,7 @@
 //! The device-wide cache holds the public encoder and bundled skill vectors.
 //! Each indexing job reads and writes only through its own profile lease.
 use super::{inspect, PackState, SearchPackStore};
+use crate::jobs::{spawn_app_job, AppJob};
 use crate::{db::bundled::taxonomy_snapshot, db::executor::DatabaseWorkload, AppState};
 use alexandria_studio::meaning_search::{cache, skills::SkillVectors, Encoder, Vector, RUNTIME};
 use std::{
@@ -132,7 +133,7 @@ pub(crate) fn load(dir: &Path, pack: super::registry::PackSpec<'_, 2>) -> Option
 }
 
 pub(crate) fn start_worker(app: tauri::AppHandle) {
-    tauri::async_runtime::spawn(async move {
+    spawn_app_job(AppJob::MeaningIndex, async move {
         let mut pause = Duration::from_secs(5);
         let mut scan = cache::PendingScan::default();
         let mut scan_owner = None;

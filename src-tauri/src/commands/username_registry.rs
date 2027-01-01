@@ -639,7 +639,7 @@ pub async fn set_username(
     let bg_released = released_old;
     state
         .profile_operations
-        .spawn_job(async move {
+        .spawn_job(crate::jobs::ProfileJob::UsernamePublish, async move {
             let node_guard = node_handle.lock().await;
             let Some(node) = node_guard.as_ref() else {
                 return;
