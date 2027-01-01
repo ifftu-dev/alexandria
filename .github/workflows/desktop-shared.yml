@@ -343,6 +343,10 @@ jobs:
               shutil.copy2(source, destination)
           PYTHON
 
+      # The app and the CLI link this libsodium through SODIUM_LIB_DIR.
+      - name: Prepare pinned libsodium
+        run: python3 ci-tools/scripts/ci/setup_libsodium.py --dest "$RUNNER_TEMP"
+
       - name: Build CLI sidecar
         working-directory: alexandria
         run: |
@@ -377,7 +381,8 @@ jobs:
           includeUpdaterJson: false
 
       # Compile first, then bundle: dependencies download and build scripts run
-      # in this step, and the signing keys are only in the steps after it.
+      # in this step, and the signing keys are only in the steps after it. Those
+      # use the system's own shell and tools, not Homebrew's.
       - name: Compile signed macOS release
         if: inputs.mode == 'release' && inputs.sign_updater == true
         working-directory: alexandria
@@ -387,9 +392,11 @@ jobs:
         run: |
           ./node_modules/.bin/tauri build --no-bundle \
             --target aarch64-apple-darwin --config src-tauri/tauri.desktop.macos.conf.json
+          bash scripts/stage-macos-dylibs.sh aarch64-apple-darwin
 
       - name: Import Apple Certificate
         if: inputs.mode == 'release' && inputs.sign_updater == true
+        shell: /bin/bash -e {0}
         working-directory: alexandria
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_MAC_CERTIFICATE }}
@@ -412,6 +419,7 @@ jobs:
 
       - name: Write Apple API Key
         if: inputs.mode == 'release' && inputs.sign_updater == true
+        shell: /bin/bash -e {0}
         env:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
@@ -421,8 +429,12 @@ jobs:
       # human download. latest.json is NOT emitted per-platform here — the
       # `finalize` job aggregates every platform's signed updater artifact into
       # one manifest (see below).
+      #
+      # The compile step already ran the beforeBundleCommand hook, so this turns
+      # it off. Tauri needs node and cargo; everything else is the system's.
       - name: Bundle and sign macOS release
         if: inputs.mode == 'release' && inputs.sign_updater == true
+        shell: /bin/bash -e {0}
         working-directory: alexandria
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_MAC_CERTIFICATE }}
@@ -436,8 +448,10 @@ jobs:
           # Lay out the DMG window, as tauri-action does for its builds.
           TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
         run: |
+          export PATH="$(dirname "$(command -v node)"):$HOME/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin"
           ./node_modules/.bin/tauri bundle --bundles app,dmg \
-            --target aarch64-apple-darwin --config src-tauri/tauri.desktop.macos.conf.json
+            --target aarch64-apple-darwin --config src-tauri/tauri.desktop.macos.conf.json \
+            --config '{"build":{"beforeBundleCommand":""}}'
 
       - name: Record build metrics
         if: always()
@@ -471,6 +485,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-macos-arm64
+          overwrite: true
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
@@ -523,6 +538,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-macos-arm64
+          overwrite: true
           path: ${{ steps.macos-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -540,6 +556,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-macos-arm64
+          overwrite: true
           path: ${{ steps.macos-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -660,6 +677,10 @@ jobs:
         working-directory: alexandria
         run: node scripts/prepare-tauri-config.mjs desktop-validation
 
+      # The app and the CLI link this libsodium through SODIUM_LIB_DIR.
+      - name: Prepare pinned libsodium
+        run: python3 ci-tools/scripts/ci/setup_libsodium.py --dest "$RUNNER_TEMP"
+
       - name: Build CLI sidecar
         working-directory: alexandria
         run: |
@@ -719,6 +740,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-linux-x86_64
+          overwrite: true
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
@@ -740,6 +762,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-linux-x86_64
+          overwrite: true
           path: ${{ steps.linux-x64-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -773,6 +796,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-linux-x86_64
+          overwrite: true
           path: ${{ steps.linux-x64-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -896,6 +920,10 @@ jobs:
         working-directory: alexandria
         run: node scripts/prepare-tauri-config.mjs desktop-validation
 
+      # The app and the CLI link this libsodium through SODIUM_LIB_DIR.
+      - name: Prepare pinned libsodium
+        run: python3 ci-tools/scripts/ci/setup_libsodium.py --dest "$RUNNER_TEMP"
+
       - name: Build CLI sidecar
         working-directory: alexandria
         run: |
@@ -955,6 +983,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-linux-arm64
+          overwrite: true
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
@@ -976,6 +1005,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-linux-arm64
+          overwrite: true
           path: ${{ steps.linux-arm64-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -1009,6 +1039,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-linux-arm64
+          overwrite: true
           path: ${{ steps.linux-arm64-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -1058,12 +1089,10 @@ jobs:
           echo "FFMPEG_DIR=$ffmpegDir" >> $env:GITHUB_ENV
           echo "$ffmpegDir\bin" >> $env:GITHUB_PATH
 
-      - name: Download pre-built libsodium for Windows
-        shell: pwsh
-        run: |
-          python ci-tools/scripts/ci/release_inputs.py fetch libsodium-windows --dest "$env:RUNNER_TEMP\libsodium"
-          if ($LASTEXITCODE -ne 0) { throw "libsodium download failed" }
-          echo "SODIUM_DIST_DIR=$env:RUNNER_TEMP\libsodium" >> $env:GITHUB_ENV
+      # The app and the CLI link this libsodium through SODIUM_LIB_DIR.
+      - name: Prepare pinned libsodium
+        shell: bash
+        run: python ci-tools/scripts/ci/setup_libsodium.py --dest "$RUNNER_TEMP"
 
       - name: Setup Rust 1.91.0 (MSRV)
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
@@ -1245,6 +1274,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-windows-x86_64
+          overwrite: true
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
@@ -1298,6 +1328,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-windows-x86_64
+          overwrite: true
           path: ${{ steps.windows-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -1355,6 +1386,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-windows-x86_64
+          overwrite: true
           path: ${{ steps.windows-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -1463,117 +1495,41 @@ jobs:
         working-directory: alexandria
         run: cargo build --release --locked -p alexandria-update-sign
 
-      # The installers the build jobs of this run uploaded, one directory per
-      # platform. The release itself is never an input to signing.
+      # The installers the build jobs of this run uploaded, all in one
+      # directory whether the run built one platform or every one. The release
+      # itself is never an input to signing.
       - name: Download this run's installers
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: release-*
           path: installers
+          merge-multiple: true
 
       # Every `.sig` must be a minisign signature by the updater key pinned in
-      # tauri.conf.json, and the release must serve the same bytes, because
-      # latest.json points at its assets.
+      # tauri.conf.json, every platform this run was asked for must have one, and
+      # the release must serve the same bytes, because latest.json points at its
+      # assets. ARM64 Linux counts when its job succeeded; its failure does not
+      # hold back the release. A run for some platforms keeps the others as an
+      # earlier run published them, if both their signatures still verify.
       - name: Verify installers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
         run: |
-          set -euo pipefail
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" \
-            --jq '.[] | "\(.digest)  \(.name)"' > assets.txt
-          for directory in installers/release-*/; do
-            signed=0
-            for file in "$directory"*; do
-              name=$(basename "$file")
-              digest=$(sha256sum "$file" | cut -d' ' -f1)
-              if ! grep -qxF "sha256:${digest}  ${name}" assets.txt; then
-                echo "ERROR: ${name} on ${RELEASE_TAG} is not the file this run built." >&2
-                exit 1
-              fi
-              case "$name" in
-                *.sig)
-                  node ci-tools/scripts/ci/verify-minisign.mjs \
-                    alexandria/src-tauri/tauri.conf.json "${file%.sig}"
-                  signed=$((signed + 1)) ;;
-              esac
-            done
-            if [ "$signed" -eq 0 ]; then
-              echo "ERROR: no signed installer in ${directory}." >&2
-              exit 1
-            fi
-          done
-
-          # A run for only some platforms keeps the others in the manifest.
-          echo '{}' > published.json
-          if grep -q '  latest\.json$' assets.txt; then
-            gh release download "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" \
-              --pattern latest.json --output published.json --clobber
-          fi
+          python3 ci-tools/scripts/ci/updater_manifest.py verify --expect \
+            ${{ inputs.include_macos && 'darwin-aarch64' || '' }} \
+            ${{ inputs.include_windows && 'windows-x86_64' || '' }} \
+            ${{ inputs.include_linux && 'linux-x86_64' || '' }} \
+            ${{ needs.build-linux-arm64.result == 'success' && 'linux-aarch64' || '' }}
 
       # Attach a detached `SLH-DSA-SHA2-192s` signature (`<artifact>.slhdsa.sig`)
       # to each verified updater artifact, check it against the pinned public
-      # key, and map the artifact to its tauri updater platform key in one
-      # `latest.json`. A full matrix includes each built architecture. A run for
-      # some platforms replaces their entries and leaves the entries an earlier
-      # run published for the same version as they are.
-      #
-      # macOS must use the `.app.tar.gz` (the format the macOS updater installs —
-      # a dmg is not updater-installable); Windows the signed NSIS installer; Linux the
-      # `.AppImage`. We key off the minisign `.sig` filename to select the right one.
+      # key, and list the artifact under its updater platform key in one
+      # `latest.json`.
       - name: Sign updater artifacts with SLH-DSA and build latest.json
         env:
           ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY: ${{ secrets.ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY }}
-        run: |
-          set -euo pipefail
-          SIGNER="$(pwd)/alexandria/target/release/alexandria-update-sign"
-          BASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
-          mkdir -p signatures
-          "${SIGNER}" check-key
-
-          PLATFORMS='{}'
-          COUNT=0
-          declare -A SEEN
-          add_platform() {  # key, artifact-name; reads $path
-            local key="$1" artifact="$2"
-            if [ -n "${SEEN[$key]:-}" ]; then
-              echo "ERROR: two updater artifacts for ${key}: ${SEEN[$key]} and ${artifact}." >&2
-              exit 1
-            fi
-            local sig; sig=$(cat "${path}.sig")
-            "${SIGNER}" sign "${path}" --out "signatures/${artifact}.slhdsa.sig"
-            "${SIGNER}" verify "${path}" --sig "signatures/${artifact}.slhdsa.sig"
-
-            PLATFORMS=$(echo "$PLATFORMS" | jq \
-              --arg sig "$sig" --arg url "${BASE_URL}/${artifact}" \
-              ".\"$key\" = {signature: \$sig, url: \$url}")
-            SEEN[$key]="$artifact"
-            COUNT=$((COUNT + 1))
-            echo "  + $key -> $artifact (minisign + SLH-DSA-SHA2-192s)"
-          }
-
-          for signature in installers/release-*/*.sig; do
-            path="${signature%.sig}"
-            artifact=$(basename "$path")
-            case "$artifact" in
-              *.app.tar.gz)            add_platform "darwin-aarch64" "$artifact" ;;
-              *Windows-x64-Setup.exe|*.nsis.zip) add_platform "windows-x86_64" "$artifact" ;;
-              *ARM64*.AppImage|*aarch64*.AppImage|*ARM64*.AppImage.tar.gz|*aarch64*.AppImage.tar.gz) add_platform "linux-aarch64" "$artifact" ;;
-              *x86_64*.AppImage|*amd64*.AppImage|*x86_64*.AppImage.tar.gz|*amd64*.AppImage.tar.gz) add_platform "linux-x86_64" "$artifact" ;;
-            esac
-          done
-
-          if [ "$COUNT" -eq 0 ]; then
-            echo "ERROR: this run built no signed updater artifacts for ${RELEASE_TAG}." >&2
-            exit 1
-          fi
-
-          VERSION="${RELEASE_TAG#v}"
-          jq -n --arg version "$VERSION" --arg notes "" \
-                --argjson platforms "$PLATFORMS" --slurpfile published published.json \
-            '($published[0] | if .version == $version then .platforms else {} end) as $earlier
-             | {version: $version, notes: $notes, platforms: ($earlier + $platforms)}' > latest.json
-          cat latest.json
+        run: python3 ci-tools/scripts/ci/updater_manifest.py sign
 
       - name: Upload SLH-DSA signatures
         env:
