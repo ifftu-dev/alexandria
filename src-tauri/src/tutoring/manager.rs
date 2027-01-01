@@ -42,7 +42,7 @@ use live::moq::MoqSession;
 use live::rooms::{Room, RoomEvent, RoomHandle, RoomTicket};
 use live::Live;
 use serde::{Deserialize, Serialize};
-use tokio::sync::{broadcast, mpsc, Mutex};
+use tokio::sync::{broadcast, mpsc, Mutex, Notify};
 
 use super::audio_state::{self, AudioState};
 use super::call_kind::{self, CallKind};
@@ -461,6 +461,9 @@ struct Core<M: MediaDevices> {
     /// Voice checks on the microphone stream, off unless the candidate's
     /// integrity check turned them on.
     voice: Arc<VoiceListener>,
+    /// Signalled when a session's row commits; see
+    /// [`CallManager::session_recorded`].
+    session_recorded: Arc<Notify>,
 }
 
 impl<M: MediaDevices> Clone for Core<M> {
@@ -473,6 +476,7 @@ impl<M: MediaDevices> Clone for Core<M> {
             inner: self.inner.clone(),
             generation: self.generation.clone(),
             voice: self.voice.clone(),
+            session_recorded: self.session_recorded.clone(),
         }
     }
 }
@@ -499,6 +503,7 @@ impl<M: MediaDevices> CallManager<M> {
                 tasks: Arc::new(SessionTasks::default()),
                 inner: Arc::new(Mutex::new(None)),
                 generation: Arc::new(AtomicU64::new(0)),
+                session_recorded: Arc::new(Notify::new()),
             },
         }
     }
@@ -536,6 +541,12 @@ impl<M: MediaDevices> CallManager<M> {
     /// The platform's media, for callers that need the device list.
     pub fn media(&self) -> &M {
         &self.core.media
+    }
+
+    /// Wakes the presence job when a created or joined session is recorded.
+    /// It has one waiter, and keeps one wake for it while it is busy.
+    pub(super) fn session_recorded(&self) -> &Notify {
+        &self.core.session_recorded
     }
 
     #[cfg(test)]
@@ -860,6 +871,7 @@ impl<M: MediaDevices> CallManager<M> {
             let (session_id, title, ticket_str) =
                 (session_id.clone(), title.clone(), ticket_str.clone());
             let hosting = join_ticket.is_none();
+            let recorded = core.session_recorded.clone();
             records.run(
                 if join_ticket.is_some() {
                     "tutoring.join.persist-session"
@@ -897,7 +909,11 @@ impl<M: MediaDevices> CallManager<M> {
                             row,
                         )?;
                     }
-                    tx.commit().map_err(|e| e.to_string())
+                    tx.commit().map_err(|e| e.to_string())?;
+                    // Here, not after the await: a caller that goes away must
+                    // not leave a committed session unattended.
+                    recorded.notify_one();
+                    Ok(())
                 },
             )
         }

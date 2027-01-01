@@ -1,6 +1,6 @@
 # 03 Tutoring presence rests when unused
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/app-size-and-background-spec.md
@@ -16,10 +16,10 @@ Spec: Decision 5.
 
 ## Acceptance criteria
 
-- [ ] Test with paused time: a profile with no session runs no `tutoring.presence-rooms` job in ten minutes.
-- [ ] Test: a session created after the job went idle is announced within one heartbeat.
-- [ ] Existing presence and expiry tests pass unchanged.
-- [ ] Locking the profile stops the job in either state.
+- [x] Test with paused time: a profile with no session runs no `tutoring.presence-rooms` job in ten minutes.
+- [x] Test: a session created after the job went idle is announced within one heartbeat.
+- [x] Existing presence and expiry tests pass unchanged.
+- [x] Locking the profile stops the job in either state.
 
 ## Pointers
 
