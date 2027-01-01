@@ -70,8 +70,6 @@ function buildRegistry(): SettingEntry[] {
       default_value: '{}',
       current_value: '{}',
     }),
-    makeEntry({ key: 'workspaces.list', kind: 'json', category: 'Workspaces', default_value: '[]', current_value: '[]' }),
-    makeEntry({ key: 'workspaces.active_id', scope: 'device', category: 'Workspaces', default_value: 'all', current_value: 'all' }),
     makeEntry({ key: 'guardian.start_screen', category: 'Guardian', default_value: 'notebooks', current_value: 'notebooks' }),
     makeEntry({ key: 'instructor.graph_prefs', kind: 'json', category: 'Skill graph', default_value: '{}', current_value: '{}' }),
     makeEntry({ key: 'cardano.chain_endpoint', scope: 'device', category: 'Cardano', default_value: '', current_value: '' }),
@@ -441,34 +439,4 @@ describe('Area 05: Home Dashboard Widgets', () => {
     expect(desktop.isWidgetEnabled('continue_learning')).toBe(true)
   })
 
-})
-
-describe('Area 06: Named Private Workspaces', () => {
-  it('creates, switches, filters underlying data without mutating it, and deletes back to All Learning', async () => {
-    const { useSettings } = await import('../useSettings')
-    const { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } = await import('../useWorkspaces')
-    await useSettings().initialize()
-
-    const ws = useWorkspaces()
-    expect(ws.activeWorkspaceId.value).toBe(ALL_LEARNING_WORKSPACE_ID)
-    expect(ws.includesCourse('course-1')).toBe(true)
-
-    const created = await ws.createWorkspace({
-      name: 'Exam Prep',
-      course_ids: ['course-1'],
-      goal_ids: ['goal-1'],
-    })
-    expect(created).not.toBeNull()
-    await ws.switchWorkspace(created!.id)
-    expect(ws.activeWorkspaceId.value).toBe(created!.id)
-    expect(ws.includesCourse('course-1')).toBe(true)
-    expect(ws.includesCourse('course-2')).toBe(false)
-    expect(ws.includesGoal('goal-1')).toBe(true)
-    expect(ws.includesGoal('goal-2')).toBe(false)
-
-    // Deleting active workspace returns to immutable All Learning.
-    await ws.deleteWorkspace(created!.id)
-    expect(ws.activeWorkspaceId.value).toBe(ALL_LEARNING_WORKSPACE_ID)
-    expect(ws.includesCourse('course-2')).toBe(true)
-  })
 })

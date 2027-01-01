@@ -1004,51 +1004,18 @@ fn derive_backup_key(
     Ok(key)
 }
 
-/// Export an encrypted preference backup for the active profile.
-///
-/// Only includes eligible `Scope::Sync` preferences matching `categories`
-/// (or all eligible categories if `categories` is `None`). Never includes
-/// grants, secrets, or device layouts.
-pub fn export_preference_backup(
-    conn: &Connection,
+#[derive(Debug)]
+struct SealedBackup {
+    bundle_json: String,
+    created_at: String,
+    excluded_classes: Vec<String>,
+}
+
+/// Encrypt entries already chosen for export into a backup bundle.
+fn seal_backup_entries(
     passphrase: &str,
-    categories: Option<&[SyncCategoryId]>,
-) -> Result<BackupExportResult, BackupError> {
-    if passphrase.chars().count() < MIN_PASSPHRASE_LEN {
-        return Err(BackupError::WeakPassphrase);
-    }
-
-    let allowed_categories: HashSet<SyncCategoryId> = match categories {
-        Some(list) => {
-            if list.is_empty() {
-                return Err(BackupError::NoCategoriesSelected);
-            }
-            list.iter().copied().collect()
-        }
-        None => SyncCategoryId::ALL.iter().copied().collect(),
-    };
-
-    let all = SettingsStore::list_all(conn).map_err(|e| BackupError::Db(e.to_string()))?;
-    let mut entries = Vec::new();
-    let mut included_set = HashSet::new();
-
-    for entry in all {
-        let Ok(category) = backup_category_for_key(entry.key) else {
-            continue;
-        };
-        if !allowed_categories.contains(&category) {
-            continue;
-        }
-        included_set.insert(category);
-        entries.push(BackupPayloadEntry {
-            key: entry.key.to_string(),
-            category,
-            value: entry.current_value,
-            is_default: entry.is_default,
-        });
-    }
-
-    entries.sort_by(|a, b| a.key.cmp(&b.key));
+    entries: Vec<BackupPayloadEntry>,
+) -> Result<SealedBackup, BackupError> {
     let created_at = chrono::Utc::now().to_rfc3339();
     let excluded_classes: Vec<String> = EXCLUDED_BACKUP_CLASSES
         .iter()
@@ -1124,6 +1091,65 @@ pub fn export_preference_backup(
     let bundle_json = serde_json::to_string_pretty(&envelope)
         .map_err(|e| BackupError::Crypto(format!("serialize envelope: {e}")))?;
 
+    Ok(SealedBackup {
+        bundle_json,
+        created_at,
+        excluded_classes,
+    })
+}
+
+/// Export an encrypted preference backup for the active profile.
+///
+/// Only includes eligible `Scope::Sync` preferences matching `categories`
+/// (or all eligible categories if `categories` is `None`). Never includes
+/// grants, secrets, or device layouts.
+pub fn export_preference_backup(
+    conn: &Connection,
+    passphrase: &str,
+    categories: Option<&[SyncCategoryId]>,
+) -> Result<BackupExportResult, BackupError> {
+    if passphrase.chars().count() < MIN_PASSPHRASE_LEN {
+        return Err(BackupError::WeakPassphrase);
+    }
+
+    let allowed_categories: HashSet<SyncCategoryId> = match categories {
+        Some(list) => {
+            if list.is_empty() {
+                return Err(BackupError::NoCategoriesSelected);
+            }
+            list.iter().copied().collect()
+        }
+        None => SyncCategoryId::ALL.iter().copied().collect(),
+    };
+
+    let all = SettingsStore::list_all(conn).map_err(|e| BackupError::Db(e.to_string()))?;
+    let mut entries = Vec::new();
+    let mut included_set = HashSet::new();
+
+    for entry in all {
+        let Ok(category) = backup_category_for_key(entry.key) else {
+            continue;
+        };
+        if !allowed_categories.contains(&category) {
+            continue;
+        }
+        included_set.insert(category);
+        entries.push(BackupPayloadEntry {
+            key: entry.key.to_string(),
+            category,
+            value: entry.current_value,
+            is_default: entry.is_default,
+        });
+    }
+
+    entries.sort_by(|a, b| a.key.cmp(&b.key));
+    let setting_count = entries.len();
+    let SealedBackup {
+        bundle_json,
+        created_at,
+        excluded_classes,
+    } = seal_backup_entries(passphrase, entries)?;
+
     let included_categories: Vec<SyncCategoryId> = SyncCategoryId::ALL
         .iter()
         .copied()
@@ -1134,7 +1160,7 @@ pub fn export_preference_backup(
         bundle_json,
         created_at,
         included_categories,
-        setting_count: payload.entries.len(),
+        setting_count,
         excluded_classes,
         cipher: BACKUP_CIPHER.to_string(),
         kdf: BACKUP_KDF_ALGO.to_string(),
@@ -1482,7 +1508,6 @@ mod tests {
         assert!(backup_category_for_key("nav.desktop_layout").is_err());
         assert!(backup_category_for_key("nav.topbar_pinned").is_err());
         assert!(backup_category_for_key("nav.landing_page").is_err());
-        assert!(backup_category_for_key("workspaces.active_id").is_err());
         assert!(backup_category_for_key("classrooms.member_panel_default").is_err());
         assert!(backup_category_for_key("settings.view_tier").is_err());
         assert!(backup_category_for_key("learning.focus_mode").is_err());
@@ -1623,6 +1648,55 @@ mod tests {
         assert!(remaining.is_empty());
         let outbound_after = crate::p2p::sync::settings_outbound_snapshot(target.conn()).unwrap();
         assert!(outbound_after.iter().any(|r| r.key == keys::UI_THEME.key));
+    }
+
+    /// Settings this build no longer knows stay out of the way: a profile that
+    /// stores them opens, a peer's row is ignored, and a backup restores around them.
+    #[test]
+    fn retired_settings_are_ignored_by_profiles_sync_and_restore() {
+        const RETIRED: &str = "private_views.list";
+        let db = test_db();
+        db.conn()
+            .execute(
+                "INSERT INTO app_settings (key, value, updated_at) VALUES (?1, '[]', datetime('now'))",
+                [RETIRED],
+            )
+            .unwrap();
+        let listed = SettingsStore::list_all(db.conn()).expect("list settings");
+        assert!(listed.iter().all(|entry| entry.key != RETIRED));
+        assert!(
+            !SettingsStore::apply_sync_row(db.conn(), RETIRED, "[]", "2999-01-01T00:00:00")
+                .unwrap()
+        );
+
+        let entry = |key: &str, category, value: &str| BackupPayloadEntry {
+            key: key.to_string(),
+            category,
+            value: value.to_string(),
+            is_default: false,
+        };
+        let passphrase = "correct-horse-battery-staple";
+        let bundle = seal_backup_entries(
+            passphrase,
+            vec![
+                entry(RETIRED, SyncCategoryId::Learning, "[]"),
+                entry(keys::UI_THEME.key, SyncCategoryId::Appearance, "dark"),
+            ],
+        )
+        .unwrap()
+        .bundle_json;
+        let inspected = inspect_preference_backup(db.conn(), &bundle, passphrase).unwrap();
+        assert_eq!(inspected.rejected_count, 1);
+        let restored = restore_preference_backup(
+            db.conn(),
+            &bundle,
+            passphrase,
+            &[RETIRED.to_string(), keys::UI_THEME.key.to_string()],
+        )
+        .expect("the rest of the backup restores");
+        assert_eq!(restored.applied_keys, [keys::UI_THEME.key]);
+        assert_eq!(restored.rejected_keys, [RETIRED]);
+        assert_eq!(SettingsStore::get(db.conn(), keys::UI_THEME), "dark");
     }
 
     #[test]
@@ -1933,7 +2007,6 @@ mod tests {
         // Portable preferences are eligible for backup/restore.
         for (key, expected_cat) in [
             ("dashboard.widget_config", SyncCategoryId::Appearance),
-            ("workspaces.list", SyncCategoryId::Learning),
             ("learning.reader_font_scale", SyncCategoryId::Learning),
             ("notifications.availability", SyncCategoryId::Notifications),
             (

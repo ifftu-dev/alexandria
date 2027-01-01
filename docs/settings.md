@@ -169,7 +169,7 @@ These keys back the skill-graph surfaces and the reputation home surface (see
 |---|---|
 | **Look** | Language, theme, dark style, highlight, text size, density, contrast, transparency and motion |
 | **Reading** | How text lessons look, and the study notebook |
-| **Home** | Progress bar colour, Home widgets and workspaces |
+| **Home** | Progress bar colour and Home widgets |
 | **Navigation** | Where chat opens on a phone, and the menu layout |
 | **Shortcuts** | Keyboard and gestures |
 

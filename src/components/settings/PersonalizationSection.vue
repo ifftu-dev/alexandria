@@ -12,11 +12,10 @@ import NavigationPersonalizationPanel from '@/components/settings/NavigationPers
 import ProgressColorChoice from '@/components/settings/ProgressColorChoice.vue'
 import ReadingPanel from '@/components/settings/ReadingPanel.vue'
 import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
-import WorkspacesPanel from '@/components/settings/WorkspacesPanel.vue'
 
 type Topic = 'look' | 'reading' | 'home' | 'navigation' | 'shortcuts'
 const TOPIC_OF: Record<string, Topic> = {
-  appearance: 'look', language: 'look', learning: 'reading', dashboard: 'home', workspaces: 'home', navigation: 'navigation', input: 'shortcuts',
+  appearance: 'look', language: 'look', learning: 'reading', dashboard: 'home', navigation: 'navigation', input: 'shortcuts',
 }
 
 const { t } = useI18n()
@@ -39,7 +38,6 @@ const tabs = computed(() => (['look', 'reading', 'home', 'navigation', 'shortcut
       <template v-else-if="topic === 'home'">
         <ProgressColorChoice />
         <div data-settings-group="dashboard" class="scroll-mt-4"><WidgetConfigPanel /></div>
-        <WorkspacesPanel />
       </template>
       <template v-else-if="topic === 'navigation'">
         <ChatEntryChoice />

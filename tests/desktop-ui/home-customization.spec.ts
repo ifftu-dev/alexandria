@@ -68,7 +68,7 @@ async function expectHomePath(page: Page) {
   )).toBe('/home')
 }
 
-test('phone Home edits appearance, language, landing, workspaces, study preferences, and gestures', async ({ page }) => {
+test('phone Home edits appearance, language, landing, study preferences, and gestures', async ({ page }) => {
   await openShell(page, '/home', { extra: '&platform=ios', viewport: { ...phone, width: 310 }, motion: 'off', persistSettings: true })
   const dialog = await openGear(page)
   await expect.poll(async () => Math.round((await box(dialog))?.width ?? 0)).toBe(310)
@@ -91,11 +91,6 @@ test('phone Home edits appearance, language, landing, workspaces, study preferen
   await checkPanelWidth()
   await dialog.getByRole('tab', { name: 'Widgets' }).click()
   await expect(dialog.getByTestId('widget-card-continue_learning')).toBeVisible()
-  await checkPanelWidth()
-  await dialog.getByRole('tab', { name: 'Private workspaces' }).click()
-  await dialog.getByTestId('workspace-name-input').getByRole('textbox').fill('Exam prep')
-  await dialog.getByTestId('workspace-create-btn').click()
-  await expect(dialog.getByText('Exam prep', { exact: true })).toBeVisible()
   await checkPanelWidth()
 
   await dialog.getByRole('tab', { name: 'Appearance' }).click()

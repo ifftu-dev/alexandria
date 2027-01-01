@@ -27,11 +27,7 @@ import type { SettingEntry } from '@/composables/useSettings'
  * duplicate enrolment. `resumeCount` keeps only that many of the most recent
  * started courses, or adds older started ones after them.
  */
-export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, publishedTestData = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null, workspaces = false, workspaceFailures = 0 }: {
-  /** Two private workspaces: one with an item of each kind, one empty with a long name. */
-  workspaces?: boolean
-  /** How many workspace switches fail before one works. */
-  workspaceFailures?: number
+export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, publishedTestData = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null }: {
   chatEntry?: string
   homeLayout?: string
   started?: boolean
@@ -268,11 +264,6 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     entry('dashboard.widget_config_mobile', 'sync', 'json', '{}'),
     entry('home.section_order_desktop', 'sync', 'json', '[]'),
     entry('home.section_order_mobile', 'sync', 'json', '[]'),
-    { ...entry('workspaces.list', 'sync', 'json', '[]'), ...workspaces && { is_default: false, current_value: JSON.stringify([
-      { id: 'ws-exam', name: 'Exam prep', description: 'Sorting before Friday', color: 'rose', course_ids: ['course-sorting'], goal_ids: ['goal-algorithms'], classroom_ids: ['classroom-fixture'], created_at: '2026-11-01' },
-      { id: 'ws-empty', name: 'Weekend reading and other long projects', description: '', color: 'sky', course_ids: [], goal_ids: [], classroom_ids: [], created_at: '2026-11-02' },
-    ]) } },
-    entry('workspaces.active_id', 'device', 'string', 'all'),
     { ...entry('ui.chat_entry', 'sync', 'string', 'tab'), current_value: chatEntry ?? 'tab', is_default: (chatEntry ?? 'tab') === 'tab' },
     { ...entry('ui.home_card_layout', 'sync', 'string', 'row'), current_value: homeLayout ?? 'row', is_default: (homeLayout ?? 'row') === 'row' },
     entry('ui.home_card_layout_desktop', 'sync', 'string', 'row'),
@@ -525,10 +516,6 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
         return null
       case 'list_settings': return structuredClone(settings)
       case 'set_setting': {
-        if (args?.key === 'workspaces.active_id' && workspaceFailures > 0) {
-          workspaceFailures--
-          throw new Error('disk full')
-        }
         const found = settings.find(item => item.key === args?.key)
         if (found) {
           found.current_value = String(args?.value)

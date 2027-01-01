@@ -13,7 +13,6 @@ import { useClassroom } from '@/composables/useClassroom'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { getDestination } from '@/composables/useNavigationLayout'
 import { useSetting } from '@/composables/useSettings'
-import { useWorkspaces } from '@/composables/useWorkspaces'
 import { callScreen } from '@/utils/callKinds'
 import { parsePlannedSessions } from '@/utils/plannedSessions'
 import type { ClassroomCall, TutoringSessionInfo } from '@/types'
@@ -24,7 +23,6 @@ const LATE_MS = 60 * 60 * 1000
 const { t, locale } = useI18n()
 const { invoke } = useLocalApi()
 const { classrooms, lastError: classroomError, loadClassrooms } = useClassroom()
-const { includesClassroom } = useWorkspaces()
 const { isInstructor } = useAccountStatus()
 const interviews = useCandidateInterviews()
 const { hasSomething: hasInterviews, loaded: interviewsLoaded, problems: interviewProblems } = interviews
@@ -67,7 +65,7 @@ const now = computed(() => [
   ...sessions.value.filter((s) => s.status === 'active').map((s) => ({
     id: s.id, to: callScreen(s), title: s.title, detail: t('tutoring.lobby.rejoinHint'), icon: tutoringIcon,
   })),
-  ...classrooms.value.filter((c) => inCall.value.has(c.id) && includesClassroom(c.id)).map((c) => ({
+  ...classrooms.value.filter((c) => inCall.value.has(c.id)).map((c) => ({
     id: c.id, to: `/classrooms/${c.id}`, title: c.name, detail: t('classrooms.call.active'), icon: classroomIcon,
   })),
 ])

@@ -32,7 +32,7 @@ for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] 
     const card = page.getByTestId('tour-card')
     await expect(page.getByTestId('tour-chooser')).toBeVisible()
     await page.getByTestId('tour-start-learner').click()
-    const total = width === 360 ? 10 : 8
+    const total = width === 360 ? 9 : 7
     await expect(card).toContainText('1 of ' + total)
     await expect(card).toContainText('Pick up where you left off')
     await expect.poll(() => page.evaluate(() => (window as unknown as { appLayoutFixture: { path: () => string } }).appLayoutFixture.path())).toBe('/home')
@@ -40,7 +40,6 @@ for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] 
     for (let stop = 2; stop < total; stop++) {
       await page.getByTestId('tour-next').click()
       await expect(card).toContainText(`${stop} of ${total}`)
-      if (stop === 2) await expect(card).toContainText('Workspaces')
       await expectCardInView(page, width)
     }
     await page.getByTestId('tour-back').click()

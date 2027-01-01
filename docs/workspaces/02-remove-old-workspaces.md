@@ -1,6 +1,6 @@
 # 02 Remove the old Workspaces feature
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/workspaces-spec.md
@@ -15,9 +15,9 @@ Spec: Decision 6.
 
 ## Acceptance criteria
 
-- [ ] `git grep -i "PrivateWorkspace\|workspaces\."` finds nothing in `src` or `src-tauri`.
-- [ ] Test: a profile or backup that still holds the two settings opens and syncs without an error.
-- [ ] Home, Learn, Live, Goals and Classes show everything, with no empty gap where the menu was.
+- [x] `git grep -i "PrivateWorkspace\|workspaces\."` finds nothing in `src` or `src-tauri`.
+- [x] Test: a profile or backup that still holds the two settings opens and syncs without an error.
+- [x] Home, Learn, Live, Goals and Classes show everything, with no empty gap where the menu was.
 
 ## Pointers
 

@@ -454,13 +454,6 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
             .with_log(LogPolicy::KeyOnly)
             .with_validation(ValidationPolicy::JsonStringArray),
 
-        // ── Workspaces ──────────────────────────────────────────────
-        // Explicitly mapped to Learning sync/backup category.
-        "workspaces.list" => sync_standard(Learning)
-            .with_log(LogPolicy::KeyOnly)
-            .with_validation(ValidationPolicy::JsonArray),
-        "workspaces.active_id" => device_layout(),
-
         // ── Instructor & Classrooms ─────────────────────────────────
         "instructor.dashboard_density" => {
             sync_standard(Learning).with_role(RoleVisibility::Instructor)
@@ -1064,18 +1057,6 @@ mod tests {
         assert_eq!(
             format_value_for_log("unknown.future_key", "secret123"),
             "[REDACTED]"
-        );
-    }
-
-    #[test]
-    fn workspaces_list_maps_to_learning_for_sync_and_backup() {
-        assert_eq!(
-            sync_category_for_key("workspaces.list"),
-            Some(SyncCategoryId::Learning)
-        );
-        assert_eq!(
-            backup_category_for_key("workspaces.list"),
-            Ok(SyncCategoryId::Learning)
         );
     }
 

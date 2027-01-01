@@ -127,12 +127,11 @@ const SECTIONS = computed<SectionMeta[]>(() => [
     groups: [{ id: 'search-history', keywords: ['search history', 'recent searches', 'clear search'] },
              { id: 'privacy', keywords: ['privacy', 'search history', 'recent searches', 'clear', 'credential sharing', 'disclosure', 'disclosure history', 'selective disclosure', 'stop sharing', 'public profile'] }] },
   { id: 'personalization', label: t('settings.nav.sections.personalization.label'), desc: t('settings.nav.sections.personalization.desc'),
-    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'accent', 'density', 'contrast', 'font', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'landing page', 'home', 'widgets', 'dashboard', 'workspaces', 'keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap', 'learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook', 'notifications', 'quiet hours', 'availability', 'do not disturb', 'dnd', 'urgent alerts'],
+    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'accent', 'density', 'contrast', 'font', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'landing page', 'home', 'widgets', 'dashboard', 'keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap', 'learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook', 'notifications', 'quiet hours', 'availability', 'do not disturb', 'dnd', 'urgent alerts'],
     groups: [
       { id: 'appearance', keywords: ['theme', 'accent', 'density', 'contrast', 'font', 'motion', 'haptics', 'appearance', 'progress bar', 'ask', 'chat'] },
       { id: 'navigation', keywords: ['navigation', 'tabs', 'mobile', 'sidebar', 'top bar', 'pin', 'landing'] },
       { id: 'dashboard', keywords: ['home', 'widgets', 'dashboard', 'reorder'] },
-      { id: 'workspaces', keywords: ['workspace', 'workspaces', 'all learning', 'filter'] },
       { id: 'learning', keywords: ['learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook'] },
       { id: 'input', keywords: ['keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap'] },
       { id: 'notifications', keywords: ['notifications', 'quiet hours', 'availability', 'focus', 'do not disturb', 'dnd', 'urgent alerts'] },

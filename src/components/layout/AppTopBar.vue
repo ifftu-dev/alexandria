@@ -11,7 +11,6 @@ import { AppBadge } from '@/components/ui'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import ShortcutsHelpModal from '@/components/layout/ShortcutsHelpModal.vue'
 import ModeSwitcher from '@/components/layout/ModeSwitcher.vue'
-import WorkspaceMenu from '@/components/workspaces/WorkspaceMenu.vue'
 import { useMode } from '@/composables/useMode'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useTheme } from '@/composables/useTheme'
@@ -62,12 +61,6 @@ function phoneBack() {
 watch(() => route.path, () => {
   if (phonePage.value) phoneHeading.value?.focus({ preventScroll: true })
 }, { flush: 'post' })
-
-// The four learner roots have their own headings. Keep Back and the page
-// title on drill-downs and on roots that delegate their title to this bar.
-const workspaceHeader = computed(() => isMobilePlatform && phone.value && atRoot.value &&
-  !phonePage.value && !isInstructorMode.value && !isGuardianMode.value &&
-  ['/home', '/learn', '/live', '/more'].includes(route.path.replace(/\/$/, '')))
 
 const { theme, setTheme } = useTheme()
 const { status: p2pStatus, startPolling } = useP2P()
@@ -261,7 +254,7 @@ const ownDot = computed(() => {
     v-bind="windowDragRegion"
   >
     <!-- Left: Sidebar toggle -->
-    <div v-show="!workspaceHeader" class="topbar-left">
+    <div class="topbar-left">
       <!-- Sidebar toggle (desktop only) -->
       <button
         v-if="!isMobilePlatform"
@@ -343,9 +336,6 @@ const ownDot = computed(() => {
         {{ $t('nav.topbar.guardian') }}
       </AppBadge>
     </div>
-
-    <!-- Which private workspace filters courses, goals and classes, on every page -->
-    <WorkspaceMenu :phone="phone" :expanded="workspaceHeader" />
 
     <!-- Center: Omni-search trigger -->
     <!-- On a tab's root page with chat inside search, the page's own field replaces this on phones. -->

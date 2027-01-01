@@ -540,28 +540,7 @@ pub mod keys {
         default: || "auto".to_string(),
     };
 
-    // ── Home dashboard & workspaces ────────────────────────────
-    pub const WORKSPACES_LIST: SettingKey<JsonSetting> = SettingKey {
-        key: "workspaces.list",
-        scope: Scope::Sync,
-        allowed_values: None,
-        category: "Workspaces",
-        label: "Private workspaces",
-        description:
-            "Named private learning workspaces over your existing courses, goals, and classrooms.",
-        default: || JsonSetting(serde_json::json!([])),
-    };
-
-    pub const WORKSPACES_ACTIVE_ID: SettingKey<String> = SettingKey {
-        key: "workspaces.active_id",
-        scope: Scope::Device,
-        allowed_values: None,
-        category: "Workspaces",
-        label: "Active workspace",
-        description: "Currently selected workspace id on this device (`all` for All Learning).",
-        default: || "all".to_string(),
-    };
-
+    // ── Home dashboard ────────────────────────────
     // ── Role-scoped preferences (Instructor / Classrooms / Guardian / Organisations) ──
     pub const INSTRUCTOR_DASHBOARD_DENSITY: SettingKey<String> = SettingKey {
         key: "instructor.dashboard_density",
@@ -1461,8 +1440,6 @@ pub fn all_entries(
         entry!(NAV_LANDING_PAGE_MOBILE),
         entry!(UI_HOME_CARD_LAYOUT_DESKTOP),
         entry!(UI_HOME_CARD_LAYOUT_MOBILE),
-        entry!(WORKSPACES_LIST),
-        entry!(WORKSPACES_ACTIVE_ID),
         entry!(INSTRUCTOR_DASHBOARD_DENSITY),
         entry!(INSTRUCTOR_DASHBOARD_SORT),
         entry!(INSTRUCTOR_DASHBOARD_SHOW_DRAFTS),
@@ -1633,8 +1610,6 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(NAV_LANDING_PAGE_MOBILE);
     check!(UI_HOME_CARD_LAYOUT_DESKTOP);
     check!(UI_HOME_CARD_LAYOUT_MOBILE);
-    check!(WORKSPACES_LIST);
-    check!(WORKSPACES_ACTIVE_ID);
     check!(INSTRUCTOR_DASHBOARD_DENSITY);
     check!(INSTRUCTOR_DASHBOARD_SORT);
     check!(INSTRUCTOR_DASHBOARD_SHOW_DRAFTS);
@@ -1852,8 +1827,6 @@ mod tests {
             ("nav.desktop_layout", Scope::Sync, "json"),
             ("nav.topbar_pinned", Scope::Sync, "json"),
             ("nav.landing_page", Scope::Device, "string"),
-            ("workspaces.list", Scope::Sync, "json"),
-            ("workspaces.active_id", Scope::Device, "string"),
         ];
         for (key, scope, kind) in expected {
             assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");

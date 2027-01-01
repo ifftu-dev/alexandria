@@ -17,7 +17,6 @@ import HomeSectionsPanel from './HomeSectionsPanel.vue'
 import NavigationPersonalizationPanel from './NavigationPersonalizationPanel.vue'
 import ProgressColorChoice from './ProgressColorChoice.vue'
 import WidgetConfigPanel from './WidgetConfigPanel.vue'
-import WorkspacesPanel from './WorkspacesPanel.vue'
 
 defineProps<{
   open: boolean
@@ -34,7 +33,6 @@ const tabs = computed(() => [
   { key: 'sections', label: t('dashboard.home.sections.title') },
   { key: 'widgets', label: t('settings.dashboard.customizeWidgets') },
   { key: 'navigation', label: t('settings.navigation.title') },
-  { key: 'workspaces', label: t('settings.workspaces.title') },
   { key: 'appearance', label: t('settings.appearance.title') },
   { key: 'language', label: t('common.language.label') },
   { key: 'learning', label: t('dashboard.home.stats.learningShort') },
@@ -95,7 +93,6 @@ const cardLayouts = [
         <WidgetConfigPanel />
       </template>
       <NavigationPersonalizationPanel v-else-if="key === 'navigation'" :mobile-only="isMobilePlatform" include-mobile-landing />
-      <WorkspacesPanel v-else-if="key === 'workspaces'" />
       <div v-else-if="key === 'appearance' && tab === key" class="space-y-7">
         <AppearancePanel />
         <ProgressColorChoice />

@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, watch } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useClassroom } from '@/composables/useClassroom'
 import { useSettings } from '@/composables/useSettings'
-import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { AppBadge, AppButton, AppModal, MotionList } from '@/components/ui'
 import PersonByline from '@/components/ui/PersonByline.vue'
 import ClassroomCover from './ClassroomCover.vue'
-import WorkspaceContext from '@/components/workspaces/WorkspaceContext.vue'
 import {
   ROLE_PREFERENCE_KEYS,
   normalizeClassroomOverrides,
@@ -30,42 +28,18 @@ const {
   cancelJoin,
   createClassroom,
 } = useClassroom()
-const {
-  activeWorkspaceId,
-  activeWorkspace,
-  switchWorkspace,
-  includesClassroom,
-} = useWorkspaces()
 const overridesPref = useRolePreference(
   ROLE_PREFERENCE_KEYS.CLASSROOMS_OVERRIDES,
   normalizeClassroomOverrides,
 )
 
 const isPinned = (id: string) => Boolean(overridesPref.value.value[id]?.pinned)
-const workspaceActionError = ref<string | null>(null)
-
-const visibleClassrooms = computed(() =>
-  classrooms.value.filter((c) => includesClassroom(c.id)),
-)
 
 const orderedClassrooms = computed(() =>
-  visibleClassrooms.value
+  classrooms.value
     .slice()
     .sort((a, b) => Number(isPinned(b.id)) - Number(isPinned(a.id))),
 )
-
-watch(activeWorkspaceId, () => {
-  workspaceActionError.value = null
-})
-
-async function showAllLearning() {
-  workspaceActionError.value = null
-  try {
-    await switchWorkspace(ALL_LEARNING_WORKSPACE_ID)
-  } catch {
-    workspaceActionError.value = t('settings.workspaces.actionError')
-  }
-}
 
 const showCreate = ref(false)
 const creating = ref(false)
@@ -181,17 +155,6 @@ async function handleCreate() {
       </li>
     </ul>
 
-    <div class="pt-5">
-      <WorkspaceContext
-        class="mb-0"
-        :shown="orderedClassrooms.length"
-        :total="classrooms.length"
-      />
-      <p v-if="workspaceActionError" role="alert" class="mt-2 text-xs text-destructive">
-        {{ workspaceActionError }}
-      </p>
-    </div>
-
     <!-- Loading -->
     <div v-if="loading" class="flex items-center justify-center py-20">
       <div class="text-muted-foreground">{{ $t('classrooms.index.loading') }}</div>
@@ -222,34 +185,11 @@ async function handleCreate() {
       </div>
     </div>
 
-    <!-- Workspace-filtered empty state -->
-    <div
-      v-else-if="orderedClassrooms.length === 0 && activeWorkspace"
-      data-testid="classrooms-workspace-empty"
-      class="flex flex-col items-center justify-center py-20 text-center px-4"
-    >
-      <ClassroomCover :room="activeWorkspace.name" class="max-w-sm rounded-2xl mb-6" />
-      <h2 class="text-lg font-semibold text-foreground mb-2">
-        {{ $t('settings.workspaces.filteredEmptyClassroomsTitle', { workspace: activeWorkspace.name }) }}
-      </h2>
-      <p class="text-muted-foreground text-sm max-w-sm mb-6">
-        {{ $t('settings.workspaces.filteredEmptyClassroomsBody') }}
-      </p>
-      <div class="flex flex-wrap justify-center gap-2">
-        <AppButton variant="primary" data-testid="classrooms-workspace-show-all" @click="showAllLearning">
-          {{ $t('settings.workspaces.switchAllLearning') }}
-        </AppButton>
-        <AppButton variant="outline" @click="router.push('/settings/personalization?group=workspaces')">
-          {{ $t('settings.workspaces.manageItems') }}
-        </AppButton>
-      </div>
-    </div>
-
     <!-- Classroom grid -->
     <MotionList
       v-else
       appear
-      class="grid gap-5 grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]"
+      class="mt-5 grid gap-5 grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]"
     >
       <RouterLink
         v-for="classroom in orderedClassrooms"

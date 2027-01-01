@@ -25,14 +25,12 @@ import { useArrival } from '@/composables/useArrival'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useDashboardWidgetPreferences } from '@/composables/useWidgetConfig'
 import { useAutomationRules } from '@/composables/useAutomationRules'
-import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import WelcomeBooks from '@/components/guardian/WelcomeBooks.vue'
 import HomeCustomization from '@/components/settings/HomeCustomization.vue'
 import { useHomeSectionOrder, type HomeSectionId } from '@/composables/useHomeSectionOrder'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
 import type { DeveloperAccess, SeedCatalog } from '@/types'
 import { AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
-import WorkspaceContext from '@/components/workspaces/WorkspaceContext.vue'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
 import { useSkillBloom } from '@/composables/useSkillBloom'
 import HomeLearningCard from '@/components/course/HomeLearningCard.vue'
@@ -140,7 +138,7 @@ const upcomingIncludeCompleted = computed(() =>
   getDashboardWidgetOption('upcoming_deadlines', 'includeCompleted', false),
 )
 const displayedGoals = computed(() =>
-  filteredGoals.value.filter((g) => upcomingIncludeCompleted.value || !pathDone(goalPaths.value[g.id])),
+  goals.value.filter((g) => upcomingIncludeCompleted.value || !pathDone(goalPaths.value[g.id])),
 )
 
 const skillProgressDisplayStyle = computed(() =>
@@ -194,19 +192,11 @@ const visibleAutomationReminders = computed(() =>
     .filter((r) => remindersShowCompleted.value || !r.completed)
     .slice(0, Math.max(1, remindersMaxItems.value)),
 )
-const {
-  activeWorkspaceId,
-  activeWorkspace,
-  switchWorkspace,
-  includesCourse,
-  includesGoal,
-} = useWorkspaces()
-const workspaceActionError = ref<string | null>(null)
 const showCustomizeHome = ref(false)
 const showSamples = ref(false)
 const samplesAvailable = ref(false)
 const loadFailed = ref(false)
-const firstSteps = computed(() => !loadFailed.value && !loading.value && !activeWorkspace.value && !courses.value.length && !enrollments.value.length && !goals.value.length)
+const firstSteps = computed(() => !loadFailed.value && !loading.value && !courses.value.length && !enrollments.value.length && !goals.value.length)
 
 async function refreshSamples() {
   const updated = await invoke<Course[]>('list_courses').catch(() => null)
@@ -403,13 +393,10 @@ const firstName = computed(() => {
   return displayName.value.split(' ')[0] || ''
 })
 
-// Split non-enrolled courses into tutorials and full courses, filtered by active private workspace.
-const filteredGoals = computed(() =>
-  goals.value.filter((g) => includesGoal(g.id)),
-)
-/** The goal Continue learning is narrowed to. A goal outside the active
- *  workspace, or since removed, reads as every goal. */
-const homeGoal = computed(() => filteredGoals.value.find(goal => goal.id === homeGoalId.value) ?? null)
+// Split non-enrolled courses into tutorials and full courses.
+/** The goal Continue learning is narrowed to. A goal
+ *  since removed reads as every goal. */
+const homeGoal = computed(() => goals.value.find(goal => goal.id === homeGoalId.value) ?? null)
 const homeGoalChoice = computed({
   get: () => homeGoal.value?.id ?? null,
   set: (id: string | null) => { homeGoalId.value = id },
@@ -420,13 +407,13 @@ function servesHomeGoal(course: Course): boolean {
 }
 const enrolledCourseIds = computed(() => new Set(enrollments.value.map(e => e.course_id)))
 const filteredNonTutorialCourses = computed(() =>
-  courses.value.filter(c => c.kind !== 'tutorial' && includesCourse(c.id))
+  courses.value.filter(c => c.kind !== 'tutorial')
 )
 const recommendedCourses = computed(() =>
   filteredNonTutorialCourses.value.filter(c => !enrolledCourseIds.value.has(c.id))
 )
 const tutorials = computed(() =>
-  courses.value.filter(c => c.kind === 'tutorial' && includesCourse(c.id))
+  courses.value.filter(c => c.kind === 'tutorial')
 )
 
 /** Each course's most recently active enrolment (`list_enrollments` order). */
@@ -450,48 +437,11 @@ const courseItems = computed(() => inProgressFirst(filteredNonTutorialCourses.va
 const tutorialItems = computed(() => inProgressFirst(tutorials.value))
 const enrollmentFor = (courseId: string) => enrollmentByCourse.value.get(courseId)?.enrollment ?? null
 
-const workspaceTotalCount = computed(() => {
-  const uniqueCourseIds = new Set([
-    ...courses.value.map((c) => c.id),
-    ...enrollments.value.map((e) => e.course_id),
-  ])
-  return uniqueCourseIds.size + goals.value.length
-})
-
-const workspaceShownCount = computed(() => {
-  const uniqueCourseIds = new Set([
-    ...courses.value.map((c) => c.id),
-    ...enrollments.value.map((e) => e.course_id),
-  ])
-  let shownCourses = 0
-  for (const id of uniqueCourseIds) {
-    if (includesCourse(id)) shownCourses++
-  }
-  return shownCourses + filteredGoals.value.length
-})
-
-watch(activeWorkspaceId, () => {
-  workspaceActionError.value = null
-  if (selectedGoal.value && !includesGoal(selectedGoal.value.id)) {
-    selectedGoalId.value = null
-  }
-  if (!homeGoal.value) homeGoalId.value = null
-})
-
-async function showAllLearning() {
-  workspaceActionError.value = null
-  try {
-    await switchWorkspace(ALL_LEARNING_WORKSPACE_ID)
-  } catch {
-    workspaceActionError.value = t('settings.workspaces.actionError')
-  }
-}
-
 const resumeSlides = computed(() => {
   const courseById = new Map(courses.value.map(course => [course.id, course]))
   return [...enrollmentByCourse.value.values()].flatMap(({ enrollment }) => {
     const course = courseById.get(enrollment.course_id)
-    if (!course || !includesCourse(course.id) || enrollment.status !== 'active' || enrollment.completed_at) return []
+    if (!course || enrollment.status !== 'active' || enrollment.completed_at) return []
     const resolved = timingFor(course.id)?.progress
     const progress = resolved?.enrollment_id === enrollment.id ? resolved : null
     if (progress?.completed || !(progress?.started || enrollment.last_element_id || enrollment.last_activity_at)) return []
@@ -549,8 +499,8 @@ const defaultAction = computed(() => {
   }
   // With no courses on this device, "browse courses" leads to an empty page.
   // Point at the next skill on a goal path instead.
-  const nextSkill = (courses.value.length === 0 || activeWorkspace.value !== null)
-    ? filteredGoals.value.map((g) => pathNext(goalPaths.value[g.id])).find((n) => n !== null)
+  const nextSkill = courses.value.length === 0
+    ? goals.value.map((g) => pathNext(goalPaths.value[g.id])).find((n) => n !== null)
     : null
   if (nextSkill) {
     return {
@@ -682,7 +632,7 @@ async function loadHome() {
         <svg class="size-5 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
           <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>
         </svg>
-        <span class="truncate">{{ homeGoal?.label ?? t(filteredGoals.length ? 'dashboard.home.goals.all' : 'dashboard.home.goals.add') }}</span>
+        <span class="truncate">{{ homeGoal?.label ?? t(goals.length ? 'dashboard.home.goals.all' : 'dashboard.home.goals.add') }}</span>
         <svg class="size-4 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
       </button>
       <button
@@ -704,22 +654,14 @@ async function loadHome() {
     <AppModal v-if="compactHome" :open="pickingGoal" phone-sheet :title="t('dashboard.home.goals.choose')" @close="pickingGoal = false">
       <HomeGoalSwitcher
         v-model="homeGoalChoice"
-        :goals="filteredGoals"
+        :goals="goals"
         stacked
         @chosen="pickingGoal = false"
         @add="pickingGoal = false; router.push({ path: '/goals', query: { add: '1' } })"
       />
     </AppModal>
-    <WorkspaceContext
-      :shown="workspaceShownCount"
-      :total="workspaceTotalCount"
-    />
-    <p v-if="workspaceActionError" role="alert" class="mb-4 text-xs text-destructive">
-      {{ workspaceActionError }}
-    </p>
-
-    <template v-if="showHero && filteredGoals.length > 0">
-      <HomeGoalSwitcher v-if="!compactHome" v-model="homeGoalChoice" :goals="filteredGoals" @add="router.push({ path: '/goals', query: { add: '1' } })" />
+    <template v-if="showHero && goals.length > 0">
+      <HomeGoalSwitcher v-if="!compactHome" v-model="homeGoalChoice" :goals="goals" @add="router.push({ path: '/goals', query: { add: '1' } })" />
       <div v-if="homeGoal && !heroShowsPath" class="home-goal-next" data-testid="home-goal-next">
         <span class="min-w-0" aria-live="polite">
           <template v-if="pathNext(homeGoalPath)">{{ t('dashboard.home.goals.next', { name: pathNext(homeGoalPath) }) }}</template>
@@ -747,7 +689,7 @@ async function loadHome() {
     </div>
 
     <div v-if="loadFailed || refreshFailed" role="alert" class="mb-4">
-      {{ t('settings.workspaces.loadItemsError') }}
+      {{ t('common.pageLoadFailed') }}
       <AppButton @click="loadHome">{{ t('common.actions.retry') }}</AppButton>
     </div>
     <section v-if="firstSteps && !arriving" class="mx-auto mb-8 max-w-2xl py-4 text-center">
@@ -780,7 +722,7 @@ async function loadHome() {
         aria-labelledby="home-continue-heading"
       >
         <HomeContinueLearning
-          :key="`${activeWorkspaceId}:${homeGoal?.id ?? ''}`"
+          :key="homeGoal?.id ?? ''"
           :slides="goalSlides"
           :show-progress="continueLearningShowProgress"
           :page-size="continueLearningPageSize"
@@ -925,17 +867,6 @@ async function loadHome() {
         </button>
       </div>
 
-      <div
-        v-if="activeWorkspace && filteredGoals.length === 0 && goals.length > 0"
-        data-testid="home-goals-workspace-empty"
-        class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-card/60 px-4 py-3 text-xs text-muted-foreground"
-      >
-        <span>{{ $t('settings.workspaces.filteredEmptyGoalsTitle', { workspace: activeWorkspace.name }) }}</span>
-        <AppButton variant="outline" size="xs" data-testid="home-goals-show-all" @click="showAllLearning">
-          {{ $t('settings.workspaces.switchAllLearning') }}
-        </AppButton>
-      </div>
-
       <MotionList
         :appear="firstFill"
         class="-mx-4 flex gap-4 overflow-x-auto px-4 pb-2 scrollbar-thin sm:mx-0 sm:px-0"
@@ -1021,11 +952,11 @@ async function loadHome() {
             </button>
           </div>
           <div
-            v-if="skillProgressShowTargets && filteredGoals.length > 0"
+            v-if="skillProgressShowTargets && goals.length > 0"
             data-testid="home-skill-targets"
             class="mt-3 text-xs text-muted-foreground"
           >
-            {{ $t('dashboard.home.goals.title') }}: {{ filteredGoals.length }}
+            {{ $t('dashboard.home.goals.title') }}: {{ goals.length }}
           </div>
           <div class="mt-4">
             <AppButton variant="outline" size="sm" @click="router.push('/skills')">
@@ -1104,28 +1035,6 @@ async function loadHome() {
           >
             {{ $t('dashboard.home.courses.create') }}
           </router-link>
-        </div>
-
-        <!-- Workspace-filtered empty state -->
-        <div
-          v-else-if="activeWorkspace && courseItems.length === 0"
-          data-testid="home-courses-workspace-empty"
-          class="rounded-xl border border-dashed border-border bg-card p-10 text-center"
-        >
-          <p class="text-sm font-medium text-foreground">
-            {{ $t('settings.workspaces.filteredEmptyCoursesTitle', { workspace: activeWorkspace.name }) }}
-          </p>
-          <p class="mt-1 text-xs text-muted-foreground">
-            {{ $t('settings.workspaces.filteredEmptyCoursesBody') }}
-          </p>
-          <div class="mt-4 flex flex-wrap justify-center gap-2">
-            <AppButton size="sm" data-testid="home-courses-show-all" @click="showAllLearning">
-              {{ $t('settings.workspaces.switchAllLearning') }}
-            </AppButton>
-            <AppButton variant="outline" size="sm" @click="router.push('/settings/personalization?group=workspaces')">
-              {{ $t('settings.workspaces.manageItems') }}
-            </AppButton>
-          </div>
         </div>
 
         <MotionList

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { ref, computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
@@ -8,9 +8,7 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { useSettings } from '@/composables/useSettings'
 import { onProfileLocked } from '@/composables/useProfiles'
 import { useAssessment } from '@/composables/useAssessment'
-import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { AppButton, AppModal, EmptyState, AppSpinner, MotionList } from '@/components/ui'
-import WorkspaceContext from '@/components/workspaces/WorkspaceContext.vue'
 import LearningPathView from '@/components/skills/LearningPathView.vue'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
 import GoalBadge from '@/components/goals/GoalBadge.vue'
@@ -38,19 +36,10 @@ const openings = useOpportunities()
 function openingOf(goal: Goal) {
   return openings.forGoal(goal)
 }
-const {
-  activeWorkspaceId,
-  activeWorkspace,
-  switchWorkspace,
-  includesGoal,
-} = useWorkspaces()
-
-const visibleGoals = computed(() => goals.value.filter((g) => includesGoal(g.id)))
-const workspaceActionError = ref<string | null>(null)
 
 // Offer each visible goal to chat. Offering attaches and sends nothing.
 useChatOfferList(
-  computed(() => visibleGoals.value.map((g) => ({ kind: 'goal' as const, course_id: '', element_id: g.id, label: g.label }))),
+  computed(() => goals.value.map((g) => ({ kind: 'goal' as const, course_id: '', element_id: g.id, label: g.label }))),
 )
 
 /** Turn a goal plan into a skill_id -> step map for LearningPathView. */
@@ -89,7 +78,7 @@ async function loadAll() {
   const seq = ++loadSeq
   loading.value = true
   try {
-    const activeGoals = visibleGoals.value
+    const activeGoals = goals.value
     if (activeGoals.length <= 1) showCombined.value = false
 
     const entries = await Promise.all(
@@ -130,20 +119,6 @@ async function loadAll() {
       loading.value = false
       loaded.value = true
     }
-  }
-}
-
-watch(activeWorkspaceId, () => {
-  workspaceActionError.value = null
-  if (loaded.value) void loadAll()
-})
-
-async function showAllLearning() {
-  workspaceActionError.value = null
-  try {
-    await switchWorkspace(ALL_LEARNING_WORKSPACE_ID)
-  } catch {
-    workspaceActionError.value = t('settings.workspaces.actionError')
   }
 }
 
@@ -244,7 +219,7 @@ onBeforeUnmount(removeLockListener)
           {{ $t('nav.goalsBar.openSkills') }}
         </AppButton>
         <AppButton
-          v-if="visibleGoals.length > 1"
+          v-if="goals.length > 1"
           variant="outline"
           size="sm"
           class="touch-hit"
@@ -260,14 +235,6 @@ onBeforeUnmount(removeLockListener)
         </AppButton>
       </div>
     </div>
-
-    <WorkspaceContext
-      :shown="visibleGoals.length"
-      :total="goals.length"
-    />
-    <p v-if="workspaceActionError" role="alert" class="mb-4 text-xs text-destructive">
-      {{ workspaceActionError }}
-    </p>
 
     <p role="status" class="text-sm text-muted-foreground" :class="notice ? '-mt-2 mb-4' : 'sr-only'">
       <Transition name="motion-fade"><span v-if="notice">{{ notice }}</span></Transition>
@@ -291,31 +258,12 @@ onBeforeUnmount(removeLockListener)
       </template>
     </EmptyState>
 
-    <EmptyState
-      v-else-if="visibleGoals.length === 0 && activeWorkspace"
-      illustration="goal"
-      data-testid="goals-workspace-empty"
-      :title="$t('settings.workspaces.filteredEmptyGoalsTitle', { workspace: activeWorkspace.name })"
-      :description="$t('settings.workspaces.filteredEmptyGoalsBody')"
-    >
-      <template #action>
-        <div class="flex flex-wrap justify-center gap-2">
-          <AppButton data-testid="goals-workspace-show-all" @click="showAllLearning">
-            {{ $t('settings.workspaces.switchAllLearning') }}
-          </AppButton>
-          <AppButton variant="outline" @click="router.push('/settings/personalization?group=workspaces')">
-            {{ $t('settings.workspaces.manageItems') }}
-          </AppButton>
-        </div>
-      </template>
-    </EmptyState>
-
     <!-- Combined path -->
     <div v-else-if="showCombined && combined" class="card p-5">
       <div class="mb-4 flex items-center justify-between">
         <h2 class="text-base font-semibold text-foreground">{{ $t('goals.index.combinedPath') }}</h2>
         <span class="text-xs text-muted-foreground">
-          {{ $t('goals.index.skillsAcrossGoals', { earned: combined.earned_count, total: combined.total, goals: visibleGoals.length }) }}
+          {{ $t('goals.index.skillsAcrossGoals', { earned: combined.earned_count, total: combined.total, goals: goals.length }) }}
         </span>
       </div>
       <LearningPathView :path="combined" :assess="combinedAssess" />
@@ -328,7 +276,7 @@ onBeforeUnmount(removeLockListener)
       class="grid grid-cols-1 items-start gap-3 xl:grid-cols-2"
       data-goal-grid
     >
-      <div v-for="t in visibleGoals" :key="t.id" class="card flex min-w-0 flex-col" data-goal-card>
+      <div v-for="t in goals" :key="t.id" class="card flex min-w-0 flex-col" data-goal-card>
         <button
           type="button"
           class="pressable group flex w-full min-w-0 items-center gap-3 rounded-xl p-3 text-start *:pointer-events-none"

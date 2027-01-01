@@ -1,23 +1,18 @@
 <script setup lang="ts">
 import { useCatalogArrivals } from '@/composables/useCatalogArrivals'
 import { ref, computed, onMounted, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
-import { useSettings } from '@/composables/useSettings'
-import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useMode } from '@/composables/useMode'
 import { AppButton, EmptyState, MotionList } from '@/components/ui'
 import CourseCard from '@/components/course/CourseCard.vue'
 import OpenPackageFileButton from '@/components/course/package/OpenPackageFileButton.vue'
-import WorkspaceContext from '@/components/workspaces/WorkspaceContext.vue'
 import type { Course, SkillDetail } from '@/types'
 
 /** `kind` embeds one kind's catalogue in the Learn hub, which has its own heading and tabs. */
 const props = defineProps<{ kind?: 'course' | 'tutorial' }>()
-const { t } = useI18n()
 const { invoke } = useLocalApi()
 const { activeProfileId } = useProfiles()
 const { isInstructor } = useAccountStatus()
@@ -25,16 +20,9 @@ const { isInstructorMode } = useMode()
 const canCompose = computed(() => isInstructor.value && isInstructorMode.value)
 const route = useRoute()
 const router = useRouter()
-const {
-  activeWorkspaceId,
-  activeWorkspace,
-  switchWorkspace,
-  includesCourse,
-} = useWorkspaces()
 const skillId = computed(() => typeof route.query.skillId === 'string' ? route.query.skillId : '')
 const skillName = ref('')
-const workspaceActionError = ref<string | null>(null)
-const loadError = ref<'settings' | 'courses' | null>(null)
+const loadError = ref(false)
 let loadSeq = 0
 
 const courses = ref<Course[]>([])
@@ -64,25 +52,14 @@ watch(skillId, async (id, _previous, onCleanup) => {
   if (current) skillName.value = detail?.skill.name ?? id
 }, { immediate: true })
 
-const workspaceCourses = computed(() =>
-  courses.value.filter((course) => includesCourse(course.id)),
-)
 const skillCourses = computed(() => skillId.value
-  ? workspaceCourses.value.filter(course => course.skill_ids?.includes(skillId.value))
-  : workspaceCourses.value)
+  ? courses.value.filter(course => course.skill_ids?.includes(skillId.value))
+  : courses.value)
 const filteredCourses = computed(() =>
   activeKind.value === 'all'
     ? skillCourses.value
     : skillCourses.value.filter((c) => c.kind === activeKind.value),
 )
-const unfilteredMatchingCount = computed(() => {
-  const bySkill = skillId.value
-    ? courses.value.filter((course) => course.skill_ids?.includes(skillId.value))
-    : courses.value
-  return activeKind.value === 'all'
-    ? bySkill.length
-    : bySkill.filter((c) => c.kind === activeKind.value).length
-})
 
 const counts = computed(() => ({
   all: skillCourses.value.length,
@@ -90,36 +67,12 @@ const counts = computed(() => ({
   tutorial: skillCourses.value.filter((c) => c.kind === 'tutorial').length,
 }))
 
-watch(activeWorkspaceId, () => {
-  workspaceActionError.value = null
-})
-
-async function showAllLearning() {
-  workspaceActionError.value = null
-  try {
-    await switchWorkspace(ALL_LEARNING_WORKSPACE_ID)
-  } catch {
-    workspaceActionError.value = t('settings.workspaces.actionError')
-  }
-}
-
 async function loadCoursesPage() {
   const seq = ++loadSeq
   const profileAtStart = activeProfileId.value
   loading.value = true
-  loadError.value = null
+  loadError.value = false
   try {
-    try {
-      await useSettings().initialize()
-    } catch (e) {
-      if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
-      console.error('Failed to initialize workspace settings on courses page:', e)
-      courses.value = []
-      loadError.value = 'settings'
-      return
-    }
-    if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
-
     await invoke<number>('hydrate_catalog_courses', { limit: 200 }).catch((e) => {
       console.warn('Catalog hydration skipped:', e)
       return 0
@@ -133,7 +86,7 @@ async function loadCoursesPage() {
     if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
     console.error('Failed to load courses:', e)
     courses.value = []
-    loadError.value = 'courses'
+    loadError.value = true
   } finally {
     if (seq === loadSeq && activeProfileId.value === profileAtStart) {
       loading.value = false
@@ -145,8 +98,7 @@ watch(activeProfileId, (nextProfileId, prevProfileId) => {
   if (nextProfileId === prevProfileId) return
   loadSeq++
   courses.value = []
-  loadError.value = null
-  workspaceActionError.value = null
+  loadError.value = false
   if (nextProfileId !== null) {
     void loadCoursesPage()
   } else {
@@ -184,14 +136,6 @@ onMounted(() => {
         </AppButton>
       </div>
     </div>
-
-    <WorkspaceContext
-      :shown="workspaceCourses.length"
-      :total="courses.length"
-    />
-    <p v-if="workspaceActionError" role="alert" class="mb-4 text-xs text-destructive">
-      {{ workspaceActionError }}
-    </p>
 
     <div v-if="skillId" class="mb-4 flex flex-wrap items-center gap-3">
       <p>{{ $t('courses.index.learningFor', { name: skillName || skillId }) }}</p>
@@ -247,7 +191,7 @@ onMounted(() => {
       class="rounded-xl border border-destructive/30 bg-destructive/10 p-10 text-center"
     >
       <p class="text-sm font-medium text-destructive">
-        {{ loadError === 'settings' ? $t('settings.workspaces.loadSettingsError') : $t('settings.workspaces.loadItemsError') }}
+        {{ $t('common.pageLoadFailed') }}
       </p>
       <AppButton
         variant="outline"
@@ -261,37 +205,13 @@ onMounted(() => {
     </div>
 
     <EmptyState
-      v-else-if="activeWorkspace && workspaceCourses.length === 0 && courses.length > 0"
-      data-testid="courses-workspace-empty"
-      illustration="books"
-      :title="$t('settings.workspaces.filteredEmptyCoursesTitle', { workspace: activeWorkspace.name })"
-      :description="$t('settings.workspaces.filteredEmptyCoursesBody')"
-    >
-      <template #action>
-        <AppButton data-testid="courses-workspace-show-all" @click="showAllLearning">
-          {{ $t('settings.workspaces.switchAllLearning') }}
-        </AppButton>
-        <AppButton variant="outline" @click="router.push('/settings/personalization?group=workspaces')">
-          {{ $t('settings.workspaces.manageItems') }}
-        </AppButton>
-      </template>
-    </EmptyState>
-
-    <EmptyState
       v-else-if="!filteredCourses.length"
       :illustration="activeKind === 'tutorial' ? 'video' : 'books'"
       :title="skillId ? $t('courses.index.emptySkill') : activeKind === 'tutorial' ? $t('courses.index.emptyTutorialsTitle') : $t('courses.index.emptyCoursesTitle')"
       :description="skillId ? '' : activeKind === 'tutorial' && canCompose ? $t('courses.index.emptyTutorialsBody') : $t('courses.index.emptyCoursesBody')"
     >
       <template #action>
-        <AppButton
-          v-if="activeWorkspace && unfilteredMatchingCount > 0"
-          data-testid="courses-workspace-show-all"
-          @click="showAllLearning"
-        >
-          {{ $t('settings.workspaces.switchAllLearning') }}
-        </AppButton>
-        <AppButton v-else-if="!kind && kindFilter !== 'all' && skillCourses.length" @click="setKindFilter('all')">
+        <AppButton v-if="!kind && kindFilter !== 'all' && skillCourses.length" @click="setKindFilter('all')">
           {{ $t('courses.dashboard.browseCourses') }}
         </AppButton>
         <AppButton v-else-if="skillId" @click="router.push('/skills')">{{ $t('goals.index.browseSkills') }}</AppButton>
