@@ -35,23 +35,32 @@ for (const argument of files) {
 }
 """
 # Stands in for alexandria-update-sign: a signature names the file's digest, and
-# a release signature its version and platform too.
+# a release signature its version and platform too. FAULT names a command that
+# goes wrong: check-key refuses the key, the others write a useless signature.
 SIGNER = """#!/usr/bin/env python3
-import hashlib, pathlib, sys
+import hashlib, os, pathlib, sys
 command, *args = sys.argv[1:]
-if command != 'check-key':
+fault = os.environ.get('FAULT') == command
+if command == 'check-key':
+    sys.exit('not the pinned key' if fault else 0)
+else:
     digest = hashlib.sha256(pathlib.Path(args[0]).read_bytes()).hexdigest()
     options = dict(zip(args[1::2], args[2::2]))
+    signature = args[0] + ('.release.slhdsa.sig' if command.endswith('-release') else '.slhdsa.sig')
     if command.endswith('-release'):
         digest = f"release {options['--version']} {options['--platform']} {digest}"
     if command.startswith('sign'):
-        pathlib.Path(options['--out']).write_text(digest)
-    elif pathlib.Path(options['--sig']).read_text() != digest:
+        pathlib.Path(options.get('--out', signature)).write_text('x' if fault else digest)
+    elif pathlib.Path(options.get('--sig', signature)).read_text() != digest:
         sys.exit(f'{command}: SLH-DSA signature does not verify')
 """
-# Serves the files of one directory as the assets of release 7.
+# Serves the files of one directory as the assets of release 7, and uploads to it.
 GH = """#!/usr/bin/env python3
-import hashlib, json, os, pathlib, sys
+import hashlib, json, os, pathlib, shutil, sys
+if sys.argv[1:4] == ['release', 'upload', os.environ['RELEASE_TAG']]:
+    for file in sys.argv[4:sys.argv.index('--clobber')]:
+        shutil.copy(file, os.environ['RELEASE'])
+    sys.exit()
 assert sys.argv[1] == 'api'
 path = sys.argv[2].removeprefix('repos/o/r/releases/')
 files = sorted(pathlib.Path(os.environ['RELEASE']).iterdir())
@@ -96,7 +105,10 @@ def mac_archive(path, version='1.2.3', members=None):
 class FinalizeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.steps = {step['name']: step for step in workflow('desktop-shared.yml')['jobs']['finalize']['steps']}
+        jobs = workflow('desktop-shared.yml')['jobs']
+        cls.steps = {step['name']: step for step in jobs['finalize']['steps']}
+        cls.preflight = next(step for step in jobs['prepare']['steps']
+                             if step.get('name') == 'Validate SLH-DSA updater signing key')
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -165,8 +177,11 @@ class FinalizeTests(unittest.TestCase):
         self.assertEqual(signed.returncode, 0, signed.stderr)
         self.assertEqual({p.name for p in (self.work / 'signatures').iterdir()},
                          {installer(p) + suffix for p in platforms for suffix in SUFFIXES})
+        for step in ('Upload SLH-DSA signatures', 'Upload latest.json'):
+            uploaded = self.run_step(step, platforms)
+            self.assertEqual(uploaded.returncode, 0, uploaded.stderr)
         for path in (*(self.work / 'signatures').iterdir(), self.work / 'latest.json'):
-            shutil.copy(path, self.release)
+            self.assertEqual((self.release / path.name).read_bytes(), path.read_bytes())
         return verified.stdout, json.loads((self.work / 'latest.json').read_text())
 
     def assert_refused(self, message, *platforms):
@@ -199,6 +214,35 @@ class FinalizeTests(unittest.TestCase):
                 _, manifest = self.finalize(*platforms)
                 self.assertEqual(manifest, {'version': '1.2.3', 'notes': '',
                                             'platforms': {p: self.entry(p) for p in platforms}})
+
+    def test_signing_stops_at_another_key_or_a_signature_that_does_not_verify(self):
+        for fault, message, signed in (('check-key', 'not the pinned key', 0), ('sign', 'verify: SLH-DSA', 2),
+                                       ('sign-release', 'verify-release: SLH-DSA', 2)):
+            with self.subTest(fault=fault):
+                shutil.rmtree(self.work / 'signatures', ignore_errors=True)
+                self.build(MAC)
+                self.assertEqual(self.run_step('Verify installers', [MAC]).returncode, 0)
+                self.env['FAULT'] = fault
+                done = self.run_step('Sign updater artifacts with SLH-DSA and build latest.json', [MAC])
+                del self.env['FAULT']
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn(message, done.stderr)
+                self.assertEqual(len(list((self.work / 'signatures').iterdir())), signed)
+                self.assertFalse((self.work / 'latest.json').exists())
+
+    def test_the_preflight_tries_the_key_and_both_signatures(self):
+        temp = self.tmp / 'runner'
+        temp.mkdir()
+        for fault in ('', 'check-key', 'sign', 'sign-release'):
+            with self.subTest(fault=fault):
+                done = subprocess.run(['bash', '-e', '-c', self.preflight['run']], capture_output=True, text=True,
+                                      cwd=self.work / self.preflight['working-directory'],
+                                      env=dict(self.env, FAULT=fault, RUNNER_TEMP=str(temp),
+                                               ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY='key'))
+                self.assertEqual(done.returncode == 0, not fault, done.stderr)
+                if not fault:
+                    self.assertEqual(list(temp.iterdir()), [])
+        self.assertIn('--version "${RELEASE_TAG#v}" --platform darwin-aarch64', self.preflight['run'])
 
     def test_rerunning_everything_gives_the_same_manifest(self):
         self.build(*ALL)
