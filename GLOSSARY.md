@@ -310,11 +310,23 @@ _Avoid_: Last active, last online
 ### Community
 
 **Test council**:
-Five members who decide skill-map additions and pass marks for one subject field, on test networks only. Three "for" votes pass a proposal, and the member in seat 1 signs the result, which every profile recounts. One person normally runs every seat, so it tests the process and proves no independence.
+Five members who decide skill-map additions, pass marks and copying reports for one subject field, on test networks only. Three "for" votes pass a proposal, and the member in seat 1 signs the result, which every profile recounts. One person normally runs every seat, so it tests the process and proves no independence.
 _Avoid_: Demo council, governance, DAO, council (unqualified)
 
 **Following (a council)**:
-Choosing to apply a test council's decisions to your own profile. They are layered over the built-in skill map and pass marks, so stopping removes them again. Earned credentials keep their result.
+Choosing to apply a test council's decisions to your own profile: its skills and pass marks, layered over the built-in ones, and which courses its rulings take out of search. Stopping removes them again. Earned credentials keep their result.
 _Avoid_: Subscribing, joining
+
+**Copying report**:
+A claim by the author of one published course that passages of another match theirs without credit. Only the two authors see it until the reporter asks the test council to decide, and only they and the council see it before a ruling.
+_Avoid_: Plagiarism case, complaint, flag
+
+**Ruling**:
+What two of a copying report's three reviewers agree on: "Copied without credit", "Needs credit only" or "Not copied". The first two become public. Three different answers make no ruling. A ruling changes nobody's enrolment, progress or credentials.
+_Avoid_: Verdict, conviction
+
+**Appeal**:
+The one chance a reported author has to contest a ruling. The two council members who did not review the report hear it, and both must agree to overturn it.
+_Avoid_: Retrial, dispute
 
 Note: a test council is not the network's governance and grants no authority. Its records are signed and pass between profiles and devices, but nothing is anchored on a chain.
