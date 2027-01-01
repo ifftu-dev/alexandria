@@ -997,6 +997,8 @@ impl<M: MediaDevices> CallManager<M> {
         core.voice.set_muted(false);
         crate::diag::log("leave: session taken, stopping media");
         if let Some(session) = session.as_mut() {
+            // First, so nobody stays connected while the media winds down.
+            session.handle.leave();
             session.broadcast.set_audio_muted(true);
             let _ = session.broadcast.set_audio(None);
             session.mic_input.take();

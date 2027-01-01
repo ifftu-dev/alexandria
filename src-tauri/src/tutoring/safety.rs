@@ -86,7 +86,8 @@ pub fn planned_host_ticket(conn: &Connection, host: iroh::EndpointId) -> Result<
         })
         .optional()?
     {
-        if identity(&ticket)?.1 == host.to_string() {
+        // A stored ticket in another format is replaced, like one for another host.
+        if identity(&ticket).is_ok_and(|(_, planned)| planned == host.to_string()) {
             return Ok(Some(ticket));
         }
     }

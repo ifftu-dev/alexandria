@@ -40,8 +40,9 @@ Upstream ships no `NOTICE` file, so Apache-2.0 §4(d) has nothing to propagate.
 carrying it is N0's work, whether or not Alexandria has since edited it. Those
 headers must not be removed.
 
-- **`crates/iroh-moq`** (~610 lines) — entirely N0's; Alexandria has modified
-  `src/lib.rs` in place.
+- **`crates/iroh-moq`** — N0's, with `src/lib.rs` modified in place. Alexandria
+  wrote `src/membership.rs`, the proof that both ends of a media connection
+  belong to the same call.
 - **`crates/moq-media`** (~10,300 lines) — overwhelmingly N0's: the MoQ
   container and catalog plumbing, the ffmpeg codec layer, Opus, the audio
   backends, and the VideoToolbox codecs. Alexandria wrote `src/android/mod.rs`
@@ -78,8 +79,8 @@ in this repository's history:
    `src/videotoolbox/mod.rs`, `src/videotoolbox/camera.rs`,
    `src/videotoolbox/decoder.rs`, `src/videotoolbox/encoder.rs`, and the
    Alexandria-authored `src/android/`, `src/preview.rs` and
-   `tests/live_latency.rs`; in `crates/iroh-moq`: `Cargo.toml` and
-   `src/lib.rs`. Each modified N0 file carries a *Modified by Pratyush Pundir*
+   `tests/live_latency.rs`; in `crates/iroh-moq`: `Cargo.toml`,
+   `src/lib.rs` and the Alexandria-authored `src/membership.rs`. Each modified N0 file carries a *Modified by Pratyush Pundir*
    line under N0's header.
 
 Because phase 1 cannot be enumerated precisely, **treat every file in
