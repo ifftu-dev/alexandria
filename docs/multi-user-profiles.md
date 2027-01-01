@@ -1,7 +1,7 @@
 # Multi-User Profiles
 
 Status: implemented
-Updated: 2026-12-12
+Updated: 2026-12-31
 
 ## Motivation
 
@@ -256,7 +256,11 @@ Keyboard shortcut: `Cmd/Ctrl + Shift + U` invokes Switch user from anywhere.
 
 - **At rest.** Each profile has a separate encrypted vault and SQLCipher database.
   The sidecar exposes picker metadata, including local child status, management
-  mode and unlock mode.
+  mode and unlock mode. On Unix desktops only the owning account can read the
+  app data folder.
+- **Phone backups:** the app data folder is left out of iCloud, Google and
+  computer backups of a phone, and out of device transfers. A profile moves to
+  a new phone through its recovery phrase and device sync.
 - **In memory:** only the active profile's keystore and database connection are held. Lock zeroes them.
 - **Auto-lock:** existing inactivity timeout applies, scoped to the active profile.
 - **Peer ID rotation:** distinct profiles cannot be linked through libp2p observation. Two profiles on one device look like two separate devices to the network.

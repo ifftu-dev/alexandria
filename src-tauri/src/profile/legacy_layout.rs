@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 
 use super::manager::PROFILES_DIRNAME;
 
-/// Reported when pre-profile data is found. The data is left untouched.
+/// Reported when pre-profile data is found. The data is left in place.
 pub const UNSUPPORTED_LEGACY_LAYOUT: &str = "unsupported pre-profile data found in the app data \
-     directory; it was left untouched and no profile was created from it";
+     directory; it was left in place and no profile was created from it";
 
 /// Entries that only exist in the pre-profile layout.
 const LEGACY_ENTRIES: [&str; 8] = [

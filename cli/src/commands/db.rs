@@ -119,7 +119,7 @@ fn open_db(ctx: &ProjectContext, password_file: Option<&std::path::Path>) -> Res
 
     // Verify the key works by reading sqlite_master
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
-        .context("Failed to decrypt database — wrong password?")?;
+        .context("The vault's key does not open the database")?;
 
     Ok(conn)
 }

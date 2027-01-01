@@ -350,6 +350,8 @@ wasmtime = { version = "36.0.25", default-features = false, features = ["craneli
 # UIWindow bounds against UIScreen bounds). Already in the lock via tao; the
 # `objc2` feature gives it an `Encode` impl for msg_send!.
 objc2-core-foundation = { version = "0.3", features = ["objc2"] }
+# NSURL, to keep the app data folder out of backups (`profile::at_rest`).
+objc2-foundation = "0.3"
 
 # Haptics (lesson completion, tab change), iOS only: on Android the plugin's
 # success pattern ignores the system Touch feedback setting. Held on 2.3: 2.4

@@ -250,7 +250,6 @@ dependencies = [
  "alexandria-node",
  "alexandria-verify",
  "anyhow",
- "argon2",
  "blake2",
  "blake3",
  "bytesize",
@@ -262,8 +261,6 @@ dependencies = [
  "dirs 6.0.0",
  "ed25519-dalek 2.2.0",
  "hex",
- "hkdf 0.12.4",
- "hmac 0.12.1",
  "indicatif",
  "log",
  "owo-colors",
@@ -274,7 +271,6 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "tempfile",
 ]
 
@@ -328,7 +324,6 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "hex",
  "hkdf 0.12.4",
- "hmac 0.12.1",
  "iota_stronghold",
  "log",
  "pallas-addresses",

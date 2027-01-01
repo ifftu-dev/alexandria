@@ -340,9 +340,12 @@ async function unlockWithBiometric(auto = false) {
     passwordInput.value?.blur()
     await openLanding()
   } catch (e) {
-    // Stored credential was rejected by the vault. Drop to the password
-    // form; only nag on a deliberate tap.
-    if (!auto) {
+    // Drop to the password form. A stored credential the vault rejected is
+    // only worth mentioning on a deliberate tap; any other failure always is.
+    const msg = errorMessage(e)
+    if (!/incorrect password/i.test(msg)) {
+      error.value = msg
+    } else if (!auto) {
       error.value = t('onboarding.profileSelect.biometricMismatch')
     }
     password.value = ''

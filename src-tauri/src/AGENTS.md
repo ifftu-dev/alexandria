@@ -3,6 +3,7 @@
 Workspace rules and the general Rust conventions are in the workspace `AGENTS.md`. This file holds the backend gotchas.
 
 - **One data set per profile**: each profile has its own vault, SQLCipher DB and iroh blob store under `<app_data>/profiles/<uuid>/`. `commands/profile.rs` owns the multi-user lifecycle; `commands/identity.rs` acts on the active profile only.
+- **Data at rest**: `profile/at_rest.rs` runs first at every start and keeps the whole app data folder private to its owner and out of phone backups; Android's half is in the manifest and `data_extraction_rules.xml`. Keep secrets inside that folder. Check a password or PIN only by decrypting what it protects with its Argon2id-derived key.
 - **Profile open never deletes**: `ProfileManager::open_for_app` opens blocked (empty index, `create` refused) on an older index version or another network's profile; `move_incompatible_data_aside` moves that data to `incompatible-profile-data-<timestamp>/`. The pre-profile single-vault layout is detected and reported, not migrated.
 - **Profile switch**: `lib.rs` `start_active_profile` / `stop_active_profile` bring services up and down without changing trust decisions. `ContentNode::set_data_dir` repoints the blob store on each unlock, and `ContentNode::shutdown` must call both `Router::shutdown` and `Store::shutdown` so the redb lock releases between switches.
 - **Network profile**: `network_profile.rs` validates `../resources/networks/preprod.json` and the embedded-resource digest; setup fails on either mismatch.

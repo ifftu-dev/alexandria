@@ -138,3 +138,26 @@ it.each(['password', 'biometric'])('opens the opted-in parent’s planner after 
   expect(mocks.replace).toHaveBeenCalledWith('/guardian')
   wrapper.unmount()
 })
+
+it.each([
+  ['this profile\'s vault is damaged and cannot be opened', true],
+  ['incorrect password', false],
+])('after an automatic biometric unlock fails with "%s", shows it: %s', async (reason, shown) => {
+  mocks.biometric.mockResolvedValue(true)
+  const fixture = mocks.invoke.getMockImplementation()!
+  mocks.invoke.mockImplementation(async command => {
+    if (command === 'unlock_profile') throw new Error(reason)
+    return fixture(command)
+  })
+  const Picker = (await import('./ProfileSelect.vue')).default
+  const wrapper = mount(Picker, { global: {
+    plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false })],
+    stubs: { Starfield: true, Transition: true, AddProfileTile: true },
+  } })
+  await flushPromises()
+  await wrapper.get('button[data-profile-id]').trigger('click')
+  await flushPromises()
+  expect(mocks.invoke.mock.calls.some(([command]) => command === 'unlock_profile')).toBe(true)
+  expect(wrapper.text().includes(reason)).toBe(shown)
+  wrapper.unmount()
+})

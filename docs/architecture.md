@@ -96,7 +96,7 @@ All state lives on the user's machine, organised **per profile** so a single dev
 | Profile index | `profiles_index.json` | **Public** sidecar — display names, avatars, colors, timestamps. Rendered by the picker before any vault is unlocked. Holds no keys, DIDs, or stake addresses. |
 | SQLite | `profiles/<uuid>/alexandria.db` | Relational data (courses, skills, evidence, governance) — per profile |
 | Vault (desktop) | `profiles/<uuid>/vault/alexandria.stronghold` | IOTA Stronghold encrypted wallet keys and mnemonic — per profile |
-| Vault (mobile) | `profiles/<uuid>/vault/vault.enc` | AES-256-GCM + Argon2id encrypted wallet keys and mnemonic — per profile |
+| Vault (mobile) | `profiles/<uuid>/vault/vault.bin` | AES-256-GCM + Argon2id encrypted wallet keys and mnemonic — per profile |
 | iroh | `profiles/<uuid>/iroh/` | Content-addressed blobs (course HTML, profiles) + per-profile node secret |
 | Plugins | `profiles/<uuid>/plugins/` | Installed plugin bundles — per profile |
 | Video cache | `profiles/<uuid>/videocache/` | Transient plaintext media for the asset protocol — per profile and purged during successful lock cleanup |
@@ -142,14 +142,21 @@ Keys are stored in an encrypted vault. The implementation varies by platform:
 
 **Desktop (IOTA Stronghold)**:
 - Password → Argon2id (64 MB, 3 iterations, 4 lanes) with random salt → derived key
-- Salt file includes HMAC-SHA256 integrity tag
 - Mnemonic stored encrypted at a fixed vault path
 - Vault file: `profiles/<uuid>/vault/alexandria.stronghold` (binary, encrypted at rest)
 
 **Mobile (Portable AES-256-GCM + Argon2id)**:
-- Password → Argon2id (memory-hard KDF, 64 MB, 3 iterations) → 256-bit key
+- Password → Argon2id (64 MB, 3 iterations, 4 lanes) with random salt → 256-bit key
 - Mnemonic encrypted with AES-256-GCM (random 96-bit nonce)
-- Vault file: `profiles/<uuid>/vault/vault.enc` (salt + nonce + ciphertext)
+- Vault file: `profiles/<uuid>/vault/vault.bin` (nonce + ciphertext)
+
+`vault_salt.bin` beside either vault holds the salt. A password is checked
+only by decrypting the vault. Missing or misshapen vault files are
+reported as damaged, not as a wrong password.
+
+App data is private to the owning account on Unix desktops and stays out of
+phone backups and device transfers (`src-tauri/src/profile/at_rest.rs`, and the
+Android manifest).
 
 Both share the same lock/unlock cycle: lock clears in-memory keys, unlock re-derives from mnemonic. Locking the active profile also tears down its iroh node and libp2p swarm; unlocking a different profile rebuilds them rooted at the new profile's directory.
 
