@@ -2685,7 +2685,10 @@ async fn swarm_event_loop(
                                                     // Committed: settings that reach outside
                                                     // the store follow, as after a local write.
                                                     if !handled.settings.is_empty() {
-                                                        let _ = events.send(P2pEvent::SettingsSynced { session, keys: handled.settings }).await;
+                                                        let _ = events.send(P2pEvent::SettingsSynced { session: session.clone(), keys: handled.settings }).await;
+                                                    }
+                                                    if let Some(device) = handled.paired {
+                                                        let _ = events.send(P2pEvent::DevicePaired { session, device }).await;
                                                     }
                                                     handled.response
                                                 }

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import en from '@/locales/en'
 import Onboarding from './Onboarding.vue'
 
-const api = vi.hoisted(() => ({ invoke: vi.fn(), create: vi.fn(), restore: vi.fn(), replace: vi.fn(), persistLook: vi.fn(), biometric: vi.fn(), store: vi.fn() }))
+const api = vi.hoisted(() => ({ invoke: vi.fn(), create: vi.fn(), restore: vi.fn(), replace: vi.fn(), persistLook: vi.fn(), add: vi.fn(), biometric: vi.fn(), store: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() => {}) }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ replace: api.replace }) }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: api.invoke }) }))
@@ -17,6 +17,8 @@ vi.mock('@/composables/useBiometricVault', () => ({ biometricSupported: api.biom
 vi.mock('@/composables/useLocale', () => ({ useLocale: () => ({ persistLocaleToProfile: vi.fn() }) }))
 vi.mock('@/composables/useSettings', () => ({ useSetting: () => ({ ref: ref(null), set: api.persistLook }), useSettings: () => ({}) }))
 vi.mock('@/components/onboarding/OnboardingGoalsStep.vue', () => ({ default: { name: 'OnboardingGoalsStep', emits: ['done'], template: '<button data-goals-done @click="$emit(\'done\')" />' } }))
+vi.mock('@/composables/useAppearance', async (real) => ({ ...await real<object>(), accentFor: () => 'indigo' }))
+vi.mock('@/composables/useWorkspace', () => ({ useWorkspace: () => ({ add: api.add }) }))
 vi.mock('@/composables/useApplications', () => ({ markRecoveryPhraseBackedUp: vi.fn() }))
 
 let w: VueWrapper
@@ -96,6 +98,7 @@ it('looks up a suggestion accepted without leaving the name field, and comes bac
   api.invoke.mockReset()
   api.invoke.mockResolvedValue({ available: false, authoritative: true })
   await next()
+  await next()
   expect(api.invoke.mock.calls).toEqual([['check_username_availability', { username: suggested }]])
   await next()
   await fillPasswords()
@@ -133,8 +136,9 @@ it('drops a slow reply for an earlier username and says when it could not check'
 it('lets somebody teach and guide a child, and keeps child linking inside setup', async () => {
   await begin('create')
   await fillYou()
-  await w.get('[data-extra="instructor"]').trigger('click')
-  await w.get('[data-extra="parent"]').trigger('click')
+  await next()
+  expect(w.text()).toContain(en.onboarding.extras.heading)
+  for (const id of ['teach', 'family', 'hiring']) await w.get(`[data-extra="${id}"]`).trigger('click')
   await next()
   await next()
   expect(w.text()).toContain(en.onboarding.password.noRecoveryWarning)
@@ -142,6 +146,7 @@ it('lets somebody teach and guide a child, and keeps child linking inside setup'
   await fillPasswords()
   await next()
   expect(api.create.mock.calls[0]?.[4]).toEqual({ roles: ['learner', 'instructor', 'parent'], birthdate: '1994-03-08' })
+  expect(api.add.mock.calls.flat()).toEqual(['teach', 'family', 'hiring'])
   expect(w.text()).toContain('not your local files or learning history')
   await next()
   await w.get('[data-goals-done]').trigger('click')
@@ -151,11 +156,25 @@ it('lets somebody teach and guide a child, and keeps child linking inside setup'
   expect(api.replace).toHaveBeenCalledWith('/guardian')
 })
 
+it('leaves Learn alone when the extra workspaces are skipped', async () => {
+  await begin('create')
+  await fillYou()
+  await next()
+  await w.get('[data-extra="teach"]').trigger('click')
+  await w.get('[data-skip-extras]').trigger('click')
+  await next()
+  await fillPasswords()
+  await next()
+  expect(api.create.mock.calls[0]?.[4]).toEqual({ roles: ['learner'], birthdate: '1994-03-08' })
+  expect(api.add).not.toHaveBeenCalled()
+})
+
 it('restores past the look in one tap, without writing a look, and reports biometrics', async () => {
   api.biometric.mockResolvedValue(true)
   api.store.mockResolvedValue('secure')
   await begin('restore')
   await fillYou()
+  await next()
   await next()
   await w.get('[data-skip-look]').trigger('click')
   expect(w.text()).toContain('12, 15, or 24 words')
@@ -183,6 +202,7 @@ it.each(['create', 'restore'] as const)('saves the character somebody made with 
   await begin(mode)
   await fillYou('asha_rao', '2016')
   await next()
+  await next()
   expect(pictures()).toHaveLength(4)
   const dialog = await openMaker()
   await choose(dialog, 'Owl')
@@ -204,6 +224,7 @@ it('drops an unfinished character when the maker is closed', async () => {
   await begin('create')
   await fillYou()
   await next()
+  await next()
   const before = pictures().map(input => [input.value, input.checked])
   const dialog = await openMaker()
   dialog('[data-surprise]').click()
@@ -215,6 +236,7 @@ it('drops an unfinished character when the maker is closed', async () => {
 it('still offers Folio artwork, and keeps the chosen one while more are drawn', async () => {
   await begin('create')
   await fillYou()
+  await next()
   await next()
   const dialog = await openMaker()
   dialog('[data-tab="folio"]').click()
@@ -235,6 +257,7 @@ it('still offers Folio artwork, and keeps the chosen one while more are drawn', 
 it('draws more Folio pictures beside the chosen one without opening the maker', async () => {
   await begin('create')
   await fillYou()
+  await next()
   await next()
   const chosen = pictures().find(input => input.checked)!.value
   await w.get(`[aria-label="${en.onboarding.look.more}"]`).trigger('click')

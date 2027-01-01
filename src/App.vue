@@ -266,7 +266,7 @@ async function runStartup() {
       if (access !== true) await withStartupTimeout(router.replace(access), 8_000, 'router_redirect')
       else if (route.fullPath === '/home' && !useDeepLinks().hasUnlockDestination()) {
         const path = await profileLanding()
-        if (path === '/guardian' && route.fullPath === '/home' && !useDeepLinks().hasUnlockDestination()) {
+        if (path && path !== '/home' && route.fullPath === '/home' && !useDeepLinks().hasUnlockDestination()) {
           await withStartupTimeout(router.replace(path), 8_000, 'router_redirect')
         }
       }

@@ -158,7 +158,7 @@
     "geminiNotice": "Google's Gemini API terms are for users 18 or older and don't allow it in apps that people under 18 are likely to use. Alexandria is used by learners of all ages, so check that your use fits Google's terms. Learners under 18 can't use it here."
   },
   "tour": {
-    "choose": "Which mode would you like to tour first?",
+    "choose": "Which workspace would you like to see first?",
     "failed": "Couldn’t start the tour. Please try again.",
     "title": "How Alexandria works",
     "skip": "Skip tour",
@@ -185,20 +185,12 @@
         "title": "Your skill graph",
         "body": "Earned skills light up; lines show what each one leads to. Expand it to explore."
       },
-      "learnerSwitchTeach": {
-        "title": "Learning or teaching",
-        "body": "Switch to Instructor to build courses and run classes. Each mode has its own sidebar."
-      },
-      "learnerSwitchFamily": {
-        "title": "Learning or family",
-        "body": "Switch to Guardian to follow your children’s learning. Each mode has its own sidebar."
-      },
       "learnerSearch": {
         "title": "Find anything",
         "body": "Search skills, courses and people from anywhere."
       },
       "learnerLearn": {
-        "title": "Learn",
+        "title": "Courses",
         "body": "Resume a lesson, browse courses and tutorials, or revisit saved material."
       },
       "learnerLive": {
@@ -216,14 +208,6 @@
       "learnerProfile": {
         "title": "Your profile menu",
         "body": "Open Help, settings or this tour again from here."
-      },
-      "learnerProfileTeach": {
-        "title": "Learning or teaching",
-        "body": "Your profile menu switches to Instructor, opens Help and replays this tour."
-      },
-      "learnerProfileFamily": {
-        "title": "Learning or family",
-        "body": "Your profile menu switches to Guardian, opens Help and replays this tour."
       },
       "instructorNew": {
         "title": "Start something new",
@@ -245,14 +229,6 @@
         "title": "Everything else",
         "body": "Classes, team, workflows and settings."
       },
-      "instructorSwitch": {
-        "title": "Back to learning",
-        "body": "Switch modes here. Each mode has its own sidebar and Home."
-      },
-      "instructorProfile": {
-        "title": "Back to learning",
-        "body": "Your profile menu switches modes, opens Help and replays this tour."
-      },
       "guardianChildren": {
         "title": "My children",
         "body": "Each linked child’s notebook: what they are learning and how it is going."
@@ -265,14 +241,6 @@
         "title": "Alerts",
         "body": "Requests and notices that need you, such as a child asking for approval."
       },
-      "guardianSwitch": {
-        "title": "Your own learning",
-        "body": "Switch to Learner for your own courses and skills. Each mode has its own sidebar."
-      },
-      "guardianProfile": {
-        "title": "Your own learning",
-        "body": "Your profile menu switches to Learner, opens Help and replays this tour."
-      },
       "learnerPresence": {
         "title": "Your online dot",
         "body": "Green means Alexandria is open on your screen. We picked sensible choices. Change them if you like."
@@ -280,6 +248,14 @@
       "guardianPresence": {
         "title": "Your children’s online dot",
         "body": "Choose who sees when your children are on Alexandria. They can’t change it."
+      },
+      "learnerWorkspaces": {
+        "title": "Do more here",
+        "body": "Add a workspace to teach, guide a child or run interviews. Each has its own menu."
+      },
+      "backToLearn": {
+        "title": "Back to learning",
+        "body": "Your own courses and skills are always one step away, under Learn."
       }
     },
     "concepts": {
@@ -302,9 +278,9 @@
     },
     "offer": {
       "title": "Want a quick tour?",
-      "learner": "Where things are, and who sees when you're online.",
-      "instructor": "Where your courses, inbox and classes are.",
-      "guardian": "Where children, plans and alerts are, and who sees when they're online.",
+      "learn": "Where things are, and who sees when you're online.",
+      "teach": "Where your courses, inbox and classes are.",
+      "family": "Where children, plans and alerts are, and who sees when they're online.",
       "start": "Show me",
       "later": "No thanks"
     }

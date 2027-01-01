@@ -2,6 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AppModal, AppTabs } from '@/components/ui'
+import { useWorkspace } from '@/composables/useWorkspace'
 import { usePlatform } from '@/composables/usePlatform'
 import type { HomeCardLayout } from '@/composables/useDisplayChoices'
 import type { useHomeSectionOrder } from '@/composables/useHomeSectionOrder'
@@ -26,6 +27,7 @@ defineProps<{
 const emit = defineEmits<{ close: []; 'update:cardLayout': [HomeCardLayout] }>()
 
 const { t } = useI18n()
+const { current } = useWorkspace()
 const { isMobilePlatform } = usePlatform()
 const tab = ref('sections')
 const tabId = useId()
@@ -92,7 +94,7 @@ const cardLayouts = [
         </p>
         <WidgetConfigPanel />
       </template>
-      <NavigationPersonalizationPanel v-else-if="key === 'navigation'" :mobile-only="isMobilePlatform" include-mobile-landing />
+      <NavigationPersonalizationPanel :key="current" :workspace="current" v-else-if="key === 'navigation'" :mobile-only="isMobilePlatform" include-mobile-landing />
       <div v-else-if="key === 'appearance' && tab === key" class="space-y-7">
         <AppearancePanel />
         <ProgressColorChoice />

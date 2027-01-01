@@ -158,7 +158,7 @@
     "geminiNotice": "Les conditions de l'API Gemini de Google sont réservées aux utilisateurs de 18 ans ou plus et n'autorisent pas son usage dans des apps susceptibles d'être utilisées par des moins de 18 ans. Alexandria est utilisée par des apprenants de tous âges : vérifiez que votre usage respecte les conditions de Google. Les apprenants de moins de 18 ans ne peuvent pas l'utiliser ici."
   },
   "tour": {
-    "choose": "Quel mode souhaitez-vous découvrir en premier ?",
+    "choose": "Quel espace souhaitez-vous découvrir en premier ?",
     "failed": "Impossible de lancer la visite. Veuillez réessayer.",
     "title": "Découvrir Alexandria",
     "skip": "Passer",
@@ -185,20 +185,12 @@
         "title": "Votre graphe de compétences",
         "body": "Les compétences obtenues s’allument ; les liens montrent ce à quoi chacune mène. Agrandissez-le pour explorer."
       },
-      "learnerSwitchTeach": {
-        "title": "Apprendre ou enseigner",
-        "body": "Passez en mode Instructeur pour créer des cours et animer des classes. Chaque mode a sa propre barre latérale."
-      },
-      "learnerSwitchFamily": {
-        "title": "Apprendre ou famille",
-        "body": "Passez en mode Tuteur pour suivre l’apprentissage de vos enfants. Chaque mode a sa propre barre latérale."
-      },
       "learnerSearch": {
         "title": "Trouver n’importe quoi",
         "body": "Cherchez des compétences, des cours et des personnes depuis n’importe où."
       },
       "learnerLearn": {
-        "title": "Apprendre",
+        "title": "Cours",
         "body": "Reprenez une leçon, explorez les cours et tutoriels ou retrouvez vos favoris."
       },
       "learnerLive": {
@@ -216,14 +208,6 @@
       "learnerProfile": {
         "title": "Votre menu de profil",
         "body": "Ouvrez l’aide, les réglages ou relancez cette visite d’ici."
-      },
-      "learnerProfileTeach": {
-        "title": "Apprendre ou enseigner",
-        "body": "Votre menu de profil passe en mode Instructeur, ouvre l’aide et relance cette visite."
-      },
-      "learnerProfileFamily": {
-        "title": "Apprendre ou famille",
-        "body": "Votre menu de profil passe en mode Tuteur, ouvre l’aide et relance cette visite."
       },
       "instructorNew": {
         "title": "Lancez quelque chose",
@@ -245,14 +229,6 @@
         "title": "Tout le reste",
         "body": "Classes, équipe, processus et réglages."
       },
-      "instructorSwitch": {
-        "title": "Retour à l’apprentissage",
-        "body": "Changez de mode ici. Chaque mode a sa propre barre latérale et son accueil."
-      },
-      "instructorProfile": {
-        "title": "Retour à l’apprentissage",
-        "body": "Votre menu de profil change de mode, ouvre l’aide et relance cette visite."
-      },
       "guardianChildren": {
         "title": "Mes enfants",
         "body": "Le carnet de chaque enfant associé : ce qu’il apprend et comment ça se passe."
@@ -265,14 +241,6 @@
         "title": "Alertes",
         "body": "Les demandes et avis qui vous attendent, comme un enfant qui demande une autorisation."
       },
-      "guardianSwitch": {
-        "title": "Votre propre apprentissage",
-        "body": "Passez en mode Apprenant pour vos propres cours et compétences. Chaque mode a sa propre barre latérale."
-      },
-      "guardianProfile": {
-        "title": "Votre propre apprentissage",
-        "body": "Votre menu de profil passe en mode Apprenant, ouvre l’aide et relance cette visite."
-      },
       "learnerPresence": {
         "title": "Votre point en ligne",
         "body": "Vert signifie qu’Alexandria est ouverte sur votre écran. Nous avons choisi des réglages raisonnables. Modifiez-les si vous le souhaitez."
@@ -280,6 +248,14 @@
       "guardianPresence": {
         "title": "Le point en ligne de vos enfants",
         "body": "Choisissez qui voit quand vos enfants sont sur Alexandria. Ils ne peuvent pas le modifier."
+      },
+      "learnerWorkspaces": {
+        "title": "Faites-en plus ici",
+        "body": "Ajoutez un espace pour enseigner, accompagner un enfant ou mener des entretiens. Chacun a son propre menu."
+      },
+      "backToLearn": {
+        "title": "Retour à l’apprentissage",
+        "body": "Vos propres cours et compétences restent à portée de main, dans Apprendre."
       }
     },
     "concepts": {
@@ -302,9 +278,9 @@
     },
     "offer": {
       "title": "Envie d’une visite rapide ?",
-      "learner": "Où se trouve chaque chose, et qui voit quand vous êtes en ligne.",
-      "instructor": "Où se trouvent vos cours, votre boîte de réception et vos classes.",
-      "guardian": "Où se trouvent les enfants, les plannings et les alertes, et qui voit quand ils sont en ligne.",
+      "learn": "Où se trouve chaque chose, et qui voit quand vous êtes en ligne.",
+      "teach": "Où se trouvent vos cours, votre boîte de réception et vos classes.",
+      "family": "Où se trouvent les enfants, les plannings et les alertes, et qui voit quand ils sont en ligne.",
       "start": "Montrez-moi",
       "later": "Non merci"
     }

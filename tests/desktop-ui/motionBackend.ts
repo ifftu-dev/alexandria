@@ -27,7 +27,7 @@ import type { SettingEntry } from '@/composables/useSettings'
  * duplicate enrolment. `resumeCount` keeps only that many of the most recent
  * started courses, or adds older started ones after them.
  */
-export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, publishedTestData = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null }: {
+export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, roles = guardian ? ['learner', 'instructor', 'parent'] : ['learner', 'instructor'], workspace = guardian ? 'family' : instructor ? 'teach' : 'learn', workspaces = workspace === 'learn' ? [] : [workspace], callKind = 'tutoring', motion, developerBuild = false, publishedTestData = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null }: {
   chatEntry?: string
   homeLayout?: string
   started?: boolean
@@ -49,7 +49,13 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
   tour?: boolean
   /** First-run guides already seen (`ui.tour_seen`), e.g. `['learner']`. */
   tourSeen?: string[]
-  /** A parent account in guardian mode, with one linked child. */
+  /** The account's roles, whatever workspaces are added. */
+  roles?: string[]
+  /** The open workspace. */
+  workspace?: string
+  /** Workspaces added on this device. Defaults to the one that is open. */
+  workspaces?: string[]
+  /** A parent account in Family, with one linked child. */
   guardian?: boolean
   persistSettingsKey?: string | null
 } = {}) {
@@ -235,8 +241,11 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     entry('chat.auto_titles', 'sync', 'bool', 'true'),
     entry('learner.targets', 'sync', 'json', JSON.stringify(goals)),
     entry('tutoring.planned_sessions', 'device', 'json', '[]'),
-    // Learner is the app default: instructor mode is a stored choice, as it is on a device.
-    { ...entry('ui.active_mode', 'device', 'string', 'learner'), current_value: guardian ? 'guardian' : instructor ? 'instructor' : 'learner', is_default: !instructor && !guardian },
+    // Every install starts with Learn alone; the others are added, as they are on a device.
+    { ...entry('workspace.added', 'device', 'json', '[]'), current_value: JSON.stringify(workspaces), is_default: !workspaces.length },
+    { ...entry('workspace.current', 'device', 'string', 'learn'), current_value: workspace, is_default: workspace === 'learn' },
+    entry('workspace.offers_declined', 'device', 'json', '[]'),
+    entry('workspace.accents', 'sync', 'json', '{}'),
     entry('ui.theme', 'sync', 'string', theme),
     entry('ui.sidebar_collapsed', 'sync', 'bool', 'false'),
     entry('user.language', 'sync', 'string', locale),
@@ -256,9 +265,8 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     entry('nav.mobile_tabs', 'device', 'json', '{}'),
     entry('nav.desktop_layout', 'device', 'json', '{}'),
     entry('nav.topbar_pinned', 'device', 'json', '{}'),
-    entry('nav.landing_page', 'device', 'string', 'auto'),
-    entry('nav.landing_page_mobile', 'sync', 'string', 'auto'),
-    entry('nav.landing_page_desktop', 'sync', 'string', 'auto'),
+    entry('nav.start_pages_mobile', 'sync', 'json', '{}'),
+    entry('nav.start_pages_desktop', 'sync', 'json', '{}'),
     entry('dashboard.widget_config', 'sync', 'json', '{}'),
     entry('dashboard.widget_config_desktop', 'sync', 'json', '{}'),
     entry('dashboard.widget_config_mobile', 'sync', 'json', '{}'),
@@ -434,7 +442,7 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     get_incompatible_profile_data: null, get_profile_cleanup_required: false, list_profiles: tour ? [{ id: 'profile-motion', display_name: 'Motion learner', avatar: { kind: 'emoji', value: '🌱' }, color: '#6366f1' }] : [],
     safety_help_refresh: { contacts: [], requests: [], untested: [], can_provision: false, endpoint: null },
     get_active_profile_id: 'profile-motion', get_profile_session_token: 'session-motion', get_profile: identity,
-    get_account_status: { roles: guardian ? ['learner', 'instructor', 'parent'] : ['learner', 'instructor'], activation_state: 'active', is_minor: false },
+    get_account_status: { roles, activation_state: 'active', is_minor: false },
     get_local_did: 'did:fixture:motion', 'plugin:event|listen': 1, hydrate_catalog_courses: 0,
     list_courses: courses, list_enrollments: enrollments, list_skills: skills, list_goal_templates: templates,
     get_reputation: [], get_course_completion_status: { ready: false, missing_elements: [], required_count: 0, preview: null },

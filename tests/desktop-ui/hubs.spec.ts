@@ -31,11 +31,11 @@ test('a phone hub with no actions starts at its tabs', async ({ page }) => {
   expect(tabs!.y - (bar!.y + bar!.height)).toBeLessThan(32)
 })
 
-test('Learn resumes a course and splits courses from tutorials', async ({ page }) => {
+test('Courses resumes a course and splits courses from tutorials', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE, call: false, covers: true, extra: '&resume&platform=ios' })
-  await tabBar(page).getByRole('button', { name: 'Learn', exact: true }).click()
+  await tabBar(page).getByRole('button', { name: 'Courses', exact: true }).click()
   await expect(page.getByRole('tab')).toHaveText(['My learning', 'Courses', 'Tutorials', 'Saved'])
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Learn')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Courses')
   await expect(page.getByTestId('learn-resume')).toBeVisible()
   await expect(page.getByTestId('learn-courses').getByRole('link').first()).toBeVisible()
   await expect(page.getByTestId('learn-tutorials')).toContainText('Recursion')
@@ -53,12 +53,12 @@ test('Learn resumes a course and splits courses from tutorials', async ({ page }
   await expect(page.getByTestId('saved-questions')).toContainText('Why is merge sort stable?')
   await page.getByRole('tab', { name: 'Courses', exact: true }).click()
 
-  // Another tab and back returns to the section; tapping Learn again starts over.
+  // Another tab and back returns to the section; tapping Courses again starts over.
   await tabBar(page).getByRole('button', { name: 'Live', exact: true }).click()
   await expect(page.getByRole('tab')).toHaveText(['Upcoming', 'Classes', 'Tutoring'])
-  await tabBar(page).getByRole('button', { name: 'Learn', exact: true }).click()
+  await tabBar(page).getByRole('button', { name: 'Courses', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'Courses', exact: true })).toHaveAttribute('aria-selected', 'true')
-  await tabBar(page).getByRole('button', { name: 'Learn', exact: true }).click()
+  await tabBar(page).getByRole('button', { name: 'Courses', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'My learning' })).toHaveAttribute('aria-selected', 'true')
 })
 

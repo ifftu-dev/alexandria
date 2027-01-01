@@ -12,7 +12,7 @@ use tauri::{AppHandle, Manager};
 use crate::crypto::pairing::{self, PairingCode};
 use crate::db::executor::DatabaseWorkload;
 use crate::domain::sync::SyncResult;
-use crate::p2p::device_sync::{PairingHandshake, SyncRequest, SyncResponse};
+use crate::p2p::device_sync::{PairedDevice, PairingHandshake, SyncRequest, SyncResponse};
 use crate::p2p::sync;
 use crate::profile::scope::ProfileLease;
 use crate::AppState;
@@ -22,13 +22,25 @@ const PAIRING_TTL_SECS: i64 = 600;
 
 pub(crate) use crate::p2p::network::NodeHandle;
 
+/// The first exchange with a newly paired device, and what that device shows.
+#[derive(Debug, serde::Serialize)]
+pub struct PairingAccepted {
+    #[serde(flatten)]
+    pub sync: SyncResult,
+    pub device: PairedDevice,
+}
+
 /// Generate a one-time pairing code for another device to accept.
 ///
 /// Requires the P2P node to be running (the code embeds this device's
 /// PeerId + dial addresses). The code is a secret — anyone holding it
-/// can pair, so it expires after [`PAIRING_TTL_SECS`].
+/// can pair, so it expires after [`PAIRING_TTL_SECS`]. `workspaces` are the ones
+/// this device shows, carried so the other can offer them.
 #[tauri::command]
-pub async fn pairing_generate_code(state: State<'_, AppState>) -> Result<String, String> {
+pub async fn pairing_generate_code(
+    state: State<'_, AppState>,
+    workspaces: Vec<String>,
+) -> Result<String, String> {
     // Live dial info from the running node.
     let status = {
         let node = state.p2p_node.lock().await;
@@ -81,6 +93,7 @@ pub async fn pairing_generate_code(state: State<'_, AppState>) -> Result<String,
         device_id,
         device_name,
         platform: std::env::consts::OS.to_string(),
+        workspaces,
     };
     let code_str = pairing::encode(&code)?;
 
@@ -109,13 +122,15 @@ pub async fn pairing_generate_code(state: State<'_, AppState>) -> Result<String,
 ///
 /// Verifies the code belongs to the same user, records the pair, dials
 /// the initiator, and runs one sync exchange (which completes the pair
-/// on the other side). Returns the resulting [`SyncResult`].
+/// on the other side). Returns the resulting [`SyncResult`] and what the other
+/// device shows.
 #[tauri::command]
 pub async fn pairing_accept_code(
     app: AppHandle,
     state: State<'_, AppState>,
     code: String,
-) -> Result<SyncResult, String> {
+    workspaces: Vec<String>,
+) -> Result<PairingAccepted, String> {
     let started = std::time::Instant::now();
     let code_hash = pairing::code_hash(&code);
     let parsed = pairing::decode(&code)?;
@@ -171,6 +186,7 @@ pub async fn pairing_accept_code(
             code_hash,
             device_name: local_name,
             platform: std::env::consts::OS.to_string(),
+            workspaces,
         }),
     };
 
@@ -184,7 +200,7 @@ pub async fn pairing_accept_code(
             .map_err(|e| format!("sync with paired device failed: {e}"))?
     };
 
-    finish_exchange(
+    let sync = finish_exchange(
         &app,
         state.profile_lease(),
         DatabaseWorkload::Learner,
@@ -193,7 +209,14 @@ pub async fn pairing_accept_code(
         response,
         started,
     )
-    .await
+    .await?;
+    Ok(PairingAccepted {
+        sync,
+        device: PairedDevice {
+            platform: parsed.platform.clone(),
+            workspaces: parsed.workspaces.clone(),
+        },
+    })
 }
 
 /// Apply a peer's [`SyncResponse`] to the local DB and assemble a

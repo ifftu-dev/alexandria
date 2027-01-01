@@ -4,116 +4,68 @@ import { useI18n } from 'vue-i18n'
 import { AppButton, AppBadge } from '@/components/ui'
 import { useNavigationDrag, type DragRow, type Placement } from './useNavigationDrag'
 import { onProfileLocked } from '@/composables/useProfiles'
+import { errorMessage } from '@/utils/errorMessage'
 import { getProfileSessionToken } from '@/composables/profileSession'
 import {
-  DEFAULT_DESKTOP_SECTIONS,
+  destinationsFor,
+  getDestination,
   hasAskTab,
   mobileTabMax,
   MOBILE_TAB_MIN,
-  TOPBAR_PIN_MAX,
-  defaultDesktopSidebarOrderForRole,
-  defaultMobileTabsForRole,
-  getDestination,
-  normalizeDesktopLayout,
   normalizeMobileTabs,
-  permittedDestinations,
+  startPagesFor,
+  TOPBAR_PIN_MAX,
   useNavigationLayout,
-  type DesktopRoleLayout,
-  type DesktopSectionId,
+  type DesktopLayout,
   type NavDestination,
   type NavDestinationId,
-  type NavSurfaceRole,
+  type NavTab,
+  type NavTabId,
 } from '@/composables/useNavigationLayout'
+import { accentFor, setAccentFor, type AccentColor } from '@/composables/useAppearance'
+import { WORKSPACES, type WorkspaceId } from '@/workspaces/registry'
 
-const props = defineProps<{ mobileOnly?: boolean; includeMobileLanding?: boolean }>()
+// One workspace's menu, tabs, pins and start page. Key it by workspace.
+const props = defineProps<{ workspace: WorkspaceId; mobileOnly?: boolean; includeMobileLanding?: boolean }>()
 const { t } = useI18n()
 const nav = useNavigationLayout()
+const ws = props.workspace
 const showLanding = computed(() => !props.mobileOnly || props.includeMobileLanding)
 
-// Allow editing any role the user actually holds (defaults to activeRole).
-const availableRoles = computed<NavSurfaceRole[]>(() => {
-  const roles: NavSurfaceRole[] = ['learner']
-  if (nav.isInstructor.value) roles.push('instructor')
-  if (nav.isParent.value) roles.push('guardian')
-  return roles
+interface DraftState {
+  mobileTabs: NavTabId[]
+  desktop: DesktopLayout
+  topBarPinned: NavDestinationId[]
+  startPage: string
+}
+
+const clone = (state: DraftState): DraftState => JSON.parse(JSON.stringify(state))
+const snapshotCurrent = (): DraftState => ({
+  mobileTabs: nav.getMobileTabs(ws),
+  desktop: nav.getDesktopLayout(ws),
+  topBarPinned: nav.getTopBarPinned(ws),
+  startPage: nav.getStartPage(ws),
 })
 
-const editingRole = ref<NavSurfaceRole>(nav.activeRole.value)
-
-interface DraftState {
-  mobileTabs: NavDestinationId[]
-  desktop: DesktopRoleLayout
-  topBarPinned: NavDestinationId[]
-  landingPage: string
-}
-
-function cloneDraft(d: DraftState): DraftState {
-  return {
-    mobileTabs: [...d.mobileTabs],
-    desktop: {
-      order: [...d.desktop.order],
-      hidden: [...d.desktop.hidden],
-      sections: [...d.desktop.sections],
-      hiddenSections: [...d.desktop.hiddenSections],
-    },
-    topBarPinned: [...d.topBarPinned],
-    landingPage: d.landingPage,
-  }
-}
-
-/** Always read the actual persisted config for `role` (active or inactive). */
-function snapshotCurrent(role: NavSurfaceRole): DraftState {
-  const desktop = nav.getDesktopLayoutForRole(role)
-  return {
-    mobileTabs: [...nav.getMobileTabsForRole(role)],
-    desktop: {
-      order: [...desktop.order],
-      hidden: [...desktop.hidden],
-      sections: [...desktop.sections],
-      hiddenSections: [...desktop.hiddenSections],
-    },
-    topBarPinned: [...nav.getTopBarPinnedForRole(role)],
-    landingPage: nav.getLandingPageForRole(role),
-  }
-}
-
-const draft = ref<DraftState>(snapshotCurrent(editingRole.value))
-const previousSavedByRole = ref<Partial<Record<NavSurfaceRole, DraftState>>>({})
+const draft = ref<DraftState>(snapshotCurrent())
+/** What the last save or reset replaced. A reset replaces the highlight too. */
+const previousSaved = ref<(DraftState & { accent?: AccentColor }) | null>(null)
 const saving = ref(false)
 const savedNotice = ref(false)
 const saveError = ref('')
 
 const isDirty = computed(() => {
-  const current = snapshotCurrent(editingRole.value)
+  const current = snapshotCurrent()
   if (props.mobileOnly) {
-    return (showLanding.value && draft.value.landingPage !== current.landingPage) ||
+    return (showLanding.value && draft.value.startPage !== current.startPage) ||
       JSON.stringify(draft.value.mobileTabs) !== JSON.stringify(current.mobileTabs)
   }
   return JSON.stringify(draft.value) !== JSON.stringify(current)
 })
 
-const previousSavedForRole = computed<DraftState | null>(
-  () => previousSavedByRole.value[editingRole.value] ?? null,
-)
-
-// When switching active role externally, follow it only if the user doesn't have unsaved edits.
-watch(nav.activeRole, (role) => {
-  if (!saving.value && !isDirty.value) {
-    editingRole.value = role
-  }
-})
-
-// Switching the role tab in the editor loads that role's actual saved config.
-watch(editingRole, (role) => {
-  cancelPointerDrag()
-  draft.value = snapshotCurrent(role)
-  savedNotice.value = false
-  saveError.value = ''
-})
-
 // Compare with the previous snapshot: when hydration completes the new
 // store value already differs from a clean, initially default draft.
-watch(() => snapshotCurrent(editingRole.value), (current, previous) => {
+watch(snapshotCurrent, (current, previous) => {
   if (saving.value) return
   for (const key of Object.keys(current) as (keyof DraftState)[]) {
     if (JSON.stringify(draft.value[key]) === JSON.stringify(previous[key])) {
@@ -130,64 +82,66 @@ watch(savedNotice, (visible, _, onCleanup) => {
 
 const unsubscribe = onProfileLocked(() => {
   cancelPointerDrag()
-  previousSavedByRole.value = {}
+  previousSaved.value = null
   savedNotice.value = false
   saveError.value = ''
 })
 onBeforeUnmount(() => unsubscribe?.())
 
-const rolePermitted = computed<NavDestination[]>(() =>
-  permittedDestinations(editingRole.value, nav.isInstructor.value),
-)
+const destinations = destinationsFor(ws)
 
-const activeMobileDestinations = computed<NavDestination[]>(() =>
-  draft.value.mobileTabs
-    .map((id) => getDestination(id))
-    .filter((d): d is NavDestination => Boolean(d)),
-)
+const activeMobileTabs = computed<NavTab[]>(() =>
+  draft.value.mobileTabs.map(nav.getTab).filter((tab): tab is NavTab => Boolean(tab)))
 
-const availableMobileDestinations = computed<NavDestination[]>(() => {
-  const activeSet = new Set(draft.value.mobileTabs)
-  return rolePermitted.value.filter((d) => d.id !== 'more' && !activeSet.has(d.id))
+const availableMobileTabs = computed<NavTab[]>(() => {
+  const others = nav.added.value.filter((id) => id !== ws).map((id): NavTabId => `ws:${id}`)
+  return [...others, ...destinations.map((d): NavTabId => d.id)]
+    .filter((id) => id !== 'more' && !draft.value.mobileTabs.includes(id))
+    .map(nav.getTab)
+    .filter((tab): tab is NavTab => Boolean(tab))
 })
 
-const canAddMobileTab = computed(() => draft.value.mobileTabs.length < mobileTabMax(hasAskTab(editingRole.value, nav.askTabChosen.value)))
+/** Learn leads the other workspaces' bars and More ends every bar. */
+const isLocked = (id: string) => id === 'more' || (ws !== 'learn' && id === 'ws:learn')
+const firstMovable = ws === 'learn' ? 0 : 1
+
+const canAddMobileTab = computed(() => draft.value.mobileTabs.length < mobileTabMax(hasAskTab(ws, nav.askTabChosen.value)))
 const canRemoveMobileTab = computed(() => draft.value.mobileTabs.length > MOBILE_TAB_MIN)
 
-function moveMobileTab(id: NavDestinationId, delta: -1 | 1) {
-  if (id === 'more') return
+function moveMobileTab(id: NavTabId, delta: -1 | 1) {
+  if (isLocked(id)) return
   const list = [...draft.value.mobileTabs]
   const idx = list.indexOf(id)
   if (idx < 0) return
   const target = idx + delta
-  // Keep `more` locked at the last index.
-  if (target < 0 || target >= list.length - 1) return
+  // Locked tabs keep their ends of the bar.
+  if (target < firstMovable || target >= list.length - 1) return
   list.splice(idx, 1)
   list.splice(target, 0, id)
-  draft.value.mobileTabs = normalizeMobileTabs(list, editingRole.value, nav.isInstructor.value, nav.askTabChosen.value)
+  draft.value.mobileTabs = normalizeMobileTabs(list, ws, nav.tabContext.value)
 }
 
-function addMobileTab(id: NavDestinationId) {
+function addMobileTab(id: NavTabId) {
   if (!canAddMobileTab.value || id === 'more' || draft.value.mobileTabs.includes(id)) return
   const withoutMore = draft.value.mobileTabs.filter((x) => x !== 'more')
   withoutMore.push(id)
-  draft.value.mobileTabs = normalizeMobileTabs([...withoutMore, 'more'], editingRole.value, nav.isInstructor.value, nav.askTabChosen.value)
+  draft.value.mobileTabs = normalizeMobileTabs([...withoutMore, 'more'], ws, nav.tabContext.value)
 }
 
-function swapMobileTab(incomingId: NavDestinationId, targetActiveId: NavDestinationId) {
-  if (incomingId === 'more' || targetActiveId === 'more') return
+function swapMobileTab(incomingId: NavTabId, targetActiveId: NavTabId) {
+  if (isLocked(incomingId) || isLocked(targetActiveId)) return
   if (draft.value.mobileTabs.includes(incomingId)) return
   const list = [...draft.value.mobileTabs]
   const idx = list.indexOf(targetActiveId)
   if (idx < 0) return
   list[idx] = incomingId
-  draft.value.mobileTabs = normalizeMobileTabs(list, editingRole.value, nav.isInstructor.value, nav.askTabChosen.value)
+  draft.value.mobileTabs = normalizeMobileTabs(list, ws, nav.tabContext.value)
 }
 
-function removeMobileTab(id: NavDestinationId) {
-  if (!canRemoveMobileTab.value || id === 'more') return
+function removeMobileTab(id: NavTabId) {
+  if (!canRemoveMobileTab.value || isLocked(id)) return
   const next = draft.value.mobileTabs.filter((x) => x !== id)
-  draft.value.mobileTabs = normalizeMobileTabs(next, editingRole.value, nav.isInstructor.value, nav.askTabChosen.value)
+  draft.value.mobileTabs = normalizeMobileTabs(next, ws, nav.tabContext.value)
 }
 
 function placement(source: DragRow, target: DragRow, after: boolean): Placement | null {
@@ -198,9 +152,10 @@ function placement(source: DragRow, target: DragRow, after: boolean): Placement 
   if (target.list === 'mobile-active') {
     if (source.list !== 'mobile-active' && source.list !== 'mobile-available') return null
     if (source.list === 'mobile-available' && !canAddMobileTab.value) {
-      return target.id && target.id !== 'more' ? { ...target, edge: 'swap' } : null
+      return target.id && !isLocked(target.id) ? { ...target, edge: 'swap' } : null
     }
     if (!target.id || target.id === 'more') return { ...target, id: 'more', edge: 'before' }
+    if (isLocked(target.id)) return { ...target, edge: 'after' }
   } else if (target.list !== source.list) return null
   return { ...target, edge: after ? 'after' : 'before' }
 }
@@ -215,17 +170,14 @@ function insertAtEdge<T extends string>(items: T[], id: T, target: Placement) {
 
 function applyDrop(source: DragRow, target: Placement) {
   if (saving.value) return
-  if (source.list === 'desktop-section') {
-    const sections = draft.value.desktop.sections
-    const section = sections.find(sec => sec === source.id)
-    if (section) draft.value.desktop.sections = insertAtEdge(sections, section, target)
+  if (target.list === 'desktop-item') {
+    const id = destinations.find(dest => dest.id === source.id)?.id
+    if (id) draft.value.desktop.order = insertAtEdge(draft.value.desktop.order, id, target)
     return
   }
-  const id = rolePermitted.value.find(dest => dest.id === source.id)?.id
-  if (!id || id === 'more') return
-  if (target.list === 'desktop-item') {
-    draft.value.desktop.order = insertAtEdge(draft.value.desktop.order, id, target)
-  } else if (target.edge === 'remove') {
+  const id = [...activeMobileTabs.value, ...availableMobileTabs.value].find(tab => tab.id === source.id)?.id
+  if (!id || isLocked(id)) return
+  if (target.edge === 'remove') {
     removeMobileTab(id)
   } else if (target.edge === 'swap') {
     const outgoing = draft.value.mobileTabs.find(tab => tab === target.id)
@@ -238,53 +190,31 @@ function applyDrop(source: DragRow, target: Placement) {
 const { begin, cancel: cancelPointerDrag, state: dragState, preview, rowStyle } = useNavigationDrag(placement, applyDrop)
 
 // Desktop sidebar helpers
-const desktopOrderDestinations = computed<NavDestination[]>(() =>
-  draft.value.desktop.order
-    .map((id) => getDestination(id))
-    .filter((d): d is NavDestination => Boolean(d)),
-)
+const menuItems = computed(() => draft.value.desktop.order
+  .map(getDestination)
+  .filter((d): d is NavDestination => Boolean(d))
+  .map(item => ({
+    id: item.id as string, label: t(item.labelKey), icon: item.icon,
+    hidden: draft.value.desktop.hidden.includes(item.id),
+    toggle: () => toggleHidden(draft.value.desktop.hidden, item.id),
+    fixed: false,
+    move: (delta: number) => moveRow(draft.value.desktop.order, item.id, delta),
+  })))
 
-const desktopGroups = computed(() => [
-  {
-    kind: 'desktop-item' as const,
-    prefix: 'desktop',
-    title: t('settings.navigation.sidebarItems'),
-    rows: desktopOrderDestinations.value.map(item => ({
-      id: item.id, label: t(item.labelKey), icon: item.icon,
-      hidden: draft.value.desktop.hidden.includes(item.id),
-      toggle: () => toggleHidden(draft.value.desktop.hidden, item.id),
-      fixed: false,
-      move: (delta: number) => moveRow(draft.value.desktop.order, item.id, delta),
-    })),
-  },
-  {
-    kind: 'desktop-section' as const,
-    prefix: 'section',
-    title: t('settings.navigation.sidebarSections'),
-    // The skill graph is pinned below the sidebar list, so it can be hidden but not reordered.
-    rows: [
-      ...draft.value.desktop.sections.filter(id => id !== 'skill_graph'),
-      ...draft.value.desktop.sections.filter(id => id === 'skill_graph'),
-    ].map(id => ({
-      id, label: sectionLabel(id), icon: getDestination(id === 'skill_graph' ? 'skills' : id)?.icon,
-      fixed: id === 'skill_graph',
-      hidden: draft.value.desktop.hiddenSections.includes(id),
-      toggle: () => toggleHidden(draft.value.desktop.hiddenSections, id),
-      move: (delta: number) => {
-        const sections = draft.value.desktop.sections
-        const movable = sections.filter(sec => sec !== 'skill_graph')
-        moveRow(movable, id, delta)
-        draft.value.desktop.sections = [...movable, ...sections.filter(sec => sec === 'skill_graph')]
-      },
-    })),
-  },
-])
+/** The skill graph is pinned below Learn's menu, so it can be hidden but not moved. */
+const graphRow = computed(() => ({
+  id: 'skill_graph', label: t('settings.navigation.sectionSkillGraph'), icon: getDestination('skills')?.icon,
+  hidden: draft.value.desktop.hideGraph,
+  toggle: () => { draft.value.desktop.hideGraph = !draft.value.desktop.hideGraph },
+  fixed: true,
+  move: () => {},
+}))
+const menuRows = computed(() => ws === 'learn' ? [...menuItems.value, graphRow.value] : menuItems.value)
 
 const liftedIcon = computed(() => {
   const row = preview.value?.row
   if (!row) return
-  return desktopGroups.value.find(group => group.kind === row.list)?.rows.find(item => item.id === row.id)?.icon
-    ?? rolePermitted.value.find(item => item.id === row.id)?.icon
+  return [...activeMobileTabs.value, ...availableMobileTabs.value, ...destinations].find(item => item.id === row.id)?.icon
 })
 
 function moveRow<T>(rows: T[], id: T, delta: number) {
@@ -301,16 +231,8 @@ function toggleHidden<T>(hidden: T[], id: T) {
   else hidden.splice(index, 1)
 }
 
-function sectionLabel(sec: DesktopSectionId): string {
-  if (sec === 'tutoring') return t('settings.navigation.sectionTutoring')
-  if (sec === 'classrooms') return t('settings.navigation.sectionClassrooms')
-  return t('settings.navigation.sectionSkillGraph')
-}
-
 // Top bar pinning helpers
-const pinnableDestinations = computed<NavDestination[]>(() =>
-  rolePermitted.value.filter((d) => d.supportsTopBarPin),
-)
+const pinnableDestinations = destinations.filter((d) => d.supportsTopBarPin)
 
 function toggleTopBarPin(id: NavDestinationId) {
   const list = [...draft.value.topBarPinned]
@@ -323,139 +245,76 @@ function toggleTopBarPin(id: NavDestinationId) {
   draft.value.topBarPinned = list
 }
 
-// Landing page options
-const landingOptions = computed<NavDestination[]>(() =>
-  rolePermitted.value.filter((d) => d.supportsLanding),
-)
-
-async function persistDiff(targetRole: NavSurfaceRole, baseline: DraftState, submission: DraftState) {
+async function persistDiff(baseline: DraftState, submission: DraftState) {
   const session = getProfileSessionToken()
-  if (JSON.stringify(submission.mobileTabs) !== JSON.stringify(baseline.mobileTabs)) {
-    await nav.saveMobileTabsForRole(targetRole, submission.mobileTabs)
-    if (session !== getProfileSessionToken()) return false
-  }
-  if (!props.mobileOnly && JSON.stringify(submission.desktop) !== JSON.stringify(baseline.desktop)) {
-    await nav.saveDesktopLayoutForRole(targetRole, submission.desktop)
-    if (session !== getProfileSessionToken()) return false
-  }
-  if (!props.mobileOnly && JSON.stringify(submission.topBarPinned) !== JSON.stringify(baseline.topBarPinned)) {
-    await nav.saveTopBarPinnedForRole(targetRole, submission.topBarPinned)
-    if (session !== getProfileSessionToken()) return false
-  }
-  if (showLanding.value && submission.landingPage !== baseline.landingPage) {
-    await nav.saveLandingPageForRole(targetRole, submission.landingPage)
+  const changed = (key: keyof DraftState) => JSON.stringify(submission[key]) !== JSON.stringify(baseline[key])
+  const writes: [boolean, () => Promise<void>][] = [
+    [changed('mobileTabs'), () => nav.saveMobileTabs(ws, submission.mobileTabs)],
+    [!props.mobileOnly && changed('desktop'), () => nav.saveDesktopLayout(ws, submission.desktop)],
+    [!props.mobileOnly && changed('topBarPinned'), () => nav.saveTopBarPinned(ws, submission.topBarPinned)],
+    [showLanding.value && changed('startPage'), () => nav.saveStartPage(ws, submission.startPage)],
+  ]
+  for (const [needed, write] of writes) {
+    if (!needed) continue
+    await write()
     if (session !== getProfileSessionToken()) return false
   }
   return true
 }
 
-async function saveAll() {
-  const targetRole = editingRole.value
-  const baseline = cloneDraft(snapshotCurrent(targetRole))
-  const submission = cloneDraft(draft.value)
-
+/** Run one write at a time, then show what the store now holds. */
+async function commit(write: () => Promise<boolean>, notice: boolean) {
   saving.value = true
   savedNotice.value = false
   saveError.value = ''
   try {
-    const completed = await persistDiff(targetRole, baseline, submission)
-    if (!completed) return
-    previousSavedByRole.value = { ...previousSavedByRole.value, [targetRole]: baseline }
-    if (editingRole.value === targetRole) {
-      draft.value = cloneDraft(snapshotCurrent(targetRole))
-    }
-    savedNotice.value = true
+    if (!await write()) return
+    draft.value = snapshotCurrent()
+    savedNotice.value = notice
   } catch (err) {
-    saveError.value = t('settings.navigation.saveError', {
-      msg: err instanceof Error ? err.message : String(err),
-    })
+    saveError.value = t('settings.navigation.saveError', { msg: errorMessage(err) })
   } finally {
     saving.value = false
   }
 }
+
+const saveAll = () => commit(async () => {
+  const baseline = snapshotCurrent()
+  if (!await persistDiff(baseline, clone(draft.value))) return false
+  previousSaved.value = baseline
+  return true
+}, true)
 
 function cancelDraft() {
-  draft.value = snapshotCurrent(editingRole.value)
+  draft.value = snapshotCurrent()
   savedNotice.value = false
   saveError.value = ''
 }
 
-async function undoLastSave() {
-  const targetRole = editingRole.value
-  const prev = previousSavedByRole.value[targetRole]
-  if (!prev) return
-  const baseline = cloneDraft(snapshotCurrent(targetRole))
-  const submission = cloneDraft(prev)
+const undoLastSave = () => commit(async () => {
+  const previous = previousSaved.value
+  if (!previous || !await persistDiff(snapshotCurrent(), clone(previous))) return false
+  if (previous.accent) await setAccentFor(ws, previous.accent)
+  previousSaved.value = null
+  return true
+}, false)
 
-  saving.value = true
-  savedNotice.value = false
-  saveError.value = ''
-  try {
-    const completed = await persistDiff(targetRole, baseline, submission)
-    if (!completed) return
-    const nextMap = { ...previousSavedByRole.value }
-    delete nextMap[targetRole]
-    previousSavedByRole.value = nextMap
-    if (editingRole.value === targetRole) {
-      draft.value = cloneDraft(snapshotCurrent(targetRole))
-    }
-  } catch (err) {
-    saveError.value = t('settings.navigation.saveError', {
-      msg: err instanceof Error ? err.message : String(err),
-    })
-  } finally {
-    saving.value = false
-  }
-}
-
-async function resetRoleDefaults() {
-  const targetRole = editingRole.value
+const resetToDefaults = () => commit(async () => {
   const session = getProfileSessionToken()
-  const baseline = cloneDraft(snapshotCurrent(targetRole))
-
-  saving.value = true
-  savedNotice.value = false
-  saveError.value = ''
-  try {
-    await nav.resetMobileTabsForRole(targetRole)
-    if (session !== getProfileSessionToken()) return
-    if (!props.mobileOnly) {
-      await nav.resetDesktopLayoutForRole(targetRole)
-      if (session !== getProfileSessionToken()) return
-      await nav.resetTopBarPinnedForRole(targetRole)
-      if (session !== getProfileSessionToken()) return
-    }
-    if (showLanding.value && baseline.landingPage !== 'auto') {
-      await nav.saveLandingPageForRole(targetRole, 'auto')
-      if (session !== getProfileSessionToken()) return
-    }
-    previousSavedByRole.value = { ...previousSavedByRole.value, [targetRole]: baseline }
-    if (editingRole.value === targetRole) {
-      draft.value = props.mobileOnly ? snapshotCurrent(targetRole) : {
-        mobileTabs: defaultMobileTabsForRole(targetRole, nav.isInstructor.value, nav.askTabChosen.value),
-        desktop: normalizeDesktopLayout(
-          {
-            order: defaultDesktopSidebarOrderForRole(targetRole, nav.isInstructor.value),
-            hidden: [],
-            sections: [...DEFAULT_DESKTOP_SECTIONS],
-            hiddenSections: [],
-          },
-          targetRole,
-          nav.isInstructor.value,
-        ),
-        topBarPinned: [],
-        landingPage: 'auto',
-      }
-    }
-    savedNotice.value = true
-  } catch (err) {
-    saveError.value = t('settings.navigation.saveError', {
-      msg: err instanceof Error ? err.message : String(err),
-    })
-  } finally {
-    saving.value = false
+  const baseline = snapshotCurrent()
+  const accent = accentFor(ws)
+  const writes = [
+    () => nav.saveMobileTabs(ws),
+    ...(props.mobileOnly ? [] : [() => nav.saveDesktopLayout(ws), () => nav.saveTopBarPinned(ws), () => setAccentFor(ws, null)]),
+    ...(showLanding.value ? [() => nav.saveStartPage(ws, 'auto')] : []),
+  ]
+  for (const write of writes) {
+    await write()
+    if (session !== getProfileSessionToken()) return false
   }
-}
+  previousSaved.value = props.mobileOnly ? baseline : { ...baseline, accent }
+  return true
+}, true)
 </script>
 
 <template>
@@ -466,26 +325,6 @@ async function resetRoleDefaults() {
         <p class="text-xs text-muted-foreground">{{ t('settings.navigation.subtitle') }}</p>
       </div>
       <AppBadge variant="secondary">{{ t('settings.navigation.deviceScopeNote') }}</AppBadge>
-    </div>
-
-    <!-- Role selector when user holds multiple roles -->
-    <div v-if="availableRoles.length > 1" class="flex flex-wrap items-center gap-2">
-      <span class="text-xs text-muted-foreground">{{ t('settings.navigation.roleContext', { role: editingRole }) }}</span>
-      <div class="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
-        <button
-          v-for="r in availableRoles"
-          :key="r"
-          type="button"
-          class="max-md:min-h-11 rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors"
-          :class="editingRole === r ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
-          :disabled="saving || (isDirty && editingRole !== r)"
-          :aria-pressed="editingRole === r"
-          :data-testid="`nav-role-${r}`"
-          @click="editingRole = r"
-        >
-          {{ r }}
-        </button>
-      </div>
     </div>
 
     <div :inert="saving" class="flex flex-col gap-5 [reading-flow:flex-visual]">
@@ -505,17 +344,17 @@ async function resetRoleDefaults() {
           >
             <div class="flex flex-wrap items-center justify-between gap-x-2">
               <span class="text-xs font-semibold text-foreground">
-                {{ t('settings.navigation.activeTabs', { count: activeMobileDestinations.length }) }}
+                {{ t('settings.navigation.activeTabs', { count: activeMobileTabs.length }) }}
               </span>
               <span class="text-[11px] text-muted-foreground">{{ t('settings.navigation.dragHint') }}</span>
             </div>
 
             <ul class="space-y-1.5">
               <li
-                v-for="(item, idx) in activeMobileDestinations"
+                v-for="(item, idx) in activeMobileTabs"
                 :key="item.id"
                 class="sort-row flex items-center justify-between gap-1 rounded-lg border bg-card pe-1 py-1 text-sm transition-colors"
-                :class="item.id === 'more' ? 'opacity-90 border-dashed border-border ps-3 min-h-11' : 'border-border'"
+                :class="isLocked(item.id) ? 'opacity-90 border-dashed border-border ps-3 min-h-11' : 'border-border'"
                 :style="rowStyle('mobile-active', item.id)"
                 :data-placement="dragState('mobile-active', item.id)"
                 :data-testid="`mobile-active-item-${item.id}`"
@@ -524,7 +363,7 @@ async function resetRoleDefaults() {
               >
                 <div class="flex items-center gap-2 min-w-0">
                   <button
-                    v-if="item.id !== 'more'"
+                    v-if="!isLocked(item.id)"
                     type="button"
                     class="drag-grip"
                     :aria-label="t('settings.navigation.dragHandle', { label: t(item.mobileLabelKey ?? item.labelKey) })"
@@ -536,12 +375,12 @@ async function resetRoleDefaults() {
                   </button>
                   <span class="hidden md:inline text-xs font-mono text-muted-foreground">{{ idx + 1 }}</span>
                   <span class="[overflow-wrap:anywhere] min-w-0 font-medium text-foreground">{{ t(item.mobileLabelKey ?? item.labelKey) }}</span>
-                  <AppBadge v-if="item.id === 'more'" variant="secondary">{{ t('settings.navigation.lockedLast') }}</AppBadge>
+                  <AppBadge v-if="isLocked(item.id)" variant="secondary">{{ t(item.id === 'more' ? 'settings.navigation.lockedLast' : 'settings.navigation.lockedFirst') }}</AppBadge>
                 </div>
-                <div v-if="item.id !== 'more'" class="flex items-center gap-1 shrink-0">
+                <div v-if="!isLocked(item.id)" class="flex items-center gap-1 shrink-0">
                   <button
                     v-for="dir in ([-1, 1] as const)" :key="dir" type="button" class="row-control"
-                    :disabled="dir === -1 ? idx === 0 : idx >= activeMobileDestinations.length - 2"
+                    :disabled="dir === -1 ? idx <= firstMovable : idx >= activeMobileTabs.length - 2"
                     :aria-label="t(dir === -1 ? 'settings.navigation.moveUp' : 'settings.navigation.moveDown') + ' · ' + t(item.mobileLabelKey ?? item.labelKey)"
                     :data-testid="'mobile-' + (dir === -1 ? 'up-' : 'down-') + item.id"
                     @click="moveMobileTab(item.id, dir)"
@@ -562,7 +401,7 @@ async function resetRoleDefaults() {
               </li>
             </ul>
             <p v-if="!canRemoveMobileTab" class="text-[11px] text-muted-foreground">{{ t('settings.navigation.minTabsHint') }}</p>
-            <p v-else class="text-[11px] text-muted-foreground">{{ t('settings.navigation.homeOptionalHint') }}</p>
+            <p v-else-if="ws === 'learn'" class="text-[11px] text-muted-foreground">{{ t('settings.navigation.homeOptionalHint') }}</p>
           </div>
 
           <!-- Available in More -->
@@ -575,7 +414,7 @@ async function resetRoleDefaults() {
             <span class="block text-xs font-semibold text-foreground">{{ t('settings.navigation.availableDestinations') }}</span>
             <ul class="space-y-1.5">
               <li
-                v-for="item in availableMobileDestinations"
+                v-for="item in availableMobileTabs"
                 :key="item.id"
                 class="sort-row flex items-center justify-between gap-1 rounded-lg border border-border bg-card pe-1 py-1 text-sm"
                 :data-placement="dragState('mobile-available', item.id)"
@@ -620,27 +459,27 @@ async function resetRoleDefaults() {
         </div>
 
         <p class="text-xs text-muted-foreground">{{ t('settings.navigation.dragHint') }}</p>
-        <div v-for="group in desktopGroups" :key="group.kind" class="space-y-2">
-          <h6 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ group.title }}</h6>
-          <ol class="sort-stack space-y-1.5" :aria-label="group.title">
+        <div class="space-y-2">
+          <h6 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('settings.navigation.sidebarItems') }}</h6>
+          <ol class="sort-stack space-y-1.5" :aria-label="t('settings.navigation.sidebarItems')">
             <li
-              v-for="(row, idx) in group.rows"
+              v-for="(row, idx) in menuRows"
               :key="row.id"
               class="sort-row flex items-center gap-1 rounded-lg border border-border/70 bg-muted/30 ps-3 pe-1 py-0.5 text-sm hover:bg-muted/70 focus-within:bg-muted/70"
-              :style="rowStyle(group.kind, row.id)"
-              :data-testid="group.kind + '-' + row.id"
-              :data-drop-zone="row.fixed ? undefined : group.kind"
+              :style="rowStyle('desktop-item', row.id)"
+              :data-testid="'desktop-item-' + row.id"
+              :data-drop-zone="row.fixed ? undefined : 'desktop-item'"
               :data-drop-id="row.fixed ? undefined : row.id"
-              :data-placement="dragState(group.kind, row.id)"
+              :data-placement="dragState('desktop-item', row.id)"
             >
               <button
                 v-if="!row.fixed"
                 type="button"
                 class="drag-grip order-last"
                 :aria-label="t('settings.navigation.dragHandle', { label: row.label })"
-                :data-testid="group.prefix + '-drag-handle-' + row.id"
+                :data-testid="'desktop-drag-handle-' + row.id"
                 @touchstart.prevent
-                @pointerdown="begin(group.kind, row.id, row.label, $event)"
+                @pointerdown="begin('desktop-item', row.id, row.label, $event)"
                 @keydown.up.prevent="row.move(-1)"
                 @keydown.down.prevent="row.move(1)"
               >
@@ -649,7 +488,7 @@ async function resetRoleDefaults() {
               <div
                 class="flex min-w-0 flex-1 items-center gap-2 self-stretch select-none"
                 :class="[row.hidden ? 'text-muted-foreground line-through' : 'font-medium text-foreground', { 'cursor-grab': !row.fixed }]"
-                @pointerdown="!row.fixed && $event.pointerType === 'mouse' && begin(group.kind, row.id, row.label, $event)"
+                @pointerdown="!row.fixed && $event.pointerType === 'mouse' && begin('desktop-item', row.id, row.label, $event)"
               >
                 <svg class="size-5 shrink-0 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
                   <path v-if="row.icon" stroke-linecap="round" stroke-linejoin="round" :d="row.icon" />
@@ -659,9 +498,9 @@ async function resetRoleDefaults() {
               </div>
               <button
                 v-for="dir in (row.fixed ? [] : [-1, 1] as const)" :key="dir" type="button" class="row-control"
-                :disabled="group.rows[idx + dir]?.fixed !== false"
+                :disabled="menuRows[idx + dir]?.fixed !== false"
                 :aria-label="t(dir === -1 ? 'settings.navigation.moveUp' : 'settings.navigation.moveDown') + ' · ' + row.label"
-                :data-testid="group.prefix + (dir === -1 ? '-up-' : '-down-') + row.id"
+                :data-testid="(dir === -1 ? 'desktop-up-' : 'desktop-down-') + row.id"
                 @click="row.move(dir)"
               >
                 <svg class="size-4" :class="{ 'rotate-180': dir === 1 }" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 12 5-5 5 5" /></svg>
@@ -671,7 +510,7 @@ async function resetRoleDefaults() {
                 :class="{ 'text-primary-text bg-primary/10': row.hidden }"
                 :aria-label="t(row.hidden ? 'settings.navigation.showItem' : 'settings.navigation.hideItem') + ' · ' + row.label"
                 :title="t(row.hidden ? 'settings.navigation.showItem' : 'settings.navigation.hideItem')"
-                :data-testid="group.prefix + '-toggle-' + row.id"
+                :data-testid="'desktop-toggle-' + row.id"
                 @click="row.toggle()"
               >
                 <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
@@ -681,7 +520,7 @@ async function resetRoleDefaults() {
               </button>
             </li>
           </ol>
-          <p v-if="group.kind === 'desktop-item'" class="text-xs text-muted-foreground">{{ t('settings.navigation.hiddenReachableNote') }}</p>
+          <p class="text-xs text-muted-foreground">{{ t('settings.navigation.hiddenReachableNote') }}</p>
         </div>
 
         <!-- Top bar pinned shortcuts -->
@@ -716,12 +555,12 @@ async function resetRoleDefaults() {
         <p class="text-xs text-muted-foreground">{{ t('settings.navigation.landingDesc') }}</p>
         <select
           id="nav-landing-select"
-          v-model="draft.landingPage"
+          v-model="draft.startPage"
           class="w-full max-w-xs rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
           data-testid="nav-landing-select"
         >
           <option value="auto">{{ t('settings.navigation.landingAuto') }}</option>
-          <option v-for="dest in landingOptions" :key="dest.id" :value="dest.path.split('?')[0]">
+          <option v-for="dest in startPagesFor(ws)" :key="dest.id" :value="dest.path">
             {{ t(dest.labelKey) }}
           </option>
         </select>
@@ -740,7 +579,7 @@ async function resetRoleDefaults() {
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <AppButton
-            v-if="previousSavedForRole && !isDirty" :disabled="saving"
+            v-if="previousSaved && !isDirty" :disabled="saving"
             variant="ghost"
             size="sm"
             data-testid="nav-undo-btn"
@@ -752,9 +591,9 @@ async function resetRoleDefaults() {
             variant="ghost"
             size="sm"
             :disabled="saving" data-testid="nav-reset-btn"
-            @click="resetRoleDefaults"
+            @click="resetToDefaults"
           >
-            {{ t('settings.navigation.resetRoleDefault') }}
+            {{ t('settings.navigation.resetWorkspace', { name: t(WORKSPACES[ws].nameKey) }) }}
           </AppButton>
           <AppButton
             v-if="isDirty"

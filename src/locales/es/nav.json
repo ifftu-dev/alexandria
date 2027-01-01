@@ -4,7 +4,6 @@
     "opinions": "Debates",
     "community": "Comunidad",
     "skills": "Habilidades",
-    "skillsAndCredentials": "Habilidades y credenciales",
     "goals": "Metas",
     "dashboard": "Panel",
     "myCourses": "Mis cursos",
@@ -22,11 +21,14 @@
     "opportunities": "Oportunidades",
     "planner": "Planificador",
     "learn": "Aprender",
-    "live": "En vivo"
+    "live": "En vivo",
+    "courses": "Cursos",
+    "credentials": "Credenciales",
+    "skillsAndCredentials": "Habilidades y credenciales"
   },
   "more": {
     "title": "Más",
-    "subtitle": "Todos los destinos y herramientas disponibles para tu rol actual.",
+    "subtitle": "Todo lo demás que puedes abrir desde aquí.",
     "featured": "Explorar y comunidad",
     "destinations": "Otros destinos",
     "accountAndTools": "Cuenta y herramientas",
@@ -83,13 +85,6 @@
     "ended": "Finalizada",
     "cancelled": "Cancelada"
   },
-  "mode": {
-    "ariaLabel": "Modo activo",
-    "learner": "Estudiante",
-    "instructor": "Instructor",
-    "learnerHint": "Modo estudiante: haz cursos y obtén credenciales",
-    "instructorHint": "Modo instructor: crea cursos y revisa trabajos"
-  },
   "topbar": {
     "expandSidebar": "Expandir barra lateral",
     "collapseSidebar": "Contraer barra lateral",
@@ -99,10 +94,6 @@
     "openSearch": "Abrir búsqueda",
     "searchPlaceholder": "Buscar habilidades, cursos, grupos comunitarios…",
     "alpha": "Alfa",
-    "instructorMode": "Modo instructor",
-    "instructorModeHint": "Estás en modo instructor: creando y revisando, no aprendiendo",
-    "guardian": "Tutor",
-    "guardianHint": "Cuenta de tutor: supervisando el aprendizaje de tus hijos",
     "searchOrAsk": "Busca o pregunta lo que quieras"
   },
   "prerelease": {

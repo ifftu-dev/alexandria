@@ -4,8 +4,6 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
-import { useAccountStatus } from '@/composables/useAccountStatus'
-import { useMode } from '@/composables/useMode'
 import { AppButton, EmptyState, MotionList } from '@/components/ui'
 import CourseCard from '@/components/course/CourseCard.vue'
 import OpenPackageFileButton from '@/components/course/package/OpenPackageFileButton.vue'
@@ -15,9 +13,6 @@ import type { Course, SkillDetail } from '@/types'
 const props = defineProps<{ kind?: 'course' | 'tutorial' }>()
 const { invoke } = useLocalApi()
 const { activeProfileId } = useProfiles()
-const { isInstructor } = useAccountStatus()
-const { isInstructorMode } = useMode()
-const canCompose = computed(() => isInstructor.value && isInstructorMode.value)
 const route = useRoute()
 const router = useRouter()
 const skillId = computed(() => typeof route.query.skillId === 'string' ? route.query.skillId : '')
@@ -122,18 +117,6 @@ onMounted(() => {
       </div>
       <div class="flex flex-wrap gap-2">
         <OpenPackageFileButton v-if="courses.length || loadError" />
-        <AppButton variant="ghost" v-if="canCompose && courses.length" size="sm" @click="router.push('/instructor/composer/new?kind=tutorial')">
-          <svg class="w-4 h-4 me-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M8 5v14l11-7z" />
-          </svg>
-          {{ $t('courses.index.newTutorial') }}
-        </AppButton>
-        <AppButton variant="primary" v-if="canCompose && courses.length" size="sm" @click="router.push('/instructor/composer/new?kind=course')">
-          <svg class="w-4 h-4 me-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-          </svg>
-          {{ $t('courses.index.newCourse') }}
-        </AppButton>
       </div>
     </div>
 
@@ -208,23 +191,14 @@ onMounted(() => {
       v-else-if="!filteredCourses.length"
       :illustration="activeKind === 'tutorial' ? 'video' : 'books'"
       :title="skillId ? $t('courses.index.emptySkill') : activeKind === 'tutorial' ? $t('courses.index.emptyTutorialsTitle') : $t('courses.index.emptyCoursesTitle')"
-      :description="skillId ? '' : activeKind === 'tutorial' && canCompose ? $t('courses.index.emptyTutorialsBody') : $t('courses.index.emptyCoursesBody')"
+      :description="skillId ? '' : $t('courses.index.emptyCoursesBody')"
     >
       <template #action>
         <AppButton v-if="!kind && kindFilter !== 'all' && skillCourses.length" @click="setKindFilter('all')">
           {{ $t('courses.dashboard.browseCourses') }}
         </AppButton>
         <AppButton v-else-if="skillId" @click="router.push('/skills')">{{ $t('goals.index.browseSkills') }}</AppButton>
-        <AppButton
-          v-else-if="canCompose"
-          @click="router.push('/instructor/composer/new?kind=' + (activeKind === 'tutorial' ? 'tutorial' : 'course'))"
-        >
-          {{ activeKind === 'tutorial' ? $t('courses.index.createFirstTutorial') : $t('courses.index.createFirstCourse') }}
-        </AppButton>
-        <AppButton v-if="canCompose && !skillId && !courses.length && kindFilter === 'all'" variant="outline" @click="router.push('/instructor/composer/new?kind=tutorial')">
-          {{ $t('courses.index.newTutorial') }}
-        </AppButton>
-        <OpenPackageFileButton v-if="!courses.length" :prominent="!canCompose && !skillId" />
+        <OpenPackageFileButton v-if="!courses.length" :prominent="!skillId" />
       </template>
     </EmptyState>
 

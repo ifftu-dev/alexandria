@@ -43,6 +43,9 @@ pub struct PairingCode {
     pub device_name: Option<String>,
     /// Initiator's platform (`macos` / `windows` / ...).
     pub platform: String,
+    /// Workspaces the initiator shows, offered to the acceptor.
+    #[serde(default)]
+    pub workspaces: Vec<String>,
 }
 
 impl std::fmt::Debug for PairingCode {
@@ -102,6 +105,7 @@ mod tests {
             device_id: "dev-123".into(),
             device_name: Some("My Mac".into()),
             platform: "macos".into(),
+            workspaces: vec!["teach".into()],
         }
     }
 

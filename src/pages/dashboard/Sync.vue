@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { formatDateTime } from '@/utils/formatDateTime'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { listen } from '@tauri-apps/api/event'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -14,6 +15,10 @@ import {
   ConfirmDialog,
   EmptyState,
 } from '@/components/ui'
+import PairedWorkspaces from '@/components/workspaces/PairedWorkspaces.vue'
+import { pairedOffer, type PairedDevice, type PairedOffer } from '@/composables/usePairedWorkspaces'
+import { usePlatform } from '@/composables/usePlatform'
+import { useWorkspace } from '@/composables/useWorkspace'
 import { useSyncBackup } from '@/composables/useSyncBackup'
 import {
   ALL_OFF_SYNC_CATEGORY_POLICY,
@@ -149,6 +154,28 @@ async function confirmRemoveDevice() {
 }
 
 // --- Device pairing ---
+const { added: addedWorkspaces } = useWorkspace()
+const { isMobilePlatform } = usePlatform()
+const workspaceOffer = ref<PairedOffer | null>(null)
+function offerWorkspaces(peer: PairedDevice) {
+  workspaceOffer.value = pairedOffer(peer, addedWorkspaces.value, isMobilePlatform)
+}
+// The device that made the code hears about the other one here.
+let stopPaired: (() => void) | undefined
+let left = false
+onMounted(async () => {
+  const stop = await listen<PairedDevice>('device-paired', ({ payload }) => {
+    generatedCode.value = null
+    offerWorkspaces(payload)
+    void loadAll()
+  }).catch(() => undefined)
+  if (left) stop?.()
+  else stopPaired = stop
+})
+onUnmounted(() => {
+  left = true
+  stopPaired?.()
+})
 const generatedCode = ref<string | null>(null)
 const generatingCode = ref(false)
 const codeInput = ref('')
@@ -183,8 +210,9 @@ async function handleAcceptCode() {
   accepting.value = true
   pairingError.value = null
   try {
-    await acceptPairingCode(code)
+    const { device: peer } = await acceptPairingCode(code)
     codeInput.value = ''
+    offerWorkspaces(peer)
   } catch (e) {
     pairingError.value = String(e)
   } finally {
@@ -342,6 +370,7 @@ watch(activeProfileId, (nextId, prevId) => {
   confirmRestoreOpen.value = false
   pendingReleaseApprovals.value = null
   pendingRemoveDevice.value = null
+  workspaceOffer.value = null
   restorePassphrase.value = ''
   exportPassphrase.value = ''
   exportPassphraseConfirm.value = ''
@@ -463,6 +492,7 @@ onMounted(() => {
 
 <template>
   <div class="pb-10">
+    <PairedWorkspaces v-if="workspaceOffer" :offer="workspaceOffer" @close="workspaceOffer = null" />
     <!-- Skeleton loader -->
     <div v-if="loading" class="animate-pulse space-y-6">
       <div>

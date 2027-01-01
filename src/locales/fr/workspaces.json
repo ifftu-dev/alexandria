@@ -1,0 +1,65 @@
+{
+  "title": "Espaces",
+  "menuLabel": "Espaces et menu",
+  "add": "Ajouter un espace",
+  "addDesc": "Enseigner, accompagner un enfant ou recruter",
+  "addNamed": "Ajouter {name}",
+  "waiting": "rien en attente | {count} en attente | {count} en attente",
+  "changeFailed": "Impossible d’enregistrer ce changement. Réessayez.",
+  "learn": {
+    "name": "Apprendre",
+    "desc": "Cours, sessions en direct, objectifs, compétences et certifications"
+  },
+  "teach": {
+    "name": "Enseigner",
+    "desc": "Créer des cours, animer des classes et corriger des travaux"
+  },
+  "family": {
+    "name": "Famille",
+    "desc": "Suivre l’apprentissage de vos enfants et planifier la semaine"
+  },
+  "hiring": {
+    "name": "Recrutement",
+    "desc": "Mener des entretiens et évaluer des candidats"
+  },
+  "offer": {
+    "title": "Garder {name} dans votre menu ?",
+    "body": "Cet écran fait partie de {name}. Vous pouvez l’utiliser dans tous les cas.",
+    "decline": "Non merci"
+  },
+  "unavailable": {
+    "title": "Cet écran fait partie de {name}",
+    "author": "Ajoutez {name} pour créer des cours et des tutoriels ici.",
+    "teach": "Ajoutez {name} pour corriger des travaux et animer des classes ici.",
+    "family": "Ajoutez {name} pour associer un enfant et suivre son apprentissage ici."
+  },
+  "pending": {
+    "submissions": "aucun travail à corriger | {count} travail à corriger | {count} travaux à corriger",
+    "joinRequests": "aucune demande pour rejoindre une classe | {count} demande pour rejoindre une classe | {count} demandes pour rejoindre une classe",
+    "childRequests": "aucune demande de vos enfants | {count} demande de vos enfants | {count} demandes de vos enfants",
+    "interviews": "aucun entretien en cours | {count} entretien en cours | {count} entretiens en cours"
+  },
+  "settings": {
+    "intro": "Ajoutez ce que vous utilisez. Votre travail est conservé si vous retirez un espace.",
+    "note": "Les espaces se choisissent sur chaque appareil. Leurs couleurs et menus vous suivent sur tous vos appareils.",
+    "customize": "Personnaliser",
+    "customizeNamed": "Personnaliser {name}",
+    "alwaysOn": "Toujours actif",
+    "back": "Tous les espaces",
+    "pointer": "Menus, onglets et page d’accueil de chaque espace",
+    "highlightPointer": "Chaque espace a la sienne, dans Espaces"
+  },
+  "remove": {
+    "title": "Retirer {name} de cet appareil ?",
+    "confirm": "Retirer",
+    "open": "Ouvrir",
+    "teach": "Vous serez toujours averti des nouveaux travaux. Vos cours, classes et brouillons sont conservés, et les apprenants peuvent continuer à les utiliser.",
+    "family": "Vous serez toujours averti si un enfant a besoin de vous. Les enfants associés et le planning familial sont conservés.",
+    "hiring": "Vous serez toujours averti des entretiens et pourrez les ouvrir depuis la notification. Ils sont tous conservés."
+  },
+  "pairing": {
+    "title": "Ajouter aussi vos espaces ici ?",
+    "body": "Votre autre appareil les a. Choisissez ceux que vous voulez ici. Les changements suivants restent sur l’appareil où vous les faites.",
+    "confirm": "Terminé"
+  }
+}

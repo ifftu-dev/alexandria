@@ -1367,6 +1367,7 @@ mod tests {
             device_id: "phone".into(),
             device_name: Some("Phone".into()),
             platform: "ios".into(),
+            workspaces: vec![],
         };
         super::complete_pairing(db.conn(), &code).unwrap();
 

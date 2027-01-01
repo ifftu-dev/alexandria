@@ -1,6 +1,6 @@
 # 04 Sidebar, top bar and colour
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/workspaces-spec.md
@@ -16,9 +16,9 @@ Spec: Solution; decisions 5, 6, 8.
 
 ## Acceptance criteria
 
-- [ ] At 1280×800 with every workspace added, nothing overlaps or is cut off.
-- [ ] Keyboard and screen reader: the sidebar is one navigation landmark, and a collapsed workspace is a button that says its state.
-- [ ] Contrast tests pass for every colour in both themes.
+- [x] At 1280×800 with every workspace added, nothing overlaps or is cut off.
+- [x] Keyboard and screen reader: the sidebar is one navigation landmark, and a collapsed workspace is a button that says its state.
+- [x] Contrast tests pass for every colour in both themes.
 
 ## Pointers
 

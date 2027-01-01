@@ -1,6 +1,6 @@
 # 03 Registry, settings and the ownership check
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/workspaces-spec.md
@@ -17,9 +17,9 @@ Spec: Decisions 1, 3, 8, 13; Implementation notes.
 
 ## Acceptance criteria
 
-- [ ] A route without an owner fails `vue-tsc`.
-- [ ] Test: what is added stays on the device; colour, order, tabs and start page sync.
-- [ ] Test: a stored id the app does not know is ignored and kept.
+- [x] A route without an owner fails `vue-tsc`.
+- [x] Test: what is added stays on the device; colour, order, tabs and start page sync.
+- [x] Test: a stored id the app does not know is ignored and kept.
 
 ## Pointers
 

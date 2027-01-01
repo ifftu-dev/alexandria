@@ -85,7 +85,7 @@ for (const width of [360, 1280]) {
 
     test(`guardian tracker states at ${width}px in ${theme}`, async ({ page }) => {
       for (const step of STEPS) {
-        await openShell(page, '/home', { viewport: { width, height: width === 360 ? 860 : 900 }, theme })
+        await openShell(page, '/home', { viewport: { width, height: width === 360 ? 860 : 900 }, theme, guardian: true })
         const entry: GuardianActivation | null = step === 'code' ? null : {
           ...childEntry(details(step)), ...(step === 'reaching' ? { presence: 'never' as const, other_seen_at: null } : {}), id: 'link-asha', side: 'guardian', other_name: 'Asha', code: null, expires_at: null,
           next_retry_at: step === 'reaching' || step === 'away' ? new Date(Date.now() + 4_000).toISOString() : null,

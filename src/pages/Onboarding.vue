@@ -7,6 +7,9 @@ import { useProfiles } from '@/composables/useProfiles'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { biometricSupported, storeVaultPasswordForBiometric } from '@/composables/useBiometricVault'
 import { useSettleIn } from '@/composables/useMotion'
+import { useWorkspace } from '@/composables/useWorkspace'
+import { WORKSPACE_IDS, WORKSPACES, type WorkspaceId } from '@/workspaces/registry'
+import WorkspaceIcon from '@/components/workspaces/WorkspaceIcon.vue'
 import { useOnboardingLook } from '@/composables/useOnboardingLook'
 import { useArrival } from '@/composables/useArrival'
 import AppPreview from '@/components/settings/AppPreview.vue'
@@ -106,6 +109,7 @@ function checkSuggestion() {
 type Step =
   | 'welcome'
   | 'you'
+  | 'extras'
   | 'look'
   | 'password'
   | 'generating'
@@ -140,19 +144,16 @@ watch(step, () => {
   page.scrollIntoView?.({ block: 'start', behavior: 'instant' })
 }, { flush: 'post' })
 
-// ── Roles & birthdate ───────────────────────────────────────────
-// Everybody is a learner. Instructor and parent are added on top, in any
-// combination, and can be changed later. Learner cannot be unselected —
-// the card is shown checked and does not respond.
-const extraRoles = ref<Set<AccountRole>>(new Set())
-const roles = computed<AccountRole[]>(() => ['learner', ...extraRoles.value])
-const isParent = computed(() => extraRoles.value.has('parent'))
+// ── Workspaces & birthdate ──────────────────────────────────────
+// Learning is always there. The others are optional, in any combination, and
+// can be changed later in Settings.
+const EXTRAS = WORKSPACE_IDS.filter((id) => id !== 'learn')
+const chosenExtras = ref<WorkspaceId[]>([])
+const roles = computed<AccountRole[]>(() => [
+  'learner', ...EXTRAS.filter((id) => chosenExtras.value.includes(id)).flatMap((id) => WORKSPACES[id].role ?? []),
+])
+const isParent = computed(() => chosenExtras.value.includes('family'))
 const birthdate = ref('')
-
-const extras: { id: AccountRole; label: string; icon: string }[] = [
-  { id: 'instructor', label: 'onboarding.you.teach', icon: 'M4 5h16v10H4zM8 19h8M12 15v4M8 9h5M8 12h3' },
-  { id: 'parent', label: 'onboarding.you.guide', icon: 'M9 10a3 3 0 100-6 3 3 0 000 6zM3.5 20v-2A4.5 4.5 0 018 13.5h2A4.5 4.5 0 0114.5 18v2M17 14a2 2 0 100-4 2 2 0 000 4zM17 16.500c2 0 3.500 1.300 3.500 3.500' },
-]
 
 const ageYears = computed<number | null>(() => ageFromBirthdate(birthdate.value))
 const birthdateValid = computed(() => {
@@ -232,7 +233,7 @@ const importWordCountValid = computed(() => {
 
 /** The numbered steps. Making the wallet is a pause in the lock step, not a step. */
 const wizardSteps = computed<Step[]>(() => [
-  'you', 'look', 'password',
+  'you', 'extras', 'look', 'password',
   ...(mode.value === 'create' ? ['backup'] as const : []),
   'goals',
   ...(isParent.value ? ['link-child'] as const : []),
@@ -304,13 +305,14 @@ function startImport() {
   error.value = ''
 }
 
-function toggleRole(role: AccountRole) {
-  if (role === 'learner') return
-  const next = new Set(extraRoles.value)
-  if (next.has(role)) next.delete(role)
-  else next.add(role)
-  extraRoles.value = next
-  error.value = ''
+function toggleExtra(id: WorkspaceId) {
+  chosenExtras.value = chosenExtras.value.includes(id)
+    ? chosenExtras.value.filter((chosen) => chosen !== id)
+    : [...chosenExtras.value, id]
+}
+function skipExtras() {
+  chosenExtras.value = []
+  step.value = 'look'
 }
 
 const nameId = useId()
@@ -350,7 +352,7 @@ function proceedFromYou() {
     return
   }
   checkSuggestion()
-  step.value = 'look'
+  step.value = 'extras'
 }
 
 /** One tap past the look for somebody coming back. Nothing is written, so the
@@ -370,8 +372,10 @@ function goBack() {
   error.value = ''
   if (step.value === 'you') {
     step.value = 'welcome'
-  } else if (step.value === 'look') {
+  } else if (step.value === 'extras') {
     step.value = 'you'
+  } else if (step.value === 'look') {
+    step.value = 'extras'
   } else if (step.value === 'password') {
     password.value = ''
     confirmPassword.value = ''
@@ -403,11 +407,13 @@ async function proceedFromPassword() {
   }
 }
 
-/** The language and look picked before the wallet existed go into its settings. */
+/** The workspaces, language and look picked before the wallet existed go into its settings. */
 let saved = false
 async function saveChoices() {
   saved = true
-  await Promise.all([persistLocaleToProfile(), ...(lookSkipped.value ? [] : [look.persist()])]).catch(() => {})
+  const { add } = useWorkspace()
+  const addExtras = async () => { for (const id of chosenExtras.value) await add(id) }
+  await Promise.allSettled([addExtras(), persistLocaleToProfile(), ...(lookSkipped.value ? [] : [look.persist()])])
 }
 
 async function createWallet() {
@@ -519,7 +525,7 @@ function enterApp() {
     <!-- Top row: where you are, and the way back. -->
     <header class="onb-top">
       <BrandLockup v-if="step === 'welcome'" class="onb-brand" />
-      <button v-if="step === 'you' || step === 'look' || step === 'password'" type="button" class="onb-back pressable" :aria-label="$t('common.actions.back')" @click="goBack">
+      <button v-if="step === 'you' || step === 'extras' || step === 'look' || step === 'password'" type="button" class="onb-back pressable" :aria-label="$t('common.actions.back')" @click="goBack">
         <svg class="rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7" /></svg>
       </button>
       <div v-if="step !== 'welcome'" class="onb-progress">
@@ -589,19 +595,28 @@ function enterApp() {
           </p>
         </div>
 
-        <div class="onb-field">
-          <p :id="`${nameId}-also`" class="onb-label">{{ $t('onboarding.you.also') }}</p>
-          <div class="onb-extras" role="group" :aria-labelledby="`${nameId}-also`">
-            <button v-for="extra in extras" :key="extra.id" type="button" class="onb-extra pressable" role="checkbox" :aria-checked="extraRoles.has(extra.id)" :data-extra="extra.id" @click="toggleRole(extra.id)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="extra.icon" /></svg>
-              <span>{{ $t(extra.label) }}</span>
+        <footer class="onb-foot"><button type="submit" class="onb-cta pressable" data-next>{{ $t('common.actions.continue') }}</button></footer>
+        </div>
+      </form>
+
+      <!-- WORKSPACES -->
+      <form v-else-if="step === 'extras'" class="onb-form" @submit.prevent="step = 'look'">
+        <div class="onb-head">
+          <h1 :id="`${nameId}-extras`" class="onb-h2">{{ $t('onboarding.extras.heading') }}</h1>
+          <p class="onb-sub">{{ $t('onboarding.extras.lead') }}</p>
+        </div>
+        <div class="onb-fields">
+          <div class="grid gap-3" role="group" :aria-labelledby="`${nameId}-extras`">
+            <button v-for="id in EXTRAS" :key="id" type="button" class="onb-extra onb-extra--tall pressable" role="checkbox" :aria-checked="chosenExtras.includes(id)" :data-extra="id" @click="toggleExtra(id)">
+              <WorkspaceIcon :id="id" />
+              <span>{{ $t(WORKSPACES[id].nameKey) }}<small>{{ $t(WORKSPACES[id].descKey) }}</small></span>
               <svg class="onb-extra__tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5L20 6" /></svg>
             </button>
           </div>
-          <p class="onb-note">{{ $t('onboarding.you.alwaysLearn') }}</p>
-        </div>
-
-        <footer class="onb-foot"><button type="submit" class="onb-cta pressable" data-next>{{ $t('common.actions.continue') }}</button></footer>
+          <footer class="onb-foot">
+            <button type="button" class="onb-quiet pressable" data-skip-extras @click="skipExtras">{{ $t('onboarding.extras.skip') }}</button>
+            <button type="submit" class="onb-cta pressable" data-next>{{ $t('common.actions.continue') }}</button>
+          </footer>
         </div>
       </form>
 

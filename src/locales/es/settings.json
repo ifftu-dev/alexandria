@@ -58,6 +58,10 @@
       "assistants": {
         "label": "Acceso de asistentes",
         "desc": "Asistentes de IA externos que pueden leer este perfil"
+      },
+      "workspaces": {
+        "label": "Espacios",
+        "desc": "Aprender, enseñar, familia y contratación"
       }
     }
   },
@@ -162,9 +166,9 @@
       "nav-forward": "Ir adelante",
       "focus-search": "Ir a la búsqueda",
       "switch-profile": "Cambiar de usuario",
-      "toggle-mode": "Cambiar entre modo estudiante e instructor",
       "shortcuts-help": "Mostrar atajos de teclado",
-      "toggle-chat": "Abrir o cerrar el chat"
+      "toggle-chat": "Abrir o cerrar el chat",
+      "next-workspace": "Ir al siguiente espacio"
     },
     "input": {
       "shortcutsSyncNote": "Sincronizado entre tus dispositivos para este perfil.",
@@ -420,7 +424,6 @@
     "sourceDefault": "Predeterminado",
     "sourceProfileSync": "Anulación de perfil · Sincronizado",
     "sourceProfileDevice": "Anulación de perfil · Este dispositivo",
-    "roleBadge": "Rol: {role}",
     "matchingSettings": "Ajustes coincidentes",
     "openSection": "Abrir sección",
     "protectedBadge": "Protegido",
@@ -437,7 +440,6 @@
     "title": "Navegación",
     "subtitle": "Personaliza por separado las pestañas de la barra inferior del móvil y la barra lateral del ordenador. Todos los destinos siguen siendo accesibles. Si la sincronización está activada, los diseños de ordenador se sincronizan con los ordenadores vinculados y los de móvil con los dispositivos móviles vinculados.",
     "deviceScopeNote": "La disposición de navegación se sincroniza por tipo de dispositivo (ordenador o móvil).",
-    "roleContext": "Editando diseño para: {role}",
     "mobileTitle": "Barra inferior móvil",
     "mobileDesc": "Elige entre 3 y 5 pestañas. Más permanece siempre al final para que todos los destinos sigan accesibles. Inicio es opcional.",
     "activeTabs": "Pestañas activas ({count}/5)",
@@ -452,11 +454,8 @@
     "addTab": "Añadir a la barra",
     "removeTab": "Mover a Más",
     "desktopTitle": "Barra lateral y barra superior de escritorio",
-    "desktopDesc": "Reordena u oculta elementos de la barra lateral, controla secciones plegables, fija atajos en la barra superior y elige tu página inicial.",
+    "desktopDesc": "Reordena u oculta elementos de la barra lateral y fija atajos en la barra superior.",
     "sidebarItems": "Destinos de la barra lateral",
-    "sidebarSections": "Secciones de la barra lateral",
-    "sectionTutoring": "Vistas previas de Tutoría",
-    "sectionClassrooms": "Vistas previas de Clases",
     "sectionSkillGraph": "Minimapa de habilidades",
     "showItem": "Mostrar",
     "hideItem": "Ocultar",
@@ -465,19 +464,20 @@
     "topbarDesc": "Fija hasta 4 destinos en la barra superior de escritorio para acceder con un clic.",
     "pinAction": "Fijar",
     "unpinAction": "Fijado",
-    "landingTitle": "Página inicial predeterminada",
-    "landingDesc": "Elige qué se abre en Alexandria al desbloquear este perfil.",
-    "landingAuto": "Automática (predeterminada del rol)",
+    "landingTitle": "Página inicial",
+    "landingDesc": "Elige qué se abre primero en este espacio.",
+    "landingAuto": "Automática",
     "saveChanges": "Guardar diseño",
     "cancelChanges": "Cancelar",
     "undoChanges": "Deshacer último guardado",
-    "resetRoleDefault": "Restablecer al valor del rol",
     "savedBanner": "Diseño de navegación guardado.",
     "unsavedChanges": "Tienes cambios de navegación sin guardar.",
     "saveError": "No se pudo guardar el diseño de navegación: {msg}",
     "dragHandle": "Arrastrar {label}",
     "swapAction": "Intercambiar",
-    "swapHint": "Con 5 pestañas, arrastra un elemento desde Más sobre una pestaña activa para intercambiarlos."
+    "swapHint": "Con 5 pestañas, arrastra un elemento desde Más sobre una pestaña activa para intercambiarlos.",
+    "lockedFirst": "Siempre primero",
+    "resetWorkspace": "Restablecer {name}"
   },
   "appearance": {
     "title": "Apariencia y accesibilidad",
@@ -495,7 +495,8 @@
       "magenta": "Magenta",
       "electric": "Azul eléctrico",
       "orange": "Naranja",
-      "black": "Negro"
+      "black": "Negro",
+      "teal": "Verde azulado"
     },
     "densityLabel": "Densidad de la interfaz",
     "densityHint": "Se aplica solo en este dispositivo.",

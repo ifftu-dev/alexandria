@@ -58,6 +58,10 @@
       "assistants": {
         "label": "Assistant access",
         "desc": "External AI assistants that can read this profile"
+      },
+      "workspaces": {
+        "label": "Workspaces",
+        "desc": "Learn, Teach, Family and Hiring"
       }
     }
   },
@@ -162,9 +166,9 @@
       "nav-forward": "Navigate forward",
       "focus-search": "Focus search",
       "switch-profile": "Switch user",
-      "toggle-mode": "Switch learner/instructor mode",
       "shortcuts-help": "Show keyboard shortcuts",
-      "toggle-chat": "Open or close chat"
+      "toggle-chat": "Open or close chat",
+      "next-workspace": "Go to the next workspace"
     },
     "input": {
       "shortcutsSyncNote": "Synced across your devices for this profile.",
@@ -420,7 +424,6 @@
     "sourceDefault": "Default",
     "sourceProfileSync": "Profile override · Synced",
     "sourceProfileDevice": "Profile override · This device",
-    "roleBadge": "Role: {role}",
     "matchingSettings": "Matching settings",
     "openSection": "Open section",
     "protectedBadge": "Protected",
@@ -437,7 +440,6 @@
     "title": "Navigation",
     "subtitle": "Customize the mobile bottom tabs and desktop sidebar separately. All destinations remain reachable. When sync is enabled, desktop layouts sync with paired desktops and mobile layouts with paired mobile devices.",
     "deviceScopeNote": "Navigation layouts sync by device type (desktop or mobile).",
-    "roleContext": "Editing layout for: {role}",
     "mobileTitle": "Mobile bottom bar",
     "mobileDesc": "Choose 3 to 5 tabs. More always stays last so every destination remains reachable. Home is optional.",
     "activeTabs": "Active tabs ({count}/5)",
@@ -452,11 +454,8 @@
     "addTab": "Add to bar",
     "removeTab": "Move to More",
     "desktopTitle": "Desktop sidebar & top bar",
-    "desktopDesc": "Reorder or hide sidebar items, control collapsible sections, pin shortcuts to the top bar, and pick your landing page.",
+    "desktopDesc": "Reorder or hide sidebar items and pin shortcuts to the top bar.",
     "sidebarItems": "Sidebar destinations",
-    "sidebarSections": "Sidebar sections",
-    "sectionTutoring": "Tutoring previews",
-    "sectionClassrooms": "Class previews",
     "sectionSkillGraph": "Mini Skill Graph",
     "showItem": "Show",
     "hideItem": "Hide",
@@ -465,19 +464,20 @@
     "topbarDesc": "Pin up to 4 destinations to the desktop top bar for one-click access.",
     "pinAction": "Pin",
     "unpinAction": "Pinned",
-    "landingTitle": "Default landing page",
-    "landingDesc": "Choose where Alexandria opens after you unlock this profile.",
-    "landingAuto": "Automatic (role default)",
+    "landingTitle": "Start page",
+    "landingDesc": "Choose what opens first in this workspace.",
+    "landingAuto": "Automatic",
     "saveChanges": "Save layout",
     "cancelChanges": "Cancel",
     "undoChanges": "Undo last save",
-    "resetRoleDefault": "Reset to role default",
     "savedBanner": "Navigation layout saved.",
     "unsavedChanges": "You have unsaved navigation changes.",
     "saveError": "Could not save navigation layout: {msg}",
     "dragHandle": "Drag {label}",
     "swapAction": "Swap",
-    "swapHint": "At 5 tabs, drag an item from More onto an active tab to swap them."
+    "swapHint": "At 5 tabs, drag an item from More onto an active tab to swap them.",
+    "lockedFirst": "Always first",
+    "resetWorkspace": "Reset {name}"
   },
   "appearance": {
     "title": "Appearance & Accessibility",
@@ -495,7 +495,8 @@
       "magenta": "Magenta",
       "electric": "Electric blue",
       "orange": "Orange",
-      "black": "Black"
+      "black": "Black",
+      "teal": "Teal"
     },
     "densityLabel": "Interface density",
     "densityHint": "Applies to this device only.",

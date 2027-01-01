@@ -56,6 +56,7 @@ fn pair_with_a(conn: &Connection) {
         device_id: "dev-desktop-a".into(),
         device_name: Some("Desktop".into()),
         platform: "macos".into(),
+        workspaces: vec![],
     };
     sync::complete_pairing(conn, &code).expect("complete pairing");
 }
@@ -154,9 +155,10 @@ fn customization_sync_merges_both_device_families_and_replicates_resets() {
             r#"{"continue_learning":{"enabled":false}}"#,
         ),
         ("ui.home_card_layout_desktop", "stacked"),
-        ("nav.desktop_layout", r#"{"learner":{"hidden":["goals"]}}"#),
-        ("nav.topbar_pinned", r#"{"learner":["goals"]}"#),
-        ("nav.landing_page_desktop", "/goals"),
+        ("nav.desktop_layout", r#"{"learn":{"hidden":["goals"]}}"#),
+        ("nav.topbar_pinned", r#"{"learn":["goals"]}"#),
+        ("nav.start_pages_desktop", r#"{"learn":"/goals"}"#),
+        ("workspace.accents", r#"{"teach":"rose"}"#),
     ];
     let mobile = [
         ("home.section_order_mobile", r#"["goals","courses"]"#),
@@ -165,8 +167,8 @@ fn customization_sync_merges_both_device_families_and_replicates_resets() {
             r#"{"continue_learning":{"enabled":true}}"#,
         ),
         ("ui.home_card_layout_mobile", "row"),
-        ("nav.mobile_tabs", r#"{"learner":["home","goals","more"]}"#),
-        ("nav.landing_page_mobile", "/skills"),
+        ("nav.mobile_tabs", r#"{"learn":["home","goals","more"]}"#),
+        ("nav.start_pages_mobile", r#"{"learn":"/skills"}"#),
     ];
     for ((key, value), db) in desktop
         .iter()

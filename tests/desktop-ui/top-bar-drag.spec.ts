@@ -155,11 +155,9 @@ for (const theme of ['light', 'dark']) {
     const bar = page.getByRole('banner')
     const button = (name: string | RegExp) => bar.getByRole('button', { name })
     const sidebar = button('Collapse sidebar')
-    const learner = bar.getByRole('radio', { name: 'Learner' })
-    const instructor = bar.getByRole('radio', { name: 'Instructor' })
     const chat = button('Chat')
     await expect(bar).toHaveAccessibleName('')
-    for (const control of [sidebar, button('Open search'), learner, instructor, button('Help and safety'), button(/Notifications/), chat, button(/Current theme/), button(/Account menu/)]) {
+    for (const control of [sidebar, button('Open search'), button('Help and safety'), button(/Notifications/), chat, button(/Current theme/), button(/Account menu/)]) {
       await page.keyboard.press('Tab')
       await expect(control).toBeFocused()
     }
@@ -173,14 +171,12 @@ for (const theme of ['light', 'dark']) {
 
     await sidebar.click()
     await expect(button('Expand sidebar')).toBeVisible()
-    await instructor.click()
-    await expect(instructor).toBeChecked()
-    await learner.click()
-    await expect(learner).toBeChecked()
+    await button('Expand sidebar').click()
+    await page.locator('aside').getByRole('button', { name: 'Goals', exact: true }).click()
     await button('Go back').click()
-    await expect(page).toHaveURL(/#\/instructor$/)
-    await button('Go forward').click()
     await expect(page).toHaveURL(/#\/home$/)
+    await button('Go forward').click()
+    await expect(page).toHaveURL(/#\/goals$/)
     await chat.click()
     await expect(page.getByRole('separator')).toBeVisible()
     await expect(page.locator(enabledRegions)).toHaveCount(1)

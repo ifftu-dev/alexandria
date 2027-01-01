@@ -4,7 +4,6 @@
     "opinions": "Discussions",
     "community": "Community",
     "skills": "Skills",
-    "skillsAndCredentials": "Skills & Credentials",
     "goals": "Goals",
     "dashboard": "Dashboard",
     "myCourses": "My Courses",
@@ -22,11 +21,14 @@
     "opportunities": "Opportunities",
     "planner": "Planner",
     "learn": "Learn",
-    "live": "Live"
+    "live": "Live",
+    "courses": "Courses",
+    "credentials": "Credentials",
+    "skillsAndCredentials": "Skills & Credentials"
   },
   "more": {
     "title": "More",
-    "subtitle": "All destinations and tools available for your current role.",
+    "subtitle": "Everything else you can open from here.",
     "featured": "Explore & Community",
     "destinations": "Other destinations",
     "accountAndTools": "Account & Tools",
@@ -83,13 +85,6 @@
     "ended": "Ended",
     "cancelled": "Cancelled"
   },
-  "mode": {
-    "ariaLabel": "Active mode",
-    "learner": "Learner",
-    "instructor": "Instructor",
-    "learnerHint": "Learner mode — take courses and earn credentials",
-    "instructorHint": "Instructor mode — build courses and review work"
-  },
   "topbar": {
     "expandSidebar": "Expand sidebar",
     "collapseSidebar": "Collapse sidebar",
@@ -99,10 +94,6 @@
     "openSearch": "Open search",
     "searchPlaceholder": "Search skills, courses, community groups…",
     "alpha": "Alpha",
-    "instructorMode": "Instructor Mode",
-    "instructorModeHint": "You are in instructor mode — building and reviewing, not learning",
-    "guardian": "Guardian",
-    "guardianHint": "Guardian account — overseeing your children's learning",
     "searchOrAsk": "Search or ask anything"
   },
   "prerelease": {

@@ -12,7 +12,7 @@ const THEMES = ['light', 'dark'] as const
 async function open(page: Page, path: string, { viewport = DESKTOP, theme = 'light', data = 'full' }: { viewport?: { width: number; height: number }; theme?: 'light' | 'dark'; data?: 'full' | 'empty' } = {}) {
   await page.setViewportSize(viewport)
   await page.emulateMedia({ colorScheme: theme })
-  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=en&theme=${theme}&mode=learner&call=off&skills=${data}&path=${encodeURIComponent(path)}`)
+  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=en&theme=${theme}&workspace=learn&call=off&skills=${data}&path=${encodeURIComponent(path)}`)
   await expect(page.getByRole('main').first()).toBeVisible()
   await expect.poll(() => page.locator('html').evaluate(el => el.classList.contains('dark'))).toBe(theme === 'dark')
 }

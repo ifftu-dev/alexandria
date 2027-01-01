@@ -1,0 +1,65 @@
+{
+  "title": "Workspaces",
+  "menuLabel": "Workspaces and menu",
+  "add": "Add a workspace",
+  "addDesc": "Teach, guide a child or hire",
+  "addNamed": "Add {name}",
+  "waiting": "nothing waiting | {count} waiting | {count} waiting",
+  "changeFailed": "That change couldn’t be saved. Please try again.",
+  "learn": {
+    "name": "Learn",
+    "desc": "Courses, live sessions, goals, skills and credentials"
+  },
+  "teach": {
+    "name": "Teach",
+    "desc": "Make courses, run classes and review work"
+  },
+  "family": {
+    "name": "Family",
+    "desc": "Follow your children’s learning and plan the week"
+  },
+  "hiring": {
+    "name": "Hiring",
+    "desc": "Run interviews and review candidates"
+  },
+  "offer": {
+    "title": "Keep {name} in your menu?",
+    "body": "This screen is part of {name}. You can use it either way.",
+    "decline": "No thanks"
+  },
+  "unavailable": {
+    "title": "This screen is part of {name}",
+    "author": "Add {name} to make courses and tutorials here.",
+    "teach": "Add {name} to review work and run classes here.",
+    "family": "Add {name} to link a child and follow their learning here."
+  },
+  "pending": {
+    "submissions": "no submissions to review | {count} submission to review | {count} submissions to review",
+    "joinRequests": "no requests to join a class | {count} request to join a class | {count} requests to join a class",
+    "childRequests": "no requests from your children | {count} request from your children | {count} requests from your children",
+    "interviews": "no open interviews | {count} open interview | {count} open interviews"
+  },
+  "settings": {
+    "intro": "Add what you use. Your work is kept if you remove a workspace.",
+    "note": "Which workspaces you have is set on each device. Their highlights and menus follow you to all your devices.",
+    "customize": "Customize",
+    "customizeNamed": "Customize {name}",
+    "alwaysOn": "Always on",
+    "back": "All workspaces",
+    "pointer": "Menus, tabs and start page for each workspace",
+    "highlightPointer": "Each workspace has its own, in Workspaces"
+  },
+  "remove": {
+    "title": "Remove {name} from this device?",
+    "confirm": "Remove",
+    "open": "Open",
+    "teach": "You’ll still be notified about new work. Your courses, classes and drafts are kept, and learners can keep using them.",
+    "family": "You’ll still be notified when a child needs you. Linked children and the family plan are kept.",
+    "hiring": "You’ll still be notified about interviews, and can open them from the notification. They are all kept."
+  },
+  "pairing": {
+    "title": "Add your workspaces here too?",
+    "body": "Your other device has these. Choose what you want on this one. Later changes stay on the device you make them on.",
+    "confirm": "Done"
+  }
+}

@@ -125,7 +125,7 @@ const DEFAULT_SHORTCUTS: Record<string, { label: string; keys: KeyCombo }> = {
   'nav-forward': { label: 'Navigate forward', keys: combo(']') },
   'focus-search': { label: 'Focus search (no modifier)', keys: combo('/', false) },
   'switch-profile': { label: 'Switch user', keys: combo('u', true, true) },
-  'toggle-mode': { label: 'Switch learner/instructor mode', keys: combo('m', true, true) },
+  'next-workspace': { label: 'Next workspace', keys: combo('m', true, true) },
   // `shift: true` is not decoration — on most layouts "?" is Shift+"/", so
   // the event arrives with shiftKey set and key "?". A combo without it would
   // never match. `formatCombo` hides the redundant ⇧ when rendering.

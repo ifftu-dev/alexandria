@@ -96,7 +96,6 @@ test('phone Home edits appearance, language, landing, study preferences, and ges
   await dialog.getByRole('tab', { name: 'Appearance' }).click()
   await pickOption(dialog.getByTestId('appearance-theme-dark'))
   await expect(page.locator('html')).toHaveClass(/dark/)
-  await pickOption(dialog.getByTestId('appearance-accent-rose'))
   await pickOption(dialog.getByTestId('appearance-density-compact'))
   await pickOption(dialog.getByTestId('appearance-font-xl'))
   await pickOption(dialog.getByTestId('appearance-progress-accent'))
@@ -138,9 +137,8 @@ test('phone Home edits appearance, language, landing, study preferences, and ges
 
   await expect.poll(() => savedSettings(page)).toMatchObject({
     'ui.home_card_layout_mobile': 'stacked',
-    'nav.landing_page_mobile': '/home',
+    'nav.start_pages_mobile': '{"learn":"/home"}',
     'ui.theme': 'dark',
-    'ui.accent': 'rose',
     'ui.density': 'compact',
     'ui.font_scale': 'xl',
     'ui.cover_progress_color': 'accent',
@@ -164,7 +162,7 @@ test('phone Home edits appearance, language, landing, study preferences, and ges
     'input.touch_gesture_bindings': '{"two-finger-swipe-up":"nav-back"}',
     'user.language': 'ur',
   })
-  expect((await savedSettings(page))['nav.landing_page_desktop']).toBeUndefined()
+  expect((await savedSettings(page))['nav.start_pages_desktop']).toBeUndefined()
   expect((await savedSettings(page))['ui.home_card_layout_desktop']).toBeUndefined()
 })
 
@@ -179,8 +177,8 @@ test('desktop Home edits sidebar, pins, landing and keyboard through accessible 
   await panel.getByTestId('nav-landing-select').selectOption('/home')
   await panel.getByTestId('nav-save-btn').click()
   await expect(panel.getByTestId('nav-landing-select')).toHaveValue('/home')
-  await expect.poll(() => savedSettings(page)).toMatchObject({ 'nav.landing_page_desktop': '/home' })
-  expect((await savedSettings(page))['nav.landing_page_mobile']).toBeUndefined()
+  await expect.poll(() => savedSettings(page)).toMatchObject({ 'nav.start_pages_desktop': '{"learn":"/home"}' })
+  expect((await savedSettings(page))['nav.start_pages_mobile']).toBeUndefined()
 
   await dialog.getByRole('tab', { name: 'Navigation' }).press('End')
   const input = dialog.getByRole('tab', { name: /Touch gestures/ })

@@ -10,8 +10,6 @@ import { getVersion } from '@tauri-apps/api/app'
 import { AppBadge } from '@/components/ui'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import ShortcutsHelpModal from '@/components/layout/ShortcutsHelpModal.vue'
-import ModeSwitcher from '@/components/layout/ModeSwitcher.vue'
-import { useMode } from '@/composables/useMode'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useTheme } from '@/composables/useTheme'
 import { useP2P } from '@/composables/useP2P'
@@ -37,11 +35,11 @@ const emit = defineEmits<{ toggleSidebar: []; tour: [] }>()
 
 const router = useRouter()
 const route = useRoute()
-const { mobileTabs, topBarPinned } = useNavigationLayout()
+const { mobileTabs, topBarPinned, added, current: workspace, open: openWorkspace, startPath } = useNavigationLayout()
 const tab = computed(() =>
   mobileTabs.value.find((item) => route.path.replace(/\/$/, '') === item.path.split('?')[0]),
 )
-// Home is the app's root in every mode, even when a mode's tab bar leaves it out.
+// Home is the app's root, even where a tab bar leaves it out.
 const atRoot = computed(() => !!tab.value || route.path === '/home')
 const phone = usePhoneShell()
 const phonePage = usePhoneTopBar()
@@ -65,7 +63,6 @@ watch(() => route.path, () => {
 const { theme, setTheme } = useTheme()
 const { status: p2pStatus, startPolling } = useP2P()
 const { displayName, lockProfile, activeProfile } = useProfiles()
-const { isInstructorMode, isGuardianMode, toggleMode, canSwitchModes } = useMode()
 const { refreshAccountStatus } = useAccountStatus()
 const { isMobilePlatform, isMac, platform } = usePlatform()
 const omniSearch = useOmniSearch()
@@ -219,8 +216,11 @@ registerAction('switch-profile', () => {
   handleSwitchProfile()
 })
 
-registerAction('toggle-mode', () => {
-  if (canSwitchModes.value) void toggleMode()
+registerAction('next-workspace', () => {
+  const next = added.value[(added.value.indexOf(workspace.value) + 1) % added.value.length]
+  if (!next || next === workspace.value) return
+  openWorkspace(next)
+  void router.push(startPath(next))
 })
 
 // Pre-release marker. Label is a static stage flag; the exact version is
@@ -317,24 +317,6 @@ const ownDot = computed(() => {
         :class="{ 'phone-title--root': atRoot }"
         :title="phoneTitle"
       >{{ phoneTitle }}</h1>
-
-      <!-- Unmissable surface indicator: which hat is the user wearing? -->
-      <AppBadge
-        v-if="isInstructorMode"
-        variant="governance"
-        class="topbar-mode-badge"
-        :title="$t('nav.topbar.instructorModeHint')"
-      >
-        <span class="hidden md:inline">{{ $t('nav.topbar.instructorMode') }}</span>
-        <span class="md:hidden">{{ $t('nav.mode.instructor') }}</span>
-      </AppBadge>
-      <AppBadge
-        v-else-if="isGuardianMode"
-        class="topbar-mode-badge topbar-mode-badge--guardian"
-        :title="$t('nav.topbar.guardianHint')"
-      >
-        {{ $t('nav.topbar.guardian') }}
-      </AppBadge>
     </div>
 
     <!-- Center: Omni-search trigger -->
@@ -354,7 +336,7 @@ const ownDot = computed(() => {
       </button>
     </div>
 
-    <!-- Right: pinned shortcuts + mode switch + P2P + theme + avatar -->
+    <!-- Right: pinned shortcuts + P2P + theme + avatar -->
     <div class="topbar-right">
       <div v-if="topBarPinned.length > 0" class="hidden lg:flex items-center gap-1" data-testid="topbar-pinned">
         <button
@@ -368,15 +350,6 @@ const ownDot = computed(() => {
         >
           <span class="max-w-24 truncate">{{ t(pin.mobileLabelKey ?? pin.labelKey) }}</span>
         </button>
-      </div>
-
-      <!-- Learner ⇄ Instructor switch (instructor accounts only).
-           The utility sits on a plain wrapper: the component's own scoped
-           `.mode-switcher[data-v-…] { display: flex }` outranks `hidden`, so on
-           the component itself the class did nothing and the bar overflowed a
-           phone-width window. -->
-      <div class="hidden md:flex" data-tour="mode-switch">
-        <ModeSwitcher />
       </div>
 
       <!-- Connection status — hidden on mobile -->
@@ -488,7 +461,6 @@ const ownDot = computed(() => {
         <button
           ref="userMenuButton"
           class="user-avatar-btn relative flex h-8 w-8 items-center justify-center rounded-full"
-          :class="isInstructorMode ? 'user-avatar-btn--instructor' : isGuardianMode ? 'user-avatar-btn--guardian' : ''"
           :aria-label="$t('nav.userMenu.ariaLabel', { name: displayName || $t('nav.userMenu.defaultName') })"
           data-tour="profile-menu"
           aria-haspopup="true"
@@ -544,10 +516,6 @@ const ownDot = computed(() => {
                 <path d="m9 6 6 6-6 6" />
               </svg>
             </button>
-            <div v-if="canSwitchModes" class="account-modes flex justify-center md:hidden" @click="userMenuOpen = false">
-              <ModeSwitcher />
-            </div>
-
             <div class="account-divider" role="separator" />
 
             <button class="account-row" @click="navigateFromMenu('/activity-log')">
@@ -688,21 +656,6 @@ const ownDot = computed(() => {
   letter-spacing: 0.02em;
   text-transform: uppercase;
   cursor: default;
-}
-
-.topbar-mode-badge {
-  margin-inline-start: 0.375rem;
-  padding: 0.0625rem 0.4375rem;
-  font-size: 0.6875rem;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  cursor: default;
-  white-space: nowrap;
-}
-
-.topbar-mode-badge--guardian {
-  background: color-mix(in srgb, var(--mode-guardian-accent) 15%, transparent);
-  color: var(--mode-guardian-accent);
 }
 
 .topbar-right {
@@ -868,10 +821,6 @@ const ownDot = computed(() => {
 .account-divider {
   margin: 0.375rem 0.375rem;
   border-top: 1px solid var(--app-border);
-}
-
-.account-modes {
-  padding: 0.375rem 0.25rem 0.125rem;
 }
 
 .account-footer {
@@ -1077,15 +1026,6 @@ const ownDot = computed(() => {
   line-height: var(--display-leading, 1.35);
 }
 .topbar--phone .phone-title--root { padding-inline-start: 12px; font-size: 1.3125rem; }
-/* Phones give the title the full row; the avatar ring and the menu's
-   role switch show which mode is active. */
-.topbar--phone .topbar-mode-badge { display: none; }
-.topbar--phone .user-avatar-btn--instructor .profile-avatar {
-  box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--app-governance);
-}
-.topbar--phone .user-avatar-btn--guardian .profile-avatar {
-  box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--mode-guardian-accent);
-}
 .topbar--phone .topbar-right { gap: 0; }
 .topbar--phone .desktop-control, .topbar--phone .topbar-search-placeholder, .topbar--phone .topbar-search-kbd { display: none; }
 .topbar--phone .phone-control { display: flex; }
@@ -1106,10 +1046,9 @@ const ownDot = computed(() => {
 .topbar--phone .topbar-search-icon, .topbar--phone .topbar-bell > svg, .topbar--phone .phone-control > svg { width: 20px; height: 20px; }
 .topbar--phone .topbar-bell-count { top: 4px; }
 
-/* Narrow desktop window: the mode switcher already names the mode, and the
-   bottom bar the connection, so search keeps its room. */
+/* Narrow desktop window: the bottom bar names the connection, so search keeps its room. */
 @media (48rem <= width < 64rem) {
-  .topbar-mode-badge, .topbar-search-kbd { display: none; }
+  .topbar-search-kbd { display: none; }
   .topbar-connection-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .topbar-search-placeholder { padding-inline-end: 0.625rem; }
 }

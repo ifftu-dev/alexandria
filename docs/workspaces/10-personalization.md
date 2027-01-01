@@ -1,6 +1,6 @@
 # 10 Personalization per workspace
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/workspaces-spec.md
@@ -15,8 +15,8 @@ Spec: Decision 8.
 
 ## Acceptance criteria
 
-- [ ] Test: changing Teach's colour leaves Learn's alone, and both reach a second device.
-- [ ] Reset restores one workspace's defaults without touching the others.
+- [x] Test: changing Teach's colour leaves Learn's alone, and both reach a second device.
+- [x] Reset restores one workspace's defaults without touching the others.
 
 ## Pointers
 

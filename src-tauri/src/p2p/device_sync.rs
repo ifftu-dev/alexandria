@@ -34,6 +34,17 @@ pub struct PairingHandshake {
     pub device_name: Option<String>,
     /// Acceptor's platform.
     pub platform: String,
+    /// Workspaces the acceptor shows, offered to the initiator.
+    #[serde(default)]
+    pub workspaces: Vec<String>,
+}
+
+/// What a newly paired device shows, so this one can offer the same. Offering
+/// is all it is for: nothing is added until the person says so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairedDevice {
+    pub platform: String,
+    pub workspaces: Vec<String>,
 }
 
 /// Inbound sync request: the sender's sealed payload plus the metadata
@@ -72,6 +83,8 @@ pub struct HandledSync {
     /// Empty unless the payload was applied. The caller reacts to these
     /// once the handler's transaction has committed.
     pub settings: Vec<String>,
+    /// Set when this request completed a pairing this device started.
+    pub paired: Option<PairedDevice>,
 }
 
 impl From<SyncResponse> for HandledSync {
@@ -79,6 +92,7 @@ impl From<SyncResponse> for HandledSync {
         Self {
             response,
             settings: Vec::new(),
+            paired: None,
         }
     }
 }
@@ -98,10 +112,10 @@ pub fn handle_sync_request(conn: &Connection, peer_id: &str, req: &SyncRequest) 
     //     If we don't yet, this may be the acceptor's first contact:
     //     a valid pairing handshake (proving possession of a code we
     //     generated) completes the pair using that code's key.
-    let key = match sync::get_pair_key(conn, peer_id) {
-        Ok(Some(k)) => k,
+    let (key, paired) = match sync::get_pair_key(conn, peer_id) {
+        Ok(Some(k)) => (k, None),
         Ok(None) => match complete_inbound_pairing(conn, peer_id, req) {
-            Ok(Some(k)) => k,
+            Ok(Some((k, device))) => (k, Some(device)),
             Ok(None) => return SyncResponse::Unauthorized.into(),
             Err(e) => return SyncResponse::Error(e).into(),
         },
@@ -129,20 +143,21 @@ pub fn handle_sync_request(conn: &Connection, peer_id: &str, req: &SyncRequest) 
         Ok(sealed) => HandledSync {
             response: SyncResponse::Ok { sealed, merged },
             settings: applied.settings,
+            paired,
         },
         Err(e) => SyncResponse::Error(format!("seal: {e}")).into(),
     }
 }
 
 /// Complete the initiator side of a pairing on the acceptor's first
-/// contact. Returns the now-shared key on success, or `None` if there
+/// contact. Returns the now-shared key and the new device on success, or `None` if there
 /// is no valid pairing handshake to honour. The stake-address match
 /// has already been verified by the caller.
 fn complete_inbound_pairing(
     conn: &Connection,
     peer_id: &str,
     req: &SyncRequest,
-) -> Result<Option<[u8; 32]>, String> {
+) -> Result<Option<([u8; 32], PairedDevice)>, String> {
     let Some(handshake) = req.pairing.as_ref() else {
         return Ok(None);
     };
@@ -161,9 +176,14 @@ fn complete_inbound_pairing(
         device_id: req.device_id.clone(),
         device_name: handshake.device_name.clone(),
         platform: handshake.platform.clone(),
+        workspaces: vec![],
     };
     sync::complete_pairing(conn, &code)?;
-    Ok(Some(key))
+    let device = PairedDevice {
+        platform: handshake.platform.clone(),
+        workspaces: handshake.workspaces.clone(),
+    };
+    Ok(Some((key, device)))
 }
 
 #[cfg(test)]
@@ -190,6 +210,7 @@ mod tests {
             device_id: "dev-remote".into(),
             device_name: Some("Phone".into()),
             platform: "android".into(),
+            workspaces: vec![],
         };
         sync::complete_pairing(conn, &code).unwrap();
     }
@@ -355,9 +376,19 @@ mod tests {
                 code_hash: code_hash.into(),
                 device_name: Some("Acceptor".into()),
                 platform: "ios".into(),
+                workspaces: vec!["teach".into()],
             }),
         };
-        let resp = handle_sync_request(db.conn(), "12D3KooWAcceptor", &req).response;
+        let handled = handle_sync_request(db.conn(), "12D3KooWAcceptor", &req);
+        assert_eq!(
+            handled.paired,
+            Some(PairedDevice {
+                platform: "ios".into(),
+                workspaces: vec!["teach".into()],
+            }),
+            "the device that made the code learns what the other one shows"
+        );
+        let resp = handled.response;
         assert!(matches!(resp, SyncResponse::Ok { .. }), "got {resp:?}");
 
         // The acceptor is now a stored paired device with the shared key.
@@ -369,6 +400,7 @@ mod tests {
                 code_hash: code_hash.into(),
                 device_name: None,
                 platform: "ios".into(),
+                workspaces: vec![],
             }),
             ..req.clone()
         };
