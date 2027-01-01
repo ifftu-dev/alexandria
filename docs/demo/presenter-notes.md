@@ -12,7 +12,7 @@ troubleshooting are in the [runbook](runbook.md).
 
 Courses appear under **Teach → My Courses** or **Courses**. To run a draft: **Review → Preview → Prepare and enroll → Continue learning**. Seeded discussion prompts and **Proposals** (one proposal-style draft per bundled subject field, with the field preselected) are local drafts: **Open draft**, edit, then publish with an accepted topic credential. There is no proposal, ballot or tally table to seed; governance is the pinned demo genesis only.
 
-**Content tour:** Discussions → pick a thread. Teach → My Courses → **Algorithm Essentials — Video Lab** or **Web Foundations — Video Lab** (four videos plus transcripts each). Classroom templates appear in the sidebar. All 15 clips are local. Hover a long sidebar name to pause just that item and reveal its full title.
+**Content tour:** Discussions → pick a thread. Teach → My Courses → **Algorithm Essentials — Video Lab** or **Web Foundations — Video Lab** (four videos plus transcripts each). Classroom templates appear in the sidebar. Open each video lesson once beforehand: in a release build, a clip downloads the first time. Hover a long sidebar name to pause just that item and reveal its full title.
 
 ## Community and live rooms
 

@@ -42,3 +42,4 @@ Deviations:
 
 - The index is built by a small shared crate rather than inside `build.rs`, so the release job stages exactly the files the binary indexes without building the app.
 - Only the desktop release uploads the screen files. A mobile-only release run (TestFlight first) gets them when the desktop release runs for the same tag.
+- Renamed since: `plugin_file_origins` is now `release_file_origins`, because example course videos use it too.

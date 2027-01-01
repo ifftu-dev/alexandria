@@ -291,12 +291,15 @@ All clips are H.264 MP4 except `ov_piano_hand_webm`, which is VP9 WebM; the
 lesson before it plays the same clip as MP4 for devices that cannot decode
 WebM. To change a clip, edit its entry and run
 `node scripts/generate-open-videos.mjs [video-id ...]` (needs FFmpeg with
-libx264 and libvpx-vp9). A new clip also needs its id in the `media!` list in
-`src-tauri/src/commands/demo_resources.rs`.
+libx264 and libvpx-vp9). The build indexes
+every clip in `demo-world/content/videos`, so a new one needs no other entry.
 
-Seeding a course copies only its own videos into the profile's content store
-and pins them for offline playback. Peers who open a published copy fetch the
-videos by content hash.
+A release build does not carry the videos. Each one downloads when its lesson
+first opens, which needs a connection, then plays offline. Open every video
+lesson once before a demo without a network. Development builds copy a seeded
+course's videos from `demo-world/content/videos` instead. Publishing a course
+fetches any it still lacks, and peers fetch the videos of a published copy by
+content hash.
 Course thumbnails are backfilled on unlock only when both thumbnail fields are
 empty.
 
