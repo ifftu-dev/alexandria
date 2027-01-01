@@ -100,9 +100,10 @@ fingerprint in `assetlinks.json`. Both halves have to be right:
   manual dispatch) and copy the `SHA256:` line into the website's
   `assetlinks.json`. Locally, `keytool -list -v -keystore <release.jks> -alias
   <alias>` gives the same value.
-- **The artifact.** Release builds sign from `keystore.properties`, which CI
-  writes from that secret (`.github/workflows/mobile-shared.yml`) and
-  `gen/android/app/build.gradle.kts` reads. Releases up to and including
+- **The artifact.** Gradle leaves the release build unsigned.
+  `scripts/ci/sign-android.sh` then signs it with that secret's key and fails
+  unless the certificate is the published one. If the key changes, update
+  `CERT_SHA256` in `.github/workflows/mobile-shared.yml` too. Releases up to and including
   `v0.4.5-alpha` predate that wiring and are **unsigned** — they cannot install
   on a device and no https link can verify against them. Links verify only
   against builds cut after it.

@@ -1,7 +1,7 @@
 # Releasing Alexandria
 
 Status: live
-Updated: 2026-12-25
+Updated: 2027-01-01
 
 How the CI/CD workflows are laid out, how to cut a release, and the secrets
 they need.
@@ -83,7 +83,10 @@ Either workflow can run alone or again. To ship to TestFlight first, cancel the
 desktop run and re-run it later; the release stays a prerelease until then.
 
 If a build fails, the prerelease stays public without all its installers.
-Re-run the failed workflow to complete it. Delete the release only if no store
+Re-run the failed workflow to complete it: **Re-run failed jobs** and **Re-run
+all jobs** both work. A run for some platforms keeps the others in
+`latest.json` if their installers are still on the release, are of this
+version, and both signatures verify. Delete the release only if no store
 build of that tag was uploaded, because those builds download their screens
 from it.
 
@@ -122,7 +125,7 @@ size or a compiler-sensitive change before tagging.
 | macOS | Ad-hoc signed (`-`), not notarized, no updater archive | Developer ID signed and notarized, signed updater archive |
 | Windows | Unsigned installer | Authenticode-signed when `WINDOWS_CERTIFICATE` is set |
 | Linux | No updater signatures | Updater signatures on the AppImage and `.deb` |
-| Android | Throwaway keystore generated on the runner | `ANDROID_KEYSTORE`. The run fails if a signing secret is missing |
+| Android | Signed after the build with a throwaway key made on the runner | Signed after the build with `ANDROID_KEYSTORE`. The run fails if a signing secret is missing |
 | iOS | `debugging` (default): unsigned simulator build. `release-testing` and `app-store-connect`: distribution-signed, never uploaded | Distribution-signed. `app-store-connect` (default) also uploads to TestFlight |
 
 Validation desktop builds use a config with updater artifacts switched off
@@ -252,6 +255,27 @@ that it survives startup. See [Desktop UI validation](desktop-ui-validation.md)
 for commands, coverage limits, the native VM checklist, and the Omarchy
 AppImage workaround.
 
+### Pinned build inputs
+
+What a release build downloads outside the lockfiles is fixed to exact bytes
+or an exact version, apart from the last item below.
+`scripts/test_release_inputs.py` checks the workflows for it.
+
+- [`scripts/ci/release_inputs.py`](../scripts/ci/release_inputs.py) lists the
+  downloaded files with their SHA-256: FFmpeg for Windows, libsodium and the
+  AppImage tools. To move one to a new version, change its address and hash
+  together.
+- [`scripts/ci/setup_libsodium.py`](../scripts/ci/setup_libsodium.py) prepares
+  libsodium for every desktop build.
+- App Store Connect tools install from
+  `scripts/ci/store-requirements.txt`, with hashes.
+- The Gradle distribution has a checksum in `gradle-wrapper.properties`.
+  Firebase for iOS and the Java version are exact.
+- Homebrew and apt packages and the runner images follow their publishers.
+
+Signing steps run after everything is compiled. The exception is iOS, where
+Xcode compiles and signs in one command.
+
 ### Cost controls
 
 - CI uses change detection to skip Rust work for frontend-only changes and
@@ -334,12 +358,13 @@ invalid.
 3. Store the printed `slhdsa-sha2-192s-sk1:...` secret key in the repository
    CI secret `ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY`.
 4. During `Release (Desktop)`, `desktop-shared.yml` runs a preflight
-   `alexandria-update-sign check-key` + sign/verify check before building, and
-   the `finalize` job signs each final release artifact with
-   `alexandria-update-sign sign <artifact> --out <artifact>.slhdsa.sig`,
-   verifies it against `PINNED_UPDATE_PUBLIC_KEY`, and uploads
-   `<artifact>.slhdsa.sig` alongside the artifact and its minisign `.sig`
-   before publishing `latest.json`.
+   `alexandria-update-sign check-key` + sign/verify check before building. The
+   `finalize` job then runs
+   [`scripts/ci/updater_manifest.py`](../scripts/ci/updater_manifest.py). It
+   takes the installers from this run's own build jobs, and checks that the
+   release serves the same bytes, that the minisign signature verifies and that
+   they are of this version. It then adds `<artifact>.slhdsa.sig`, verifies it
+   against `PINNED_UPDATE_PUBLIC_KEY`, and writes `latest.json`.
 
 ### iOS code signing (manual)
 
