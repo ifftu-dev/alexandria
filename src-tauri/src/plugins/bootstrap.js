@@ -6,10 +6,9 @@
 // parent frame sends once the iframe has loaded.
 //
 // Hardening notes:
-// - Deletes `window.__TAURI__` and any Tauri globals before the plugin's
-//   own scripts run. This is the PRIMARY barrier keeping untrusted plugin code
-//   away from backend IPC (the iframe uses `allow-same-origin`, so the origin
-//   itself is not the boundary — see PluginIframe.vue's security contract).
+// - A plugin frame has no backend commands: the app gives the command bridge
+//   and its key to its own page only (src/command_gate.rs). Deleting the Tauri
+//   globals below is tidiness on top of that, not the boundary.
 // - Rejects messages whose api_version doesn't match. New host versions
 //   will add optional fields, never break old plugins.
 // - Freezes `window.alex` after setup so a hostile plugin script can't
@@ -32,7 +31,7 @@
     diag('window error: ' + (e.message || 'unknown') + ' at ' + (e.filename || '?') + ':' + e.lineno);
   });
 
-  // -- Scrub Tauri globals (belt-and-suspenders; sandbox already blocks them).
+  // -- Scrub Tauri globals (belt-and-suspenders; see the header).
   try { delete window.__TAURI__; } catch (_) {}
   try { delete window.__TAURI_INTERNALS__; } catch (_) {}
   try { delete window.__TAURI_METADATA__; } catch (_) {}

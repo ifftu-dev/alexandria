@@ -25,7 +25,7 @@ Status: research snapshot; no application changes. Code was read, not run: every
 - So Windows and Linux keep the native title bar and show the in-app top bar beneath it. macOS has no visible title bar: the web page runs to the top edge with the traffic lights floating over it.
 - No Rust code builds or restyles the main window, and no vibrancy or overlay plugin is used. The one secondary window is the cmi5 unit window (`src-tauri/src/commands/package_cmi5.rs:107-120`): default native decorations, external content, and outside the capability below.
 - `src-tauri/capabilities/default.json:5-11` grants `core:default` and `core:window:allow-start-dragging` to `main` only.
-- Pinned versions (`Cargo.lock`): tauri 2.11.5, tauri-runtime-wry 2.11.4, wry 0.55.1, tao 0.35.3. tao is the in-tree copy under `patches/tao` (`Cargo.toml:119`); its drag code is unmodified upstream code.
+- Pinned versions (`Cargo.lock`): tauri 2.11.5, tauri-runtime-wry 2.11.4, wry 0.55.1, tao 0.35.3. tao is the in-tree copy under `patches/tao` (`Cargo.toml:119`); its drag code is unmodified upstream code. wry is the in-tree copy under `patches/wry`; its drag code is unmodified too.
 
 ### Every drag mechanism in the frontend
 

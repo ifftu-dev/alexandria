@@ -10,6 +10,7 @@ pub mod cardano;
 pub mod classroom;
 pub mod clock;
 pub mod cloud;
+pub mod command_gate;
 pub mod commands;
 pub mod content_store;
 pub mod council;
@@ -890,6 +891,9 @@ pub fn run() {
         fn exit(&self, _span: &tracing::span::Id) {}
     }
     tracing::subscriber::set_global_default(TracingToLog).ok();
+
+    let context = app_context();
+    let gate = command_gate::CommandGate::new(context.config());
 
     let builder = tauri::Builder::default().on_window_event(|window, event| {
         use tauri::Emitter;
@@ -1781,12 +1785,11 @@ pub fn run() {
             let plugins_dir = match ctx.app_handle().state::<AppState>().plugins_dir() {
                 Ok(p) => p,
                 Err(_) => {
-                    // No profile unlocked — refuse the asset request so the
-                    // webview falls back to its standard error page.
-                    return tauri::http::Response::builder()
-                        .status(tauri::http::StatusCode::NOT_FOUND)
-                        .body(b"no active profile".to_vec())
-                        .expect("static response is well-formed");
+                    // No profile unlocked — refuse the asset request.
+                    return plugins::asset_protocol::error_response(
+                        tauri::http::StatusCode::NOT_FOUND,
+                        "no active profile",
+                    );
                 }
             };
             plugins::asset_protocol::handle(&plugins_dir, request)
@@ -1812,7 +1815,17 @@ pub fn run() {
                 });
             },
         )
-        .invoke_handler(tauri::generate_handler![
+        // Commands answer the app's own page in the main window only.
+        .invoke_system(gate.bridge_script())
+        .on_page_load({
+            let gate = gate.clone();
+            move |webview, payload| {
+                if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                    gate.page_started(webview.label(), payload.url());
+                }
+            }
+        })
+        .invoke_handler(gate.guard(tauri::generate_handler![
             commands::personhood_lab::personhood_lab_status,
             commands::personhood_lab::personhood_lab_action,
             commands::personhood_receipts::personhood_receipt_prepare,
@@ -2621,7 +2634,12 @@ pub fn run() {
             // P2P plugin discovery. Committee attestation remains disabled
             // until the replacement certificate protocol lands.
             commands::plugins::plugin_browse_catalog,
-        ])
-        .run(tauri::generate_context!())
+        ]))
+        .run(context)
         .expect("error while running tauri application");
+}
+
+/// The app's configuration, assets, permission manifest and capabilities.
+fn app_context<R: tauri::Runtime>() -> tauri::Context<R> {
+    tauri::generate_context!()
 }

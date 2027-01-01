@@ -779,6 +779,13 @@ counts do not equal the command surface. The table below is a non-exhaustive
 sample of command modules; inspect `lib.rs` for the authoritative registration
 list.
 
+Only the app's own page in the `main` window may call these handlers. The bridge
+script sets itself up only in that page, a permission manifest generated from
+`generate_handler!` is granted to that window only, and a gate in front of the
+handlers checks the window, its page and the request's origin
+(`src-tauri/src/command_gate.rs`). Plugins, packages and the cmi5 unit window
+work through message channels and native events instead.
+
 | Module | Commands | Examples |
 |--------|----------|---------|
 | classroom | 24 | `classroom_create`, `classroom_approve_member`, `classroom_send_message`, `classroom_start_call` |

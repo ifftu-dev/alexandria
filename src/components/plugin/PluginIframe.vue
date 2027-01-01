@@ -22,9 +22,9 @@
  *        (no network of any kind), `default-src`/`script-src` limited to this
  *        plugin's own `plugin://<cid>` origin (no cross-plugin loads),
  *        `object-src`/`base-uri 'none'`, nonce'd bootstrap;
- *      · `bootstrap.js` deletes `__TAURI__`/`__TAURI_INTERNALS__` before plugin
- *        scripts run, and the Tauri capability ACL is scoped to window `main`,
- *        so plugin code cannot reach backend IPC;
+ *      · backend commands answer the app's own page only: the command bridge
+ *        and its key are never set up in a frame, and the backend checks the
+ *        caller (`src-tauri/src/command_gate.rs`);
  *      · each plugin has a distinct `plugin://<cid>` origin, so same-origin
  *        policy still gives cross-plugin isolation.
  *    Residual risk vs. an opaque origin: a plugin gets same-origin storage
