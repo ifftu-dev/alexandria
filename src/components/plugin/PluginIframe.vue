@@ -59,14 +59,10 @@ const props = defineProps<{
    *  Permissions Policy `allow` attribute.
    *
    *  WKWebView/WebView2 read `allow` once at load and ignore later
-   *  mutations, which is why this used to be built from
-   *  `declaredCapabilities` — declare everything upfront, gate at runtime
-   *  over the postMessage bridge. That gating is not a boundary: a plugin
-   *  is not obliged to use the bridge, and can call
-   *  `navigator.mediaDevices.getUserMedia()` directly. With the feature
-   *  delegated at mount and macOS auto-granting at the WebKit layer
-   *  (`macos_media_delegate.rs`), merely *declaring* `camera` was enough
-   *  to capture silently — no OS prompt, no in-app prompt.
+   *  mutations. The attribute holds granted capabilities only, because a
+   *  plugin can call `navigator.mediaDevices.getUserMedia()` without using
+   *  the postMessage bridge. On macOS and iOS the media delegate
+   *  (`media_delegate.rs`) checks the same grants again.
    *
    *  The iframe is keyed on `allowAttribute`, so a grant re-mounts it with
    *  the feature enabled. That costs a reload at the moment of granting,
