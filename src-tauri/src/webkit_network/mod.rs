@@ -8,10 +8,11 @@
 //!   switch for them; there `untrusted_page::frame_limits` removes them in
 //!   every frame.
 //!
-//! WebKit compiles the rules in the background. On macOS and iOS the plugin
-//! and package schemes answer only once they are in place on the main window
-//! ([`when_installed`]); a unit's own window opens blank and gets its page
-//! after its own are (`unit_window`).
+//! WebKit compiles the rules in the background. The plugin and package schemes
+//! answer only once that is done on the main window ([`when_installed`]); a
+//! unit's own window opens blank and gets its page after its own are in place
+//! (`unit_window`). Without the rules macOS and iOS show no content, and Linux
+//! logs it and goes on.
 
 use url::Url;
 
@@ -19,14 +20,12 @@ use url::Url;
 mod apple;
 #[cfg(target_os = "linux")]
 mod gtk;
-#[cfg(any(target_os = "macos", target_os = "ios"))]
 mod readiness;
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use apple::limit;
 #[cfg(target_os = "linux")]
 pub use gtk::limit;
-#[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use readiness::{installed, when_installed};
 
 /// The content rules, in WebKit's JSON. Its expressions have no alternation,

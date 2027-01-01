@@ -1762,19 +1762,21 @@ pub fn run() {
             let dev_server = webkit_network::dev_server(app.handle());
 
             #[cfg(target_os = "linux")]
-            if let Some(wv) = app.get_webview_window("main") {
+            {
+                let wv = app.get_webview_window("main").ok_or(tauri::Error::WindowNotFound);
                 let limited = webkit_network::filter_store(app.handle()).and_then(|store| {
-                    wv.with_webview(move |webview| {
+                    wv?.with_webview(move |webview| {
                         webkit_network::limit(
                             &webview.inner(),
                             dev_server.as_ref(),
                             &store,
-                            |_installed| {},
+                            webkit_network::installed,
                         );
                     })
                 });
                 if let Err(e) = limited {
                     log::error!("Linux: failed to limit webview: {e}");
+                    webkit_network::installed(false);
                 }
             }
 

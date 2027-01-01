@@ -64,7 +64,10 @@ pub unsafe fn limit(
                 log::error!("webview: content rules not compiled: {reason:?}");
             }
             let installed = rules.is_some();
-            RULES.set(rules);
+            // Another window's may be there already.
+            if installed {
+                RULES.set(rules);
+            }
             if let Some(done) = done.take() {
                 done(installed);
             }

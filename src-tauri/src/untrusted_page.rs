@@ -13,8 +13,8 @@
 //!   load no served page included.
 //!
 //! On macOS, iOS and Linux `webkit_network` also has WebKit refuse every
-//! request to another host, whichever frame or element makes it. On macOS and
-//! iOS nothing is served before it does ([`when_limited`]).
+//! request to another host, whichever frame or element makes it. Nothing
+//! is served before it does or, on Linux, could not ([`when_limited`]).
 
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -70,12 +70,13 @@ pub(crate) fn is_for_service_worker<T>(request: &Request<T>) -> bool {
     request.headers().contains_key("service-worker")
 }
 
-/// Calls `answer` once it is known whether the webview's own limits are in
-/// place, at once where there are none to wait for.
+/// Calls `answer` with whether content may be served, once the webview's own
+/// limits are in place or have failed; at once where there are none to wait
+/// for.
 pub(crate) fn when_limited(answer: impl FnOnce(bool) + Send + 'static) {
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux"))]
     crate::webkit_network::when_installed(answer);
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux")))]
     answer(true);
 }
 

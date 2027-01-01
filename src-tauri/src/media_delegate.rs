@@ -341,9 +341,15 @@ mod tests {
     #[test]
     fn the_apps_page_gets_the_platforms_consent_and_other_top_level_pages_nothing() {
         let app = || frame(true, "tauri", "localhost");
+        // iOS asks for itself.
+        let platforms_consent = if cfg!(target_os = "ios") {
+            WK_PERMISSION_DECISION_GRANT
+        } else {
+            WK_PERMISSION_DECISION_PROMPT
+        };
         assert_eq!(
             decide(app(), WK_CAPTURE_TYPE_CAMERA, None),
-            WK_PERMISSION_DECISION_PROMPT
+            platforms_consent
         );
         assert_eq!(
             decide(app(), 99, granted(true, true)),
