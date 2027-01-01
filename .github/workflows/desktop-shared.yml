@@ -403,6 +403,8 @@ jobs:
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_MAC_CERTIFICATE_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
         run: |
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+          trap 'rm -f certificate.p12' EXIT
           echo "$APPLE_CERTIFICATE" | base64 --decode > certificate.p12
           security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
           security default-keychain -s build.keychain
@@ -415,7 +417,6 @@ jobs:
             -S apple-tool:,apple:,codesign: \
             -s -k "$KEYCHAIN_PASSWORD" build.keychain
           security set-keychain-settings build.keychain
-          rm certificate.p12
 
       - name: Write Apple API Key
         if: inputs.mode == 'release' && inputs.sign_updater == true
@@ -452,6 +453,18 @@ jobs:
           ./node_modules/.bin/tauri bundle --bundles app,dmg \
             --target aarch64-apple-darwin --config src-tauri/tauri.desktop.macos.conf.json \
             --config '{"build":{"beforeBundleCommand":""}}'
+
+      # Nothing after this signs: later steps measure, collect and upload.
+      - name: Remove macOS signing files
+        if: always() && inputs.mode == 'release' && inputs.sign_updater == true
+        continue-on-error: true
+        shell: /bin/bash {0}
+        run: |
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+          rm -f "$RUNNER_TEMP/AuthKey.p8" alexandria/certificate.p12
+          security default-keychain -s login.keychain
+          security delete-keychain build.keychain
+          exit 0
 
       - name: Record build metrics
         if: always()

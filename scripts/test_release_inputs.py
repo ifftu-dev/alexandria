@@ -59,6 +59,8 @@ EXACT_INPUTS = {
     'actions/setup-python': ('python-version', r'\d+\.\d+\.\d+'),
     'dtolnay/rust-toolchain': ('toolchain', r'\d+\.\d+\.\d+'),
 }
+# What an action has to be told to check.
+CHECKS = {'actions/setup-java': 'verify-signature'}
 # sdkmanager checks every package against Google's list. platform-tools has
 # no versioned name.
 ANDROID_PACKAGES = {'platform-tools', 'build-tools;36.0.0', 'ndk;26.3.11579264'}
@@ -99,7 +101,7 @@ def commands(text):
     """The single commands of a script: one per line and per `&&`, `|`, `;` or `$(`."""
     text = re.sub(r'^\s*(#|//).*$', '', text, flags=re.M)
     text = re.sub(r'[ \t]*[\\`]\n\s*', ' ', text)
-    return [c.strip() for c in re.split(r'\n|&&|\|\|?|;(?![\w])|\$\(|`', text) if c.strip()]
+    return [c.strip() for c in re.split(r'\n|&&|\|\|?|;|\$\(|`', text) if c.strip()]
 
 
 def requirements_are_exact(path):
@@ -120,9 +122,11 @@ def script_findings(text, may_download=False):
         if re.search(r'\bpip3?\b.* install\b', command):
             files = re.findall(r'(?:-r|--requirement)[ =](?:ci-tools/|alexandria/)?(\S+)', command)
             ok = (ok and '--require-hashes' in command and '--only-binary :all:' in command and bool(files)
+                  and not re.search(r' (--(extra-)?index-url|--find-links|-[if])\b', command)
                   and all((ROOT / f).is_file() and requirements_are_exact(ROOT / f) for f in files))
         if re.search(r'\bcargo install\b', command):
-            ok = ok and '--locked' in command and '--version' in command
+            ok = (ok and '--locked' in command and '--version' in command
+                  and not re.search(r' --(git|branch|tag|rev|index|registry)\b', command))
         if re.search(r'\bcargo (build|run|test|rustc)\b', command):
             ok = ok and '--locked' in command
         if re.search(r'\b(brew|apt-get|apt|pacman)\b.* (install|upgrade|-S\w*)\b', command):
@@ -145,6 +149,8 @@ def step_findings(step):
         key, shape = EXACT_INPUTS[action]
         if not re.fullmatch(shape, str(settings.get(key, ''))):
             found.append(f'{key}: {settings.get(key)}')
+    if action in CHECKS and settings.get(CHECKS[action]) is not True:
+        found.append(f'{CHECKS[action]}: {settings.get(CHECKS[action])}')
     if action == 'android-actions/setup-android':
         found += sorted(set(settings.get('packages', 'the default packages').split()) - ANDROID_PACKAGES)
     run = step.get('run', '')
@@ -193,14 +199,16 @@ def release_scripts(workflows):
     return hooks, sorted(paths)
 
 
-BUILDS = re.compile(r'\bnpm (ci|install)\b|\bpip3? install\b|-m pip\b|\bcargo (build|run|install|test)\b|'
-                    r'\b(brew|apt-get|pacman|curl|gradlew)\b|^make\b|\bgh release download\b|'
+BUILDS = re.compile(r'\bnpm (ci|install|run)\b|\bpip3? install\b|-m pip\b|\bcargo (build|run|install|test)\b|'
+                    r'\b(brew|apt-get|pacman|curl|wget|Invoke-WebRequest|gradlew|xcodebuild|swift (build|package|run|test))\b|^make\b|'
+                    r'\bgh release download\b|\bgit clone\b|'
                     r'\brelease_inputs\.py\b|\bsetup_libsodium\.py\b|\bbuild-[\w-]+\.sh\b|\bstage-macos-dylibs\b|'
                     r'\btauri( ios| android)? build\b')
 BUILD_ACTIONS = ('tauri-apps/tauri-action', 'actions/setup-', 'dtolnay/rust-toolchain', 'android-actions/',
                  'ilammy/')
 # Xcode compiles and signs the iOS archive in one command. The other step is
-# the simulator build, for runs that skip every step with a secret.
+# the simulator build, for runs that skip every step with a secret. Before
+# either, only the steps that talk to App Store Connect may have held one.
 IOS_BUILDS = {'Build signed iOS artifacts', 'Build iOS artifacts'}
 
 
@@ -214,13 +222,19 @@ def signing_secrets(value):
 def secret_findings(job):
     """Steps that install, download or build while or after the job holds a
     signing secret, which an earlier step may have left on disk."""
-    found, held = [], False
+    found, holders = [], set()
     for step in job.get('steps', []):
-        held = held or bool(signing_secrets(step))
+        name = step.get('name')
+        if name in IOS_BUILDS:
+            held = bool(holders - APP_STORE_STEPS)
+        if signing_secrets(step):
+            holders.add(name)
+        if name not in IOS_BUILDS:
+            held = bool(holders)
         builds = (any(BUILDS.search(c) for c in commands(step.get('run', '')))
                   or step.get('uses', '').startswith(BUILD_ACTIONS))
-        if held and builds and step.get('name') not in IOS_BUILDS:
-            found.append(step.get('name') or step.get('uses') or step['run'])
+        if held and builds:
+            found.append(name or step.get('uses') or step['run'])
         if re.search(r'\$\{\{[^}]*secrets\.', step.get('run', '')):
             found.append(f'{step.get("name")}: a secret in the script text')
     return found
@@ -267,6 +281,11 @@ class PinnedInputTests(unittest.TestCase):
                 good_pip.replace('scripts/ci/store-requirements.txt', 'scripts/ci/store-requirements.in'),
                 good_pip.replace('scripts/ci/store-requirements.txt', 'other.txt'),
                 'cargo install wasm-bindgen-cli', 'cargo install wasm-bindgen-cli --version 1.2.3',
+                'cargo install a --git https://example.org/a --version 1.2.3 --locked',
+                'cargo install a --version 1.2.3 --locked --branch b', 'cargo install a --version 1.2.3 --locked --tag=t',
+                f'{good_pip} --index-url https://example.org', f'{good_pip} --extra-index-url=https://example.org',
+                'cargo build --locked;cargo build', 'cargo install a --version 1.2.3 --locked;cargo install b',
+                f'{good_pip} --no-cache-dir;pip install b',
                 'cargo build --release', 'git clone https://github.com/a/b', 'rustup update',
                 'curl -fsSLO https://example.org/tool.zip', 'true && wget https://example.org/tool.zip',
                 'Invoke-WebRequest -Uri $url -OutFile tool.zip', 'gh release download \\\n  v1 --repo a/b',
@@ -298,7 +317,10 @@ class PinnedInputTests(unittest.TestCase):
                          f"- uses: actions/setup-node@{sha}\n  with:\n    node-version: '24' # lts",
                          f'- uses: dtolnay/rust-toolchain@{sha} # stable\n  with:\n    toolchain: stable # msrv',
                          f'- uses: dtolnay/rust-toolchain@{sha}',
-                         f"- uses: actions/setup-java@{sha}\n  with: {{java-version: '21'}} # temurin",
+                         f"- uses: actions/setup-java@{sha}\n  with: {{java-version: '21', verify-signature: true}} # temurin",
+                         f"- uses: actions/setup-java@{sha}\n  with: {{java-version: 21.0.13+1.0.LTS}}",
+                         f"- uses: actions/setup-java@{sha}\n  with: {{java-version: 21.0.13+1.0.LTS, "
+                         "verify-signature: false}",
                          f'- uses: android-actions/setup-android@{sha}',
                          f"- uses: android-actions/setup-android@{sha}\n  with:\n    packages: 'ndk;27.0.1'",
                          '- run: npx tauri build # the CLI',
@@ -306,7 +328,9 @@ class PinnedInputTests(unittest.TestCase):
                          "'urlopen(\"https://example.org/x\")'"):
                 with self.subTest(step=text):
                     self.assertNotEqual(findings(text), [])
-            for text in (f'- uses: actions/checkout@{sha} # v5', '- uses: ./.github/workflows/a.yml',
+            for text in (f'- uses: actions/checkout@{sha} # v5',
+                         f"- uses: actions/setup-java@{sha}\n  with: {{java-version: 21.0.13+1.0.LTS, "
+                         "verify-signature: true}", '- uses: ./.github/workflows/a.yml',
                          f"- uses: actions/setup-node@{sha}\n  with:\n    node-version: '24.22.1' # lts"):
                 with self.subTest(step=text):
                     self.assertEqual(findings(text), [])
@@ -330,6 +354,13 @@ class PinnedInputTests(unittest.TestCase):
         self.assertEqual(secret_findings({'steps': [key, build]}), ['Build'])
         self.assertEqual(secret_findings({'steps': [key, {'name': 'B', 'uses': 'tauri-apps/tauri-action@x'}]}), ['B'])
         self.assertEqual(secret_findings({'steps': [dict(build, env=key['env'])]}), ['Build'])
+        for command in ('npm run build', 'xcodebuild archive', 'swift build', 'wget https://example.org',
+                        'git clone https://example.org', 'Invoke-WebRequest https://example.org'):
+            self.assertEqual(secret_findings({'steps': [key, dict(build, run=command)]}), ['Build'])
+        connect = dict(key, name='Ensure an App Store provisioning profile')
+        ios = dict(build, name='Build signed iOS artifacts', env=key['env'])
+        self.assertEqual(secret_findings({'steps': [connect, ios, key]}), [])
+        self.assertEqual(secret_findings({'steps': [connect, key, ios]}), ['Build signed iOS artifacts'])
         self.assertNotEqual(secret_findings({'steps': [{'name': 'Echo', 'run': 'echo ${{ secrets.KEY }} > f'}]}), [])
 
     def test_mac_signing_steps_use_the_system_shell_and_no_hook(self):
@@ -339,6 +370,8 @@ class PinnedInputTests(unittest.TestCase):
                          ['Import Apple Certificate', 'Write Apple API Key', 'Bundle and sign macOS release'])
         for step in signing:
             self.assertEqual(step['shell'], '/bin/bash -e {0}')
+            if step['name'] != 'Write Apple API Key':  # only a shell builtin
+                self.assertRegex(step['run'], r'\Aexport PATH="(.*:)?/usr/bin:/bin:/usr/sbin:/sbin"\n')
         bundle = signing[-1]['run']
         self.assertIn(""""beforeBundleCommand":""}""", bundle)
         self.assertNotIn('homebrew', bundle)
@@ -346,6 +379,41 @@ class PinnedInputTests(unittest.TestCase):
         compiled = next(s['run'] for s in steps if s.get('name') == 'Compile signed macOS release')
         hook = json.loads((ROOT / 'src-tauri/tauri.desktop.macos.conf.json').read_text())['build']['beforeBundleCommand']
         self.assertIn(f'{hook} aarch64-apple-darwin', compiled)
+
+    def run_mac_step(self, step, tmp, fails):
+        """Run a step with a shell function in place of the keychain tool."""
+        self.assertNotRegex(step['run'], r'/security\b|\b(command|env|exec) ')
+        log = tmp / 'security.log'
+        stand_in = f'security() {{ echo "$*" >> "{log}"; [[ "$1" != {fails} ]]; }}\n'
+        done = subprocess.run(['/bin/bash', *step['shell'].split()[1:-1], '-c', stand_in + step['run']],
+                              cwd=tmp / step.get('working-directory', '.'), capture_output=True, text=True,
+                              env={'RUNNER_TEMP': str(tmp), 'APPLE_CERTIFICATE': 'a2V5', 'PATH': '/usr/bin:/bin'})
+        return done.returncode, log.read_text()
+
+    def test_mac_signing_files_are_removed_once_the_app_is_signed(self):
+        steps = self.steps('desktop-shared.yml', 'build-macos')
+        names = [step.get('name') for step in steps]
+        signed = names.index('Bundle and sign macOS release')
+        self.assertEqual(names[signed + 1], 'Remove macOS signing files')
+        remove, imported = steps[signed + 1], steps[names.index('Import Apple Certificate')]
+        self.assertEqual(remove['if'], f'always() && {steps[signed]["if"]}')
+        self.assertIs(remove['continue-on-error'], True)
+        for step in steps[signed + 2:]:
+            self.assertNotRegex(step.get('run', ''), r'\b(security|codesign|notarytool|stapler)\b|AuthKey')
+        for fails in ('nothing', 'import', 'delete-keychain'):
+            with self.subTest(fails=fails), tempfile.TemporaryDirectory() as tmp:
+                tmp = pathlib.Path(tmp)
+                (tmp / 'alexandria').mkdir()
+                code, log = self.run_mac_step(imported, tmp, fails)
+                self.assertEqual(code != 0, fails == 'import')
+                self.assertIn('import certificate.p12', log)
+                self.assertEqual(list((tmp / 'alexandria').iterdir()), [])
+                for left in ('AuthKey.p8', 'alexandria/certificate.p12'):
+                    (tmp / left).write_text('key')
+                code, log = self.run_mac_step(remove, tmp, fails)
+                self.assertEqual(code, 0)
+                self.assertIn('delete-keychain build.keychain', log)
+                self.assertEqual(sorted(p.name for p in tmp.rglob('*')), ['alexandria', 'security.log'])
 
     def test_signing_tools_come_from_the_lockfile(self):
         for name, by_name in self.shared.items():
