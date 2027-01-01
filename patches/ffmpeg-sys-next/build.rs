@@ -128,6 +128,11 @@ impl ParseCallbacks for Callbacks {
     }
 }
 
+/// The FFmpeg commit the `build` feature compiles, from the `release/9.0`
+/// branch. To update, take a newer commit of the branch that matches this
+/// crate's version: `git ls-remote https://github.com/FFmpeg/FFmpeg release/9.0`.
+const FFMPEG_COMMIT: &str = "588114abc96d470ecf08358262437c0b147a08f2";
+
 fn version() -> String {
     let major: u8 = env::var("CARGO_PKG_VERSION_MAJOR")
         .unwrap()
@@ -146,41 +151,50 @@ fn output() -> PathBuf {
 }
 
 fn source() -> PathBuf {
-    output().join(format!("ffmpeg-{}", version()))
+    output().join(format!("ffmpeg-{}-{FFMPEG_COMMIT}", version()))
 }
 
 fn search() -> PathBuf {
     let mut absolute = env::current_dir().unwrap();
     absolute.push(output());
-    absolute.push("dist");
+    // Named by commit, so a target directory kept from another commit is
+    // never linked in place of this one.
+    absolute.push(format!("dist-{FFMPEG_COMMIT}"));
 
     absolute
 }
 
 fn fetch() -> io::Result<()> {
-    let output_base_path = output();
-    let clone_dest_dir = format!("ffmpeg-{}", version());
-    let _ = std::fs::remove_dir_all(output_base_path.join(&clone_dest_dir));
-    let status = Command::new("git")
-        .current_dir(&output_base_path)
-        .args(if cfg!(target_os = "windows") {
-            vec!["-c", "core.autocrlf=false"]
-        } else {
-            vec![]
-        })
-        .arg("clone")
-        .arg("--depth=1")
-        .arg("-b")
-        .arg(format!("release/{}", version()))
-        .arg("https://github.com/FFmpeg/FFmpeg")
-        .arg(&clone_dest_dir)
-        .status()?;
+    let source_dir = source();
+    let _ = std::fs::remove_dir_all(&source_dir);
+    std::fs::create_dir_all(&source_dir)?;
 
-    if status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other("fetch failed"))
+    // `git clone` takes a branch or tag; `git fetch` takes the exact commit.
+    let steps: [&[&str]; 3] = [
+        &["init", "--quiet"],
+        &[
+            "fetch",
+            "--depth=1",
+            "https://github.com/FFmpeg/FFmpeg",
+            FFMPEG_COMMIT,
+        ],
+        &["checkout", "--quiet", "--detach", FFMPEG_COMMIT],
+    ];
+    for step in steps {
+        let status = Command::new("git")
+            .current_dir(&source_dir)
+            .args(if cfg!(target_os = "windows") {
+                vec!["-c", "core.autocrlf=false"]
+            } else {
+                vec![]
+            })
+            .args(step)
+            .status()?;
+        if !status.success() {
+            return Err(io::Error::other(format!("git {} failed", step[0])));
+        }
     }
+    Ok(())
 }
 
 fn switch(configure: &mut Command, feature: &str, name: &str) {
