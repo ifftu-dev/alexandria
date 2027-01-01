@@ -42,6 +42,7 @@ pub mod launch_window;
 pub mod learner_notebook;
 pub use alexandria_studio::keyword_search;
 pub mod learning_records;
+mod media_grants;
 pub mod model_packs;
 #[cfg(test)]
 mod model_payload_tests;
@@ -563,6 +564,8 @@ impl AppState {
         // not been written anywhere, and it must not survive into the next
         // profile's session — see `sentinel::evidence`.
         self.evidence_staging.clear_all();
+        // Camera and microphone consent was this profile's.
+        media_grants::revoke();
         // Package launches belong to this profile's session; their prefixes
         // must not serve anything once it ends.
         self.package_launches.close_all();

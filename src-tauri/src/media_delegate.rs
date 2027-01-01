@@ -10,12 +10,11 @@
 //!   macOS, the system's on iOS);
 //! - a plugin frame gets what the user granted that plugin, by the address of
 //!   the frame that asks. Grants are recorded by the host when the user
-//!   consents in PluginHost.vue (see [`grant`] / [`revoke_all`]);
+//!   consents in PluginHost.vue (`media_grants`);
 //! - any other frame, package content included, gets nothing.
 //!
-//! The in-app prompt alone would not be a boundary: a plugin can call
-//! `getUserMedia()` without asking the host. The iframe's `allow` attribute is
-//! built from the same grants, so the two layers agree.
+//! The iframe's `allow` attribute is built from the same grants, so the two
+//! layers agree.
 
 use std::sync::OnceLock;
 
@@ -23,6 +22,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, NSObject, Sel};
 use objc2::{msg_send, sel, ClassType};
 use objc2_foundation::NSString;
+
+use crate::media_grants::{self, MediaGrant};
 
 /// WKPermissionDecision values:
 ///   0 = prompt, 1 = grant, 2 = deny.
@@ -35,34 +36,6 @@ const WK_PERMISSION_DECISION_DENY: i64 = 2;
 const WK_CAPTURE_TYPE_CAMERA: i64 = 0;
 const WK_CAPTURE_TYPE_MICROPHONE: i64 = 1;
 const WK_CAPTURE_TYPE_CAMERA_AND_MICROPHONE: i64 = 2;
-
-/// What the user has consented to for the plugin currently mounted.
-///
-/// One cell rather than a map because one plugin iframe is mounted at a time
-/// and the host clears this on teardown (see `PluginHost.vue`).
-#[derive(Clone)]
-pub struct MediaGrant {
-    pub plugin_cid: String,
-    pub camera: bool,
-    pub microphone: bool,
-}
-
-static GRANT: std::sync::Mutex<Option<MediaGrant>> = std::sync::Mutex::new(None);
-
-/// Record what the user granted the plugin being mounted.
-pub fn grant(granted: MediaGrant) {
-    if let Ok(mut g) = GRANT.lock() {
-        *g = Some(granted);
-    }
-}
-
-/// Drop every grant. Called when a plugin is torn down, so a grant cannot
-/// outlive the plugin it was given to.
-pub fn revoke_all() {
-    if let Ok(mut g) = GRANT.lock() {
-        *g = None;
-    }
-}
 
 /// Whether the user has consented to this capture type.
 ///
@@ -248,7 +221,7 @@ fn delegate_class() -> &'static AnyClass {
                 protocol: &protocol,
                 host: &host,
             };
-            let granted = GRANT.lock().ok().and_then(|g| g.clone());
+            let granted = media_grants::current();
             let decision = capture_decision(&frame, capture_type, granted.as_ref());
             if decision == WK_PERMISSION_DECISION_DENY {
                 log::warn!(

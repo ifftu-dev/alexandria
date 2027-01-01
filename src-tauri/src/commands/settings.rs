@@ -11,6 +11,7 @@ use crate::db::executor::DatabaseWorkload;
 use crate::notifications;
 use crate::profile::scope::ProfileLease;
 use crate::profile::scope::ProfileState as State;
+use crate::settings::plugin_automation_keys::PLUGINS_SAFE_MODE;
 use crate::settings::{
     policy::{self, ResetPolicy},
     registry::SettingEntry,
@@ -26,6 +27,11 @@ struct SettingsChangedEvent<'a> {
 }
 
 pub(super) fn emit_changed(app: &AppHandle, key: Option<&str>) {
+    // Safe mode decides which plugins may hold a grant. Before the event, so
+    // a host that may keep its grant records it again after this.
+    if key == Some(PLUGINS_SAFE_MODE.key) {
+        crate::media_grants::revoke();
+    }
     let _ = app.emit("settings-changed", SettingsChangedEvent { key });
 }
 

@@ -1281,26 +1281,25 @@ fn check_media_grant_allowed(
 ///
 /// On macOS and iOS WebKit asks the app whether a frame may capture
 /// (`media_delegate`), and the answer cannot reach the Vue consent state on
-/// its own, so the host pushes it here whenever the granted set changes, and
-/// an empty set on teardown. A grant names the plugin's CID: it answers for
-/// that plugin's frame and no other. Elsewhere the frame's `allow` attribute,
-/// built from the same grants, decides.
+/// its own, so the host pushes it here whenever the granted set changes. A
+/// grant names the plugin's CID: it answers for that plugin's frame and no
+/// other. Elsewhere the frame's `allow` attribute, built from the same grants,
+/// decides.
+///
+/// `generation` comes from [`plugin_clear_media_grants`]. A grant is stored
+/// only if nothing was cleared since; the answer says whether it was.
 #[tauri::command]
 pub async fn plugin_set_media_grants(
     state: State<'_, AppState>,
+    generation: u64,
     camera: bool,
     microphone: bool,
     plugin_id: Option<String>,
-    plugin_cid: Option<String>,
-) -> Result<(), String> {
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
-    crate::media_delegate::revoke_all();
-    if !camera && !microphone {
-        return Ok(());
+    plugin_cid: String,
+) -> Result<bool, String> {
+    if !registry::is_valid_plugin_cid(&plugin_cid) {
+        return Err("a media grant names the plugin it is for".into());
     }
-    let cid = plugin_cid
-        .filter(|cid| registry::is_valid_plugin_cid(cid))
-        .ok_or("a media grant names the plugin it is for")?;
     plugin_db(
         &state,
         DatabaseWorkload::Learner,
@@ -1308,26 +1307,23 @@ pub async fn plugin_set_media_grants(
         move |db| check_media_grant_allowed(db, camera, microphone, plugin_id.as_deref()),
     )
     .await?;
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
-    crate::media_delegate::grant(crate::media_delegate::MediaGrant {
-        plugin_cid: cid,
-        camera,
-        microphone,
-    });
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-    let _ = cid;
-    Ok(())
+    Ok(crate::media_grants::grant(
+        generation,
+        crate::media_grants::MediaGrant {
+            plugin_cid,
+            camera,
+            microphone,
+        },
+    ))
 }
 
-/// Drop every media grant. Called when a plugin is unmounted, so consent given
-/// to one plugin cannot be inherited by the next.
+/// Drop every media grant, so consent given to one plugin cannot be inherited
+/// by the next. Returns the generation the next grant is stored under.
 #[tauri::command]
 pub async fn plugin_clear_media_grants(
     _profile: crate::profile::scope::ProfileLease,
-) -> Result<(), String> {
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
-    crate::media_delegate::revoke_all();
-    Ok(())
+) -> Result<u64, String> {
+    Ok(crate::media_grants::revoke())
 }
 
 /// Enable or disable an installed plugin. Disabled plugins remain on

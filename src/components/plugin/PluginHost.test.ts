@@ -282,6 +282,11 @@ it('plays a lesson in the installed version it resolves to and grades by the plu
   wrapper.unmount()
 })
 
+/** Whether the backend stores the grant it is sent. */
+let mediaGrant: () => boolean | Promise<boolean> = () => true
+afterEach(() => { mediaGrant = () => true })
+const mediaCalls = () => invoke.mock.calls.map(([command]) => command).filter(command => command.endsWith('_media_grants'))
+
 /** A newer version of a camera plugin: the learner allowed the camera for an
  *  earlier version; this one declares `capabilities`. */
 function mountNewerVersion(capabilities: string[]) {
@@ -291,6 +296,8 @@ function mountNewerVersion(capabilities: string[]) {
     if (command === 'plugin_list_permissions') {
       return [{ plugin_id: 'did:peer:4zQm#runner', capability: 'camera', scope: 'always', granted_at: '', granted_until: null }]
     }
+    if (command === 'plugin_clear_media_grants') return 7
+    if (command === 'plugin_set_media_grants') return mediaGrant()
     return undefined
   })
   return mount(PluginHost, { props: { element, enrollmentId: 'enr-1' }, global: { mocks: { $t: (key: string) => key } } })
@@ -300,6 +307,7 @@ it('camera consent carries to a newer version and only the capability it adds is
   const wrapper = mountNewerVersion(['camera', 'microphone'])
   await flushPromises()
   expect(invoke).toHaveBeenLastCalledWith('plugin_set_media_grants', {
+    generation: 7,
     camera: true,
     microphone: false,
     pluginId: 'did:peer:4zQm#runner',
@@ -317,10 +325,33 @@ it('camera consent carries to a newer version and only the capability it adds is
   wrapper.unmount()
 })
 
+it('records a media grant again when an earlier clearing overtook it, and not after the plugin is gone', async () => {
+  let stored = false
+  mediaGrant = () => { const now = stored; stored = true; return now }
+  const wrapper = mountNewerVersion(['camera'])
+  await flushPromises()
+  expect(mediaCalls().slice(-4)).toEqual([
+    'plugin_clear_media_grants', 'plugin_set_media_grants', 'plugin_clear_media_grants', 'plugin_set_media_grants',
+  ])
+  wrapper.unmount()
+
+  let answer: (stored: boolean) => void = () => {}
+  mediaGrant = () => new Promise((resolve) => { answer = resolve })
+  const second = mountNewerVersion(['camera'])
+  await flushPromises()
+  second.unmount()
+  const calls = mediaCalls()
+  expect(calls[calls.length - 1]).toBe('plugin_clear_media_grants')
+  answer(false)
+  await flushPromises()
+  expect(mediaCalls()).toEqual(calls)
+})
+
 it('a carried grant does not reach a version that no longer declares the capability', async () => {
   const wrapper = mountNewerVersion(['microphone'])
   await flushPromises()
-  expect(invoke).toHaveBeenLastCalledWith('plugin_set_media_grants', { camera: false, microphone: false })
+  expect(invoke).toHaveBeenCalledWith('plugin_clear_media_grants')
+  expect(invoke.mock.calls.map(([command]) => command)).not.toContain('plugin_set_media_grants')
   wrapper.getComponent(PluginIframe).vm.$emit('request-capability', 1, 'camera', '')
   await flushPromises()
   expect(resolveCapabilityRequest).toHaveBeenCalledWith(1, false)
