@@ -1,16 +1,22 @@
 //! Detached `SLH-DSA-SHA2-192s` (FIPS 205) signing and verification for
 //! Alexandria desktop application update artifacts.
 //!
-//! Desktop updates carry two independent signatures:
+//! Desktop updates carry three signatures, by two independent keys:
 //! 1. Tauri's built-in minisign (Ed25519) signature embedded in `latest.json`.
 //! 2. A detached `HashSLH-DSA-SHA2-192s` (FIPS 205 Algorithms 23 & 25 with
 //!    SHA-512 pre-hash) signature published alongside each artifact at
 //!    `<artifact_url>.slhdsa.sig`.
+//! 3. A detached *release* signature by the same SLH-DSA key, published at
+//!    `<artifact_url>.release.slhdsa.sig`, over an [`UpdateRelease`] statement:
+//!    the version, the updater platform and the SHA-512 of the artifact. The
+//!    file holds only the signature; whoever checks it builds the statement from
+//!    the version and platform they expect.
 //!
-//! Both signatures must verify over the exact downloaded artifact bytes before
-//! installation proceeds. Verification fails closed if the pinned public key is
-//! unconfigured, if the detached signature is missing or malformed, or if the
-//! cryptographic check fails.
+//! All must verify over the exact downloaded artifact bytes before installation
+//! proceeds. Verification fails closed if the pinned public key is unconfigured,
+//! if a detached signature is missing or malformed, or if the cryptographic
+//! check fails. Each detached signature has its own header line and FIPS 205
+//! context string, so neither is ever accepted for the other.
 
 use std::fmt;
 use std::fs::File;
@@ -49,6 +55,18 @@ pub const SIG_FORMAT_HEADER: &str = "alexandria-slhdsa-sha2-192s-v1";
 /// FIPS 205 domain-separation context string for app update artifacts.
 pub const SIG_CONTEXT: &[u8] = b"alexandria-app-update-v1";
 
+/// Filename / URL suffix for detached release signatures.
+pub const RELEASE_SIG_SUFFIX: &str = ".release.slhdsa.sig";
+
+/// Header line identifying the detached release signature format.
+pub const RELEASE_SIG_FORMAT_HEADER: &str = "alexandria-slhdsa-sha2-192s-release-v1";
+
+/// FIPS 205 domain-separation context string for release statements.
+pub const RELEASE_SIG_CONTEXT: &[u8] = b"alexandria-app-update-release-v1";
+
+/// Longest version or platform a release statement takes, in bytes.
+const MAX_RELEASE_FIELD_BYTES: usize = 128;
+
 /// Encoded prefix for serialized `SLH-DSA-SHA2-192s` public keys.
 pub const PUBLIC_KEY_PREFIX: &str = "slhdsa-sha2-192s-pk1:";
 
@@ -58,7 +76,7 @@ pub const SECRET_KEY_PREFIX: &str = "slhdsa-sha2-192s-sk1:";
 /// Environment variable read by the signing CLI when `--key-file` is omitted.
 pub const ENV_SECRET_KEY: &str = "ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY";
 
-/// Hard upper bound on a detached `.slhdsa.sig` file size in bytes.
+/// Hard upper bound on the size of either detached signature file in bytes.
 ///
 /// A valid signature file is `SIG_FORMAT_HEADER` (29 bytes) + newline +
 /// base64(16,224 bytes = 21,632 chars) + newline (~21.7 KiB). Capping at
@@ -95,6 +113,20 @@ pub enum UpdateSignError {
     #[error("invalid detached SLH-DSA signature format: {0}")]
     InvalidSignatureFormat(String),
 
+    /// A version or platform that a release statement cannot hold.
+    #[error("invalid update release: {0}")]
+    InvalidRelease(String),
+
+    /// Detached release signature failed size, header, base64, or length checks.
+    #[error("invalid SLH-DSA release signature format: {0}")]
+    InvalidReleaseSignatureFormat(String),
+
+    /// The release signature is not over this version, platform and artifact.
+    #[error(
+        "SLH-DSA release signature is not for version {version} on {platform} with these bytes"
+    )]
+    ReleaseMismatch { version: String, platform: String },
+
     /// Cryptographic `HashSLH-DSA-SHA2-192s` verification returned false.
     #[error("SLH-DSA-SHA2-192s signature verification failed")]
     SignatureVerificationFailed,
@@ -106,6 +138,56 @@ pub enum UpdateSignError {
     /// Filesystem I/O failure while reading an artifact or key file.
     #[error("I/O error: {0}")]
     Io(#[from] io::Error),
+}
+
+/// What a release signature says about an artifact, besides its bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateRelease {
+    version: String,
+    platform: String,
+}
+
+impl UpdateRelease {
+    /// `version` without a leading `v`, and `platform` as the updater names it
+    /// in `latest.json` (e.g. `darwin-aarch64`).
+    ///
+    /// Only the characters of semantic versions and updater platforms are
+    /// taken, so neither field can hold the statement's separators.
+    pub fn new(version: &str, platform: &str) -> Result<Self, UpdateSignError> {
+        let field = |name: &str, value: &str, extra: &str| {
+            let valid = (1..=MAX_RELEASE_FIELD_BYTES).contains(&value.len())
+                && value
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || extra.contains(c));
+            if valid {
+                Ok(value.to_string())
+            } else {
+                Err(UpdateSignError::InvalidRelease(format!(
+                    "{value:?} is not a {name}"
+                )))
+            }
+        };
+        let version = field("version", version, ".-+")?;
+        if !version.starts_with(|c: char| c.is_ascii_digit()) {
+            return Err(UpdateSignError::InvalidRelease(format!(
+                "{version:?} does not start with a number"
+            )));
+        }
+        Ok(Self {
+            version,
+            platform: field("platform", platform, "-_")?,
+        })
+    }
+
+    /// The canonical signed bytes: three labelled lines in a fixed order.
+    fn statement(&self, artifact_sha512: &[u8; 64]) -> String {
+        format!(
+            "version:{}\nplatform:{}\nsha512:{}\n",
+            self.version,
+            self.platform,
+            hex::encode(artifact_sha512)
+        )
+    }
 }
 
 /// Validated `SLH-DSA-SHA2-192s` public key for verifying app updates.
@@ -254,11 +336,26 @@ impl UpdateSecretKey {
     }
 
     fn sign_sha512_digest(&self, digest: &[u8]) -> Result<String, UpdateSignError> {
-        let sig = self
-            .inner
-            .try_hash_sign(digest, SIG_CONTEXT, &SHA2_512, true)
-            .map_err(|e| UpdateSignError::Crypto(e.to_string()))?;
+        let sig = self.hash_sign(digest, SIG_CONTEXT)?;
         Ok(format_detached_signature(&sig))
+    }
+
+    /// Stream an artifact from `reader` and return the formatted detached
+    /// `.release.slhdsa.sig` text saying it is `release`.
+    pub fn sign_release<R: Read>(
+        &self,
+        reader: &mut R,
+        release: &UpdateRelease,
+    ) -> Result<String, UpdateSignError> {
+        let statement = release.statement(&hash_reader_sha512(reader)?);
+        let sig = self.hash_sign(&Sha512::digest(statement), RELEASE_SIG_CONTEXT)?;
+        Ok(format_envelope(RELEASE_SIG_FORMAT_HEADER, &sig))
+    }
+
+    fn hash_sign(&self, digest: &[u8], context: &[u8]) -> Result<[u8; SIG_LEN], UpdateSignError> {
+        self.inner
+            .try_hash_sign(digest, context, &SHA2_512, true)
+            .map_err(|e| UpdateSignError::Crypto(e.to_string()))
     }
 }
 
@@ -282,8 +379,34 @@ pub fn parse_pinned_public_key(raw: &str) -> Result<UpdatePublicKey, UpdateSignE
 /// Format raw 16,224-byte `SLH-DSA-SHA2-192s` signature bytes as a detached
 /// `.slhdsa.sig` envelope.
 pub fn format_detached_signature(sig: &[u8; SIG_LEN]) -> String {
+    format_envelope(SIG_FORMAT_HEADER, sig)
+}
+
+fn format_envelope(header: &str, sig: &[u8; SIG_LEN]) -> String {
     let b64 = base64::engine::general_purpose::STANDARD.encode(sig);
-    format!("{SIG_FORMAT_HEADER}\n{b64}\n")
+    format!("{header}\n{b64}\n")
+}
+
+/// Parse a detached `.release.slhdsa.sig`: exactly what [`format_envelope`]
+/// writes, with no other whitespace.
+fn parse_release_signature(sig_text: &str) -> Result<Box<[u8; SIG_LEN]>, UpdateSignError> {
+    let invalid = |reason: &str| UpdateSignError::InvalidReleaseSignatureFormat(reason.to_string());
+    if sig_text.len() > MAX_SIG_FILE_BYTES {
+        return Err(invalid("it exceeds the maximum size"));
+    }
+    let payload = sig_text
+        .strip_prefix(RELEASE_SIG_FORMAT_HEADER)
+        .and_then(|rest| rest.strip_prefix('\n'))
+        .ok_or_else(|| invalid("unexpected header"))?
+        .strip_suffix('\n')
+        .ok_or_else(|| invalid("the last line is not complete"))?;
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(payload)
+        .map_err(|e| invalid(&format!("invalid base64 payload: {e}")))?;
+    decoded
+        .into_boxed_slice()
+        .try_into()
+        .map_err(|_| invalid(&format!("expected {SIG_LEN} signature bytes")))
 }
 
 /// Strictly parse a detached `.slhdsa.sig` text envelope into a boxed 16,224-byte
@@ -385,6 +508,29 @@ pub fn verify_file(
 ) -> Result<(), UpdateSignError> {
     let mut file = File::open(path)?;
     verify_reader(&mut file, sig_text, pubkey)
+}
+
+/// Stream an artifact from `reader` and verify that a detached
+/// `.release.slhdsa.sig` text by [`UpdatePublicKey`] says it is `release`.
+pub fn verify_release<R: Read>(
+    reader: &mut R,
+    release: &UpdateRelease,
+    sig_text: &str,
+    pubkey: &UpdatePublicKey,
+) -> Result<(), UpdateSignError> {
+    let sig = parse_release_signature(sig_text)?;
+    let digest = Sha512::digest(release.statement(&hash_reader_sha512(reader)?));
+    if pubkey
+        .inner
+        .hash_verify(&digest, &sig, RELEASE_SIG_CONTEXT, &SHA2_512)
+    {
+        Ok(())
+    } else {
+        Err(UpdateSignError::ReleaseMismatch {
+            version: release.version.clone(),
+            platform: release.platform.clone(),
+        })
+    }
 }
 
 fn hash_reader_sha512<R: Read>(reader: &mut R) -> Result<[u8; 64], io::Error> {
@@ -524,6 +670,128 @@ mod tests {
         let sig = sk.sign_file(tmp.path()).expect("sign_file");
         verify_bytes(&payload, &sig, &pk).expect("in-memory verify must match streaming sign");
         verify_file(tmp.path(), &sig, &pk).expect("streaming verify must match");
+    }
+
+    #[test]
+    fn release_signature_binds_version_platform_and_bytes() {
+        let (pk, sk) = UpdateSecretKey::generate().expect("keygen");
+        let (other_pk, _) = UpdateSecretKey::generate().expect("other keygen");
+        let artifact = b"installer".as_slice();
+        let release = |version, platform| UpdateRelease::new(version, platform).expect("release");
+        let signed = release("1.2.3", "linux-x86_64");
+        let sig = sk.sign_release(&mut &*artifact, &signed).expect("sign");
+
+        assert!(sig.len() <= MAX_SIG_FILE_BYTES);
+        verify_release(&mut &*artifact, &signed, &sig, &pk).expect("genuine release");
+
+        for (bytes, release, key) in [
+            (artifact, release("1.2.4", "linux-x86_64"), &pk),
+            (artifact, release("1.2.3-alpha", "linux-x86_64"), &pk),
+            (artifact, release("1.2.3", "linux-aarch64"), &pk),
+            (b"other".as_slice(), signed.clone(), &pk),
+            (artifact, signed.clone(), &other_pk),
+        ] {
+            assert!(matches!(
+                verify_release(&mut &*bytes, &release, &sig, key),
+                Err(UpdateSignError::ReleaseMismatch { .. })
+            ));
+        }
+    }
+
+    #[test]
+    fn each_signature_kind_is_refused_as_the_other() {
+        let (pk, sk) = UpdateSecretKey::generate().expect("keygen");
+        let release = UpdateRelease::new("1.2.3", "linux-x86_64").expect("release");
+        let artifact = b"installer".as_slice();
+        let plain = sk.sign_bytes(artifact).expect("sign");
+        let named = sk.sign_release(&mut &*artifact, &release).expect("sign");
+
+        assert!(matches!(
+            verify_release(&mut &*artifact, &release, &plain, &pk),
+            Err(UpdateSignError::InvalidReleaseSignatureFormat(_))
+        ));
+        assert!(matches!(
+            verify_bytes(artifact, &named, &pk),
+            Err(UpdateSignError::InvalidSignatureFormat(_))
+        ));
+
+        // Under the other header, over the very bytes the other kind signs, the
+        // context string still tells them apart.
+        let statement = release.statement(&Sha512::digest(artifact).into());
+        let relabel = |sig: &str, from, to| sig.replacen(from, to, 1);
+        let plain = relabel(
+            &sk.sign_bytes(statement.as_bytes()).expect("sign"),
+            SIG_FORMAT_HEADER,
+            RELEASE_SIG_FORMAT_HEADER,
+        );
+        assert!(matches!(
+            verify_release(&mut &*artifact, &release, &plain, &pk),
+            Err(UpdateSignError::ReleaseMismatch { .. })
+        ));
+        let named = relabel(&named, RELEASE_SIG_FORMAT_HEADER, SIG_FORMAT_HEADER);
+        assert!(matches!(
+            verify_bytes(statement.as_bytes(), &named, &pk),
+            Err(UpdateSignError::SignatureVerificationFailed)
+        ));
+    }
+
+    #[test]
+    fn release_statement_has_one_reading() {
+        let release = UpdateRelease::new("1.2.3-alpha.1+5", "linux-x86_64").expect("release");
+        assert_eq!(
+            release.statement(&[0xab; 64]),
+            format!(
+                "version:1.2.3-alpha.1+5\nplatform:linux-x86_64\nsha512:{}\n",
+                "ab".repeat(64)
+            )
+        );
+        let long = "1".repeat(MAX_RELEASE_FIELD_BYTES + 1);
+        for (version, platform) in [
+            ("", "linux-x86_64"),
+            ("1.2.3", ""),
+            ("v1.2.3", "linux-x86_64"),
+            ("1.2.3 ", "linux-x86_64"),
+            ("1.2.3\nplatform:windows-x86_64", "linux-x86_64"),
+            ("1.2.3", "linux-x86_64\nsha512:00"),
+            ("1.2.3", "linux:x86_64"),
+            ("1.2.\u{0663}", "linux-x86_64"),
+            (long.as_str(), "linux-x86_64"),
+            ("1.2.3", long.as_str()),
+        ] {
+            assert!(
+                matches!(
+                    UpdateRelease::new(version, platform),
+                    Err(UpdateSignError::InvalidRelease(_))
+                ),
+                "{version:?} {platform:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_release_signatures_fail_closed() {
+        let good = format_envelope(RELEASE_SIG_FORMAT_HEADER, &[7; SIG_LEN]);
+        parse_release_signature(&good).expect("canonical envelope");
+        for bad in [
+            String::new(),
+            "<html>404 Not Found</html>".to_string(),
+            good.trim_end().to_string(),
+            format!("{good}\n"),
+            format!("{good}extra\n"),
+            format!(" {good}"),
+            good.replace('\n', "\r\n"),
+            format!("{RELEASE_SIG_FORMAT_HEADER}\nAAAA\n"),
+            "A".repeat(MAX_SIG_FILE_BYTES + 1),
+        ] {
+            assert!(
+                matches!(
+                    parse_release_signature(&bad),
+                    Err(UpdateSignError::InvalidReleaseSignatureFormat(_))
+                ),
+                "{:?}",
+                bad.chars().take(60).collect::<String>()
+            );
+        }
     }
 
     #[test]

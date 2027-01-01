@@ -6,9 +6,12 @@
 //! - `check-key [--key-file <path>]`
 //! - `sign <artifact> [--out <sig-path>] [--key-file <path>]`
 //! - `verify <artifact> [--sig <sig-path>] [--pubkey <encoded-pk>]`
+//! - `sign-release <artifact> --version <v> --platform <p> [--out ..] [--key-file ..]`
+//! - `verify-release <artifact> --version <v> --platform <p> [--sig ..] [--pubkey ..]`
 
+use std::collections::HashMap;
 use std::env;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 #[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
@@ -17,8 +20,8 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use alexandria_update_sign::{
-    pinned_public_key, verify_file, UpdatePublicKey, UpdateSecretKey, DETACHED_SIG_SUFFIX,
-    ENV_SECRET_KEY,
+    pinned_public_key, verify_reader, verify_release, UpdatePublicKey, UpdateRelease,
+    UpdateSecretKey, DETACHED_SIG_SUFFIX, ENV_SECRET_KEY, RELEASE_SIG_SUFFIX,
 };
 use zeroize::Zeroizing;
 
@@ -39,6 +42,8 @@ fn usage() -> &'static str {
   alexandria-update-sign check-key [--key-file <path>]
   alexandria-update-sign sign <artifact> [--out <sig-path>] [--key-file <path>]
   alexandria-update-sign verify <artifact> [--sig <sig-path>] [--pubkey <encoded-pk>]
+  alexandria-update-sign sign-release <artifact> --version <version> --platform <platform> [--out <sig-path>] [--key-file <path>]
+  alexandria-update-sign verify-release <artifact> --version <version> --platform <platform> [--sig <sig-path>] [--pubkey <encoded-pk>]
 
 Secret keys are read from --key-file or the ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY environment variable."
 }
@@ -56,8 +61,10 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "keygen" => cmd_keygen(rest),
         "pubkey" => cmd_pubkey(rest),
         "check-key" => cmd_check_key(rest),
-        "sign" => cmd_sign(rest),
-        "verify" => cmd_verify(rest),
+        "sign" => cmd_sign(rest, Kind::Artifact),
+        "verify" => cmd_verify(rest, Kind::Artifact),
+        "sign-release" => cmd_sign(rest, Kind::Release),
+        "verify-release" => cmd_verify(rest, Kind::Release),
         other => Err(format!("unknown subcommand `{other}`\n\n{}", usage())),
     }
 }
@@ -179,99 +186,124 @@ fn cmd_check_key(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn default_sig_path(artifact: &Path) -> PathBuf {
-    let mut os = artifact.as_os_str().to_os_string();
-    os.push(DETACHED_SIG_SUFFIX);
-    PathBuf::from(os)
+/// The two detached signatures the CLI makes and checks.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Artifact,
+    Release,
 }
 
-fn cmd_sign(args: &[String]) -> Result<(), String> {
-    let Some(artifact) = args.first().map(PathBuf::from) else {
-        return Err("sign requires <artifact>".to_string());
-    };
-    let mut out_path: Option<PathBuf> = None;
-    let mut key_file: Option<PathBuf> = None;
-    let mut i = 1;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--out" => {
-                let value = args
-                    .get(i + 1)
-                    .ok_or_else(|| "--out requires a path".to_string())?;
-                out_path = Some(PathBuf::from(value));
-                i += 2;
+/// What `sign`, `verify`, `sign-release` and `verify-release` are given.
+struct Target {
+    artifact: PathBuf,
+    /// Set for a release signature.
+    release: Option<UpdateRelease>,
+    options: HashMap<String, String>,
+}
+
+impl Target {
+    fn parse(args: &[String], kind: Kind, allowed: [&str; 2]) -> Result<Self, String> {
+        let (artifact, mut rest) = args
+            .split_first()
+            .ok_or_else(|| "an <artifact> is required".to_string())?;
+        let mut options = HashMap::new();
+        while let Some((name, tail)) = rest.split_first() {
+            let named_release =
+                kind == Kind::Release && ["--version", "--platform"].contains(&name.as_str());
+            if !named_release && !allowed.contains(&name.as_str()) {
+                return Err(format!("unexpected argument `{name}`"));
             }
-            "--key-file" => {
-                let value = args
-                    .get(i + 1)
-                    .ok_or_else(|| "--key-file requires a path".to_string())?;
-                key_file = Some(PathBuf::from(value));
-                i += 2;
+            let (value, tail) = tail
+                .split_first()
+                .ok_or_else(|| format!("{name} requires a value"))?;
+            if options.insert(name.clone(), value.clone()).is_some() {
+                return Err(format!("{name} is given twice"));
             }
-            other => return Err(format!("unexpected argument `{other}`")),
+            rest = tail;
         }
+        let release = match kind {
+            Kind::Artifact => None,
+            Kind::Release => {
+                let (Some(version), Some(platform)) =
+                    (options.get("--version"), options.get("--platform"))
+                else {
+                    return Err("--version and --platform are required".to_string());
+                };
+                Some(UpdateRelease::new(version, platform).map_err(|e| e.to_string())?)
+            }
+        };
+        Ok(Self {
+            artifact: PathBuf::from(artifact),
+            release,
+            options,
+        })
     }
 
-    let sk = load_secret_key(key_file.as_deref())?;
-    let sig_path = out_path.unwrap_or_else(|| default_sig_path(&artifact));
+    /// The path `option` names, or the artifact's with the kind's suffix.
+    fn sig_path(&self, option: &str) -> PathBuf {
+        if let Some(path) = self.options.get(option) {
+            return PathBuf::from(path);
+        }
+        let mut path = self.artifact.as_os_str().to_os_string();
+        path.push(match self.release {
+            None => DETACHED_SIG_SUFFIX,
+            Some(_) => RELEASE_SIG_SUFFIX,
+        });
+        PathBuf::from(path)
+    }
+
+    fn open(&self) -> Result<File, String> {
+        File::open(&self.artifact)
+            .map_err(|e| format!("failed to read {}: {e}", self.artifact.display()))
+    }
+}
+
+fn cmd_sign(args: &[String], kind: Kind) -> Result<(), String> {
+    let target = Target::parse(args, kind, ["--out", "--key-file"])?;
+    let sk = load_secret_key(target.options.get("--key-file").map(Path::new))?;
+    let sig_path = target.sig_path("--out");
+    let mut file = target.open()?;
 
     let t0 = Instant::now();
-    let sig = sk
-        .sign_file(&artifact)
-        .map_err(|e| format!("failed to sign {}: {e}", artifact.display()))?;
+    let sig = match &target.release {
+        None => sk.sign_reader(&mut file),
+        Some(release) => sk.sign_release(&mut file, release),
+    }
+    .map_err(|e| format!("failed to sign {}: {e}", target.artifact.display()))?;
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
     fs::write(&sig_path, &sig)
         .map_err(|e| format!("failed to write {}: {e}", sig_path.display()))?;
     println!(
         "signed {} -> {} ({elapsed_ms:.1} ms)",
-        artifact.display(),
+        target.artifact.display(),
         sig_path.display()
     );
     Ok(())
 }
 
-fn cmd_verify(args: &[String]) -> Result<(), String> {
-    let Some(artifact) = args.first().map(PathBuf::from) else {
-        return Err("verify requires <artifact>".to_string());
-    };
-    let mut sig_path: Option<PathBuf> = None;
-    let mut pubkey_arg: Option<String> = None;
-    let mut i = 1;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--sig" => {
-                let value = args
-                    .get(i + 1)
-                    .ok_or_else(|| "--sig requires a path".to_string())?;
-                sig_path = Some(PathBuf::from(value));
-                i += 2;
-            }
-            "--pubkey" => {
-                let value = args
-                    .get(i + 1)
-                    .ok_or_else(|| "--pubkey requires a public key".to_string())?;
-                pubkey_arg = Some(value.clone());
-                i += 2;
-            }
-            other => return Err(format!("unexpected argument `{other}`")),
-        }
+fn cmd_verify(args: &[String], kind: Kind) -> Result<(), String> {
+    let target = Target::parse(args, kind, ["--sig", "--pubkey"])?;
+    let pubkey = match target.options.get("--pubkey") {
+        Some(raw) => UpdatePublicKey::parse(raw),
+        None => pinned_public_key(),
     }
-
-    let pubkey = match pubkey_arg {
-        Some(raw) => UpdatePublicKey::parse(&raw).map_err(|e| e.to_string())?,
-        None => pinned_public_key().map_err(|e| e.to_string())?,
-    };
-    let sig_path = sig_path.unwrap_or_else(|| default_sig_path(&artifact));
+    .map_err(|e| e.to_string())?;
+    let sig_path = target.sig_path("--sig");
     let sig_text = fs::read_to_string(&sig_path)
         .map_err(|e| format!("failed to read {}: {e}", sig_path.display()))?;
+    let mut file = target.open()?;
 
     let t0 = Instant::now();
-    verify_file(&artifact, &sig_text, &pubkey).map_err(|e| e.to_string())?;
+    match &target.release {
+        None => verify_reader(&mut file, &sig_text, &pubkey),
+        Some(release) => verify_release(&mut file, release, &sig_text, &pubkey),
+    }
+    .map_err(|e| e.to_string())?;
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
     println!(
         "verified {} with {} ({elapsed_ms:.1} ms)",
-        artifact.display(),
+        target.artifact.display(),
         sig_path.display()
     );
     Ok(())
