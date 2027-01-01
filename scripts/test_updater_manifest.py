@@ -360,12 +360,13 @@ class FinalizeTests(unittest.TestCase):
         self.assert_refused('is not the file this run built', MAC)
 
 
-OWN, OTHER = 'AA:' * 31 + 'AA', 'BB:' * 31 + 'BB'
+OWN, OTHER, ISSUER = ('AA:' * 31 + 'AA', 'BB:' * 31 + 'BB', 'CC:' * 31 + 'CC')
 
 
 class AndroidSigningTests(unittest.TestCase):
-    def sign(self, *expected, apk_signer=OWN, aab_signer=OWN, built=True):
-        """Run sign-android.sh with stand-ins for the JDK and Android tools."""
+    def sign(self, *expected, apk_signers=(OWN,), aab_signers=(OWN,), chain=(), built=True):
+        """Run sign-android.sh with stand-ins for the JDK and Android tools, which
+        print every signer followed by its `chain`."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)
             apks, bundles = tmp / 'apk/universal/release', tmp / 'bundle/universalRelease'
@@ -374,12 +375,17 @@ class AndroidSigningTests(unittest.TestCase):
             if built:
                 (apks / 'app-universal-release-unsigned.apk').write_text('apk')
             (bundles / 'app-universal-release.aab').write_text('aab')
-            digest = apk_signer.replace(':', '').lower()
+            listed = '\n'.join(f'Certificate[{i}]:\n\t SHA256: {c}' for i, c in enumerate((OWN, *chain), 1))
+            jar = '\n'.join(f'Signer #{n}:\n' + '\n'.join(
+                f'Certificate #{i}:\n\t SHA256: {c}' for i, c in enumerate((signer, *chain), 1))
+                for n, signer in enumerate(aab_signers, 1))
+            apk = '\n'.join(f'Signer #{n} certificate SHA-256 digest: {signer.replace(":", "").lower()}'
+                            for n, signer in enumerate(apk_signers, 1))
             for name, text in (
-                    ('keytool', f'case "$1" in -list) echo "  SHA256: {OWN}" ;; *) echo "  SHA256: {aab_signer}" ;; esac'),
+                    ('keytool', f"case $1 in -list) echo '{listed}' ;; *) echo '{jar}' ;; esac"),
                     ('jarsigner', '[ "$1" != -verify ] || echo "jar verified."'),
                     ('zipalign', '[ "$1" != -f ] || cp "$5" "$6"'),
-                    ('apksigner', f'[ "$1" != verify ] || echo "Signer #1 certificate SHA-256 digest: {digest}"')):
+                    ('apksigner', f"[ $1 != verify ] || echo '{apk}'")):
                 (tmp / name).write_text(f'#!/usr/bin/env bash\n{text}\n')
                 (tmp / name).chmod(0o755)
             env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}', ANDROID_BUILD_TOOLS=str(tmp),
@@ -390,17 +396,21 @@ class AndroidSigningTests(unittest.TestCase):
             return done, sorted(p.name for p in apks.iterdir())
 
     def test_signs_in_place_with_the_expected_certificate(self):
-        for expected in ((), (OWN,)):
-            with self.subTest(expected=expected):
-                done, apks = self.sign(*expected)
+        for expected, chain in (((), ()), ((OWN,), ()), ((), (ISSUER,)), ((OWN,), (ISSUER, OTHER))):
+            with self.subTest(expected=expected, chain=chain):
+                done, apks = self.sign(*expected, chain=chain)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(apks, ['app-universal-release.apk'])
 
     def test_refuses_another_certificate_or_a_missing_output(self):
         for name, message, done in (
                 ('keystore', 'The keystore holds certificate', self.sign(OTHER)[0]),
-                ('APK', 'Signed by bb', self.sign(OWN, apk_signer=OTHER)[0]),
-                ('AAB', 'Signed by bb', self.sign(OWN, aab_signer=OTHER)[0]),
+                ('APK', 'Signed by bb', self.sign(OWN, apk_signers=(OTHER,))[0]),
+                ('AAB', 'Signed by bb', self.sign(OWN, aab_signers=(OTHER,))[0]),
+                ('AAB by our issuer', 'Signed by bb', self.sign(OWN, aab_signers=(OTHER,), chain=(OWN,))[0]),
+                ('APK by two', 'Signed by aa', self.sign(OWN, apk_signers=(OWN, OTHER))[0]),
+                ('AAB by two', 'Signed by aa', self.sign(OWN, aab_signers=(OWN, OTHER))[0]),
+                ('AAB by nobody', 'Signed by nobody', self.sign(OWN, aab_signers=())[0]),
                 ('no APK', 'did not produce', self.sign(OWN, built=False)[0])):
             with self.subTest(case=name):
                 self.assertNotEqual(done.returncode, 0)
