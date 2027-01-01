@@ -11,10 +11,12 @@ import { pluginError, pluginResponse, withoutTrustedTypes, type Limits } from '.
 
 const SANDBOX = 'allow-scripts allow-same-origin allow-downloads allow-forms'
 const CID = 'b'.repeat(64)
+// A page a browser trusts, as the app's is: service workers exist only there.
+const APP = 'http://app.localhost/'
 // As Android and Windows address a plugin: the policy names its directory.
 const OWN = `http://plugin.localhost/${CID}/`
 
-async function openPlugin(page: Page, files: URL, { sink = '', limits = 'app' as Limits, path = 'ui/index.html' } = {}) {
+async function openPlugin(page: Page, files: URL, { sink = '', limits = 'app' as Limits, path = 'ui/index.html', app = APP } = {}) {
   const refused: string[] = []
   const problems: string[] = []
   if (limits === 'no trusted types') await page.addInitScript(withoutTrustedTypes)
@@ -22,7 +24,7 @@ async function openPlugin(page: Page, files: URL, { sink = '', limits = 'app' as
   page.on('pageerror', error => problems.push(String(error)))
   await page.route('**/*', async (route) => {
     const url = route.request().url()
-    if (url === 'http://app.test/') {
+    if (url === app) {
       return route.fulfill({
         contentType: 'text/html',
         body: `<script>window.heard = []; addEventListener('message', event => window.heard.push(event.data))</script>
@@ -38,7 +40,7 @@ async function openPlugin(page: Page, files: URL, { sink = '', limits = 'app' as
     if (!body) return route.fulfill(await pluginError())
     await route.fulfill(await pluginResponse(asked, sink ? Buffer.from(body.toString('utf8').replace(/SINK/g, sink)) : body, OWN, limits))
   })
-  await page.goto('http://app.test/')
+  await page.goto(app)
   const frame = page.frames()[1]
   if (!frame) throw new Error('the plugin is not loaded')
   return { frame, refused, problems }
@@ -63,7 +65,8 @@ async function withListener(page: Page, limits: Limits) {
     const { frame } = await openPlugin(page, HOSTILE, { sink: `http://127.0.0.1:${address.port}`, limits })
     await found(frame)
     const rels = await frame.evaluate(() => Array.from(document.querySelectorAll('link, *|link'), link => link.getAttribute('rel')))
-    return { connections, hints: rels.filter(rel => /preconnect|dns-prefetch/i.test(rel ?? '')) }
+    const replaced = await frame.evaluate(() => (window as unknown as { replaced?: string[] }).replaced ?? [])
+    return { connections, hints: [...rels, ...replaced].filter(value => /preconnect|dns-prefetch|fetch/i.test(value ?? '')) }
   } finally {
     sink.close()
   }
@@ -82,7 +85,9 @@ for (const limits of ['app', 'no trusted types'] as const) {
     for (const how of ['through a policy', 'through the given policy', 'in a frame at about:blank#1', 'in a frame at ', 'w1', 'w2']) {
       expect(results[`shadow root ${how}`], how).toBe(false)
     }
-    expect(results['service worker']).toBe('refused')
+    expect(await frame.evaluate(() => 'serviceWorker' in navigator)).toBe(true)
+    expect(results['service worker']).toBe('NotAllowedError')
+    expect(await frame.evaluate(() => (window as unknown as { keptElsewhere: string }).keptElsewhere)).toBe('preconnect')
     // The bootstrap ran before the page's first script.
     expect(await frame.evaluate(() => (window as unknown as { early: string }).early)).toBe('object')
     // Nothing was asked of another host, by a preload above all.
@@ -110,9 +115,13 @@ test('control: without the limits the hostile plugin finds its ways and is heard
   for (const how of ['own window', 'new frame through frames[i]', 'frame in a shadow tree', 'declared shadow root', 'shadow root w1', 'shadow root w2', 'shadow root w3', 'shadow root through a policy']) {
     expect(ways).toContain(how)
   }
+  if (await frame.evaluate(() => 'trustedTypes' in window)) {
+    for (const source of ['the factory', 'the interface', 'a frame', 'the interface of a frame']) expect(ways).toContain(`the default policy of ${source}`)
+  }
   const fetched = refused.filter(url => url.includes('/fetch-'))
   const { hints, connections } = await withListener(await page.context().newPage(), 'none')
   expect(hints.length).toBeGreaterThan(5)
+  expect(await frame.evaluate(() => Boolean(document.querySelector('link[href$="/transformed"]')))).toBe(true)
   // The engines differ in what a listener sees, so each way is counted in one.
   if (browserName === 'webkit') {
     expect(connections).toBeGreaterThan(0)
@@ -136,11 +145,19 @@ test('control: without its policy the drawing runs its script', async ({ page })
   await page.waitForFunction(() => (window as unknown as { heard: unknown[] }).heard.includes('script ran'))
 })
 
-test('no frame shows a script file of a plugin', async ({ page }) => {
-  const { frame } = await openPlugin(page, HOSTILE, { path: 'ui/early.js' })
-  await page.waitForTimeout(300)
-  expect(await frame.content().catch(() => '')).not.toContain('Runs ahead of everything')
-})
+// Framed by another origin, and by the plugin's own.
+for (const app of [APP, new URL('/', OWN).href]) {
+  test(`no frame shows a script file of a plugin (in ${app})`, async ({ page }) => {
+    const shown = async (path: string) => {
+      const { frame } = await openPlugin(page, HOSTILE, { path, app })
+      await page.waitForTimeout(300)
+      return frame.content().catch(() => '')
+    }
+    expect(await shown('ui/early.js')).not.toContain('Runs ahead of everything')
+    await page.unrouteAll()
+    expect(await shown('ui/notes.txt')).toContain('<pre')
+  })
+}
 
 for (const slug of ['chart-maker', 'editor-cpp', 'editor-javascript', 'editor-python', 'editor-typescript', 'editors',
   'irl-review', 'language-lab', 'mcq', 'model-explorer', 'music-reviews', 'music-trainer', 'workout-assist']) {

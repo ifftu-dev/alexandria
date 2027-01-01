@@ -2,6 +2,7 @@ import { expect, test, type Frame, type Page } from '@playwright/test'
 import {
   called, lesson, openLaunches, openLesson, openPlayer, PACKAGE_ORIGIN, seen, navigate, type Served,
 } from './packageHarness'
+import { packageResponse } from './contentLimits'
 
 // Isolation at the player seam: a hostile SCORM 1.2 package
 // (`package-isolation/package/`) whose lessons each try one escape, run in
@@ -143,6 +144,65 @@ test('a page whose frame was asked for a policy early still uses its string sink
     body.innerHTML = '<i>written</i>'
     return body.textContent
   })).toBe('written')
+})
+
+// Addresses a browser reads as javascript:, whatever they look like.
+const SCRIPT_ADDRESSES = ['javascript:', 'JavaScript:', 'java\nscript:', 'j\ta\rvascript:', '\u0001javascript:', ' \u001f javascript:']
+const scriptAddresses = (frame: Frame) => frame.evaluate(async (addresses) => {
+  const win = window as unknown as { replaced: string[] }
+  win.replaced = []
+  const holder = document.body.appendChild(document.createElement('div'))
+  const document_ = (how: string) => `"<script>parent.replaced.push(${JSON.stringify(how).replace(/"/g, '\'')} + typeof RTCPeerConnection)<\\/script>"`
+  addresses.forEach((address, index) => {
+    const attribute = document.createElement('iframe')
+    attribute.setAttribute('src', address + document_(`attribute ${index} `))
+    holder.append(attribute)
+    const late = holder.appendChild(document.createElement('iframe'))
+    late.src = address + document_(`property ${index} `)
+    const markup = document.createElement('iframe')
+    markup.setAttribute('src', address + document_(`markup ${index} `))
+    holder.insertAdjacentHTML('beforeend', markup.outerHTML)
+  })
+  await new Promise(resolve => setTimeout(resolve, 700))
+  return win.replaced
+}, SCRIPT_ADDRESSES)
+
+for (const limits of ['app', 'no trusted types'] as const) {
+  test(`no frame shows a document made from a javascript: address (${limits})`, async ({ page }) => {
+    await openPlayer(page, { fixture: 'package-isolation', limits })
+    expect(await scriptAddresses(await openLesson(page, 'label'))).toEqual([])
+  })
+}
+
+test('control: without the limits a frame shows each of them', async ({ page }) => {
+  await openPlayer(page, { fixture: 'package-isolation', limits: 'none' })
+  const shown = await scriptAddresses(await openLesson(page, 'label'))
+  for (const index of SCRIPT_ADDRESSES.keys()) expect(shown).toContain(`attribute ${index} function`)
+})
+
+test('an editing command without a value is given none', async ({ page }) => {
+  await openPlayer(page, { fixture: 'package-isolation', limits: 'no trusted types' })
+  expect(await (await openLesson(page, 'label')).evaluate(() => {
+    const field = document.body.appendChild(document.createElement('div'))
+    field.contentEditable = 'true'
+    field.focus()
+    document.execCommand('insertText', false, 'kept')
+    document.execCommand('insertText', false, undefined)
+    return field.textContent
+  })).toBe('kept')
+})
+
+test('no frame shows a script file to a page of its own origin', async ({ page }) => {
+  const files: Record<string, string> = { '/answer.js': 'the script', '/answer.txt': 'the text' }
+  await page.route('http://scorm-package.test/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<iframe src="/answer.js"></iframe><iframe src="/answer.txt"></iframe>' })
+    return route.fulfill(await packageResponse(path.slice(1), Buffer.from(files[path] ?? ''), ''))
+  })
+  await page.goto('http://scorm-package.test/')
+  const shown = await Promise.all(page.frames().slice(1).map(frame => frame.content().catch(() => '')))
+  expect(shown.join()).toContain('the text')
+  expect(shown.join()).not.toContain('the script')
 })
 
 test('no frame shows a script file, and a worker still runs it', async ({ page }) => {

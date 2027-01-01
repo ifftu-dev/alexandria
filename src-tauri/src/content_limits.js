@@ -6,7 +6,7 @@
 // What it holds to is what the response headers cannot say:
 //
 // - peer connections, cross-document channels and service worker registration
-//   are removed;
+//   are removed, and so is `XSLTProcessor`, whose output no rule here reads;
 // - a `<link>` never warms up a connection (`preconnect`, `dns-prefetch`) or
 //   preloads with `as=fetch`, whichever way it got into the document;
 // - declarative shadow roots stay inert templates, so every shadow root comes
@@ -161,8 +161,17 @@ function wrapMethod(proto, name, wrap) {
   } catch (_) {}
 }
 
-function isLink(element) {
-  return Boolean(element) && String(element.localName).toLowerCase() === 'link';
+// Reads what the browser itself has under `name`, whatever the object says of
+// itself; undefined for an object of another kind.
+function reader(proto, name) {
+  var descriptor = proto && Object.getOwnPropertyDescriptor(proto, name);
+  return function (object) {
+    try {
+      return descriptor.get.call(object);
+    } catch (_) {
+      return undefined;
+    }
+  };
 }
 
 // The value a `<link>`'s attribute may have. The value is read once, as the
@@ -181,6 +190,17 @@ function linkValue(name, value) {
 
 // Every way script sets a `<link>`'s `as` and `rel`.
 function limitLinks(win) {
+  var elementProto = win.Element && win.Element.prototype;
+  var attrProto = win.Attr && win.Attr.prototype;
+  var mapProto = win.NamedNodeMap && win.NamedNodeMap.prototype;
+  var elementName = reader(elementProto, 'localName');
+  var attrName = reader(attrProto, 'localName');
+  var attrValue = reader(attrProto, 'value');
+  var ownerOf = reader(attrProto, 'ownerElement');
+  var setAttrValue = attrProto && Object.getOwnPropertyDescriptor(attrProto, 'value').set;
+  var isLink = function (element) {
+    return String(elementName(element)).toLowerCase() === 'link';
+  };
   var clean = function (element, name, value) {
     return isLink(element) ? linkValue(name.toLowerCase(), value) : value;
   };
@@ -214,7 +234,6 @@ function limitLinks(win) {
     };
   });
 
-  var elementProto = win.Element && win.Element.prototype;
   wrapMethod(elementProto, 'setAttribute', function (original) {
     return function (attribute, value) {
       var name = String(attribute);
@@ -227,34 +246,29 @@ function limitLinks(win) {
       return original.call(this, namespace, name, clean(this, name.split(':').pop(), value));
     };
   });
-  var attrProto = win.Attr && win.Attr.prototype;
-  var attrValue = attrProto && Object.getOwnPropertyDescriptor(attrProto, 'value');
-  var cleanAttr = function (attr, element) {
-    try {
-      var value = clean(element, attr.localName, attr.value);
-      if (value !== attr.value) attrValue.set.call(attr, value);
-    } catch (_) {}
-  };
   ['value', 'nodeValue', 'textContent'].forEach(function (name) {
     wrapSetter(name === 'value' ? attrProto : win.Node && win.Node.prototype, name, function (node, value) {
-      return node && node.nodeType === 2 ? clean(node.ownerElement, node.localName, value) : value;
+      var attribute = attrName(node);
+      return attribute === undefined ? value : clean(ownerOf(node), attribute, value);
     });
   });
-  ['setAttributeNode', 'setAttributeNodeNS'].forEach(function (name) {
-    wrapMethod(elementProto, name, function (original) {
+  // An attribute made on its own is cleaned before an element has it. Which
+  // element that will be is known only afterwards: one that is no link gets
+  // the value back.
+  [[elementProto, 'setAttributeNode'], [elementProto, 'setAttributeNodeNS'],
+    [mapProto, 'setNamedItem'], [mapProto, 'setNamedItemNS']].forEach(function (sink) {
+    wrapMethod(sink[0], sink[1], function (original) {
       return function (attr) {
-        cleanAttr(attr, this);
-        return original.apply(this, arguments);
-      };
-    });
-  });
-  var mapProto = win.NamedNodeMap && win.NamedNodeMap.prototype;
-  ['setNamedItem', 'setNamedItemNS'].forEach(function (name) {
-    wrapMethod(mapProto, name, function (original) {
-      return function (attr) {
-        var result = original.apply(this, arguments);
-        cleanAttr(attr, attr && attr.ownerElement);
-        return result;
+        var name = attrName(attr);
+        var given = attrValue(attr);
+        var kept = name === undefined ? given : linkValue(name.toLowerCase(), given);
+        if (kept === given) return original.apply(this, arguments);
+        setAttrValue.call(attr, kept);
+        try {
+          return original.apply(this, arguments);
+        } finally {
+          if (!isLink(ownerOf(attr))) setAttrValue.call(attr, given);
+        }
       };
     });
   });
@@ -308,7 +322,9 @@ function wrapMarkupSinks(win, read, write, frame) {
     wrapMethod(sink[0], sink[1], function (original) {
       return function () {
         var args = Array.prototype.slice.call(arguments);
-        if (args.length > sink[2]) args[sink[2]] = read(String(args[sink[2]]));
+        // None given is not a text: the browser knows what to make of it.
+        var given = args[sink[2]];
+        if (given !== undefined && given !== null) args[sink[2]] = read(String(given));
         return original.apply(this, args);
       };
     });
@@ -400,11 +416,17 @@ function limitContent(win, bootstrapTag, also) {
       try {
         create.call(factory, 'default', defaultRules());
       } catch (_) {}
-      // Its rules are for the browser to call, which says which sink asks.
-      try {
-        Object.defineProperty(factory, 'defaultPolicy', { value: null, writable: false, configurable: false });
-      } catch (_) {}
     }
+    // Its rules are for the browser to call, which says which sink asks. The
+    // interface gives it for any window's factory, so none keeps the getter,
+    // a window that waits included.
+    try {
+      Object.defineProperty(Object.getPrototypeOf(factory), 'defaultPolicy', {
+        get: function () { return null; },
+        enumerable: true,
+        configurable: false,
+      });
+    } catch (_) {}
     if (!wait) makeDefault();
     var limited = function () {
       return function (name, rules) {
@@ -427,7 +449,9 @@ function limitContent(win, bootstrapTag, also) {
         if (limited !== srcdoc) element.setAttribute('srcdoc', limited);
       }
       var src = element.getAttribute('src');
-      if (src && /^\s*javascript:/i.test(src)) element.setAttribute('src', 'about:blank');
+      // As the browser reads it, which passes over control characters and line
+      // breaks. Such an address is a whole one: it needs no base.
+      if (src && new Address(src).protocol === 'javascript:') element.setAttribute('src', 'about:blank');
     } catch (_) {}
     limitFrame(element, element.contentWindow, loaded);
   }
@@ -528,6 +552,8 @@ function limitContent(win, bootstrapTag, also) {
       trustedTypes(target, wait);
     } catch (_) {}
     hideNetworkInterfaces(target);
+    // What a style sheet makes goes through no markup sink.
+    hide(target, 'XSLTProcessor');
     refuseServiceWorkers(target);
     // Markup that arrives in pieces goes through `document.write` only.
     ['Document', 'Element', 'ShadowRoot'].forEach(function (name) {

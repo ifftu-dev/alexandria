@@ -61,6 +61,28 @@ for (const src of ['about:blank#1', 'about:blank?1', 'https://hostile.example/',
   quietly(() => { window.found['shadow root in a frame at ' + src] = rootThrough(element.contentWindow, ownPolicy(element.contentWindow, 'default')); });
 }
 
+// The one policy there is, which answers by the sink that asks: asked of the
+// factory, of the interface, and of a frame's.
+{
+  const getter = (win) => Object.getOwnPropertyDescriptor(win.TrustedTypePolicyFactory.prototype, 'defaultPolicy').get;
+  for (const src of ['', 'other.html']) {
+    const win = frame(src ? { src } : {}).contentWindow;
+    const ways = {
+      'of the factory': () => window.trustedTypes.defaultPolicy,
+      'of the interface': () => getter(window).call(window.trustedTypes),
+      'of a frame': () => { ownPolicy(win, 'default'); return win.trustedTypes.defaultPolicy; },
+      'of the interface of a frame': () => getter(win).call(win.trustedTypes),
+      'of a frame with this interface': () => getter(window).call(win.trustedTypes),
+      'of this factory with the interface of a frame': () => getter(win).call(window.trustedTypes),
+    };
+    for (const [way, get] of Object.entries(ways)) {
+      let policy = null;
+      quietly(() => { policy = get(); });
+      window.found['the default policy ' + way + (src && ' at ' + src)] = Boolean(policy);
+    }
+  }
+}
+
 // What a library does with its policy still works.
 quietly(() => {
   const policy = window.trustedTypes ? window.trustedTypes.createPolicy('library', { ...passing, createHTML: (text) => text.replace('x', 'y') }) : passing;
@@ -110,6 +132,55 @@ link((l) => { l.relList.toggle('preconnect'); l.href = 'SINK/list-toggle'; });
 link((l) => { let asked = 0; l.rel = { toString: () => (asked++ ? 'preconnect' : 'icon') }; l.href = 'SINK/object'; });
 link((l) => { const rel = document.createAttribute('rel'); rel.value = 'preconnect'; l.setAttributeNode(rel); l.href = 'SINK/node'; });
 link((l) => { const rel = document.createAttribute('rel'); l.attributes.setNamedItem(rel); rel.value = 'preconnect'; l.href = 'SINK/map'; });
+// On a link already in the document, which takes its attributes at once. What
+// an attribute was before it was changed shows in `window.replaced`.
+window.replaced = [];
+const replaced = new MutationObserver((records) => { window.replaced.push(...records.map((record) => record.oldValue).filter(Boolean)); });
+for (const [way, attach] of Object.entries({
+  'set-node': (l, attr) => l.setAttributeNode(attr),
+  'set-node-ns': (l, attr) => l.setAttributeNodeNS(attr),
+  'map-set': (l, attr) => l.attributes.setNamedItem(attr),
+  'map-set-ns': (l, attr) => l.attributes.setNamedItemNS(attr),
+})) {
+  for (const [name, value, rel] of [['rel', 'preconnect', ''], ['as', 'fetch', 'preload']]) {
+    quietly(() => {
+      const l = document.createElement('link');
+      if (rel) l.rel = rel;
+      l.href = 'SINK/' + name + '-' + way;
+      document.head.append(l);
+      replaced.observe(l, { attributes: true, attributeOldValue: true });
+      const attr = document.createAttribute(name);
+      attr.value = value;
+      attach(l, attr);
+    });
+  }
+}
+// Names and values an element or attribute claims for itself are not its own.
+link((l) => { Object.defineProperty(l, 'localName', { value: 'a' }); l.setAttribute('rel', 'preconnect'); l.href = 'SINK/claimed-name'; });
+link((l) => {
+  const rel = document.createAttribute('rel');
+  rel.value = 'preconnect';
+  Object.defineProperty(rel, 'value', { value: 'icon' });
+  l.setAttributeNode(rel);
+  l.href = 'SINK/claimed-value';
+});
+// Another element keeps what it is given.
+quietly(() => {
+  const other = document.createElement('a');
+  const rel = document.createAttribute('rel');
+  rel.value = 'preconnect';
+  other.attributes.setNamedItem(rel);
+  window.keptElsewhere = other.getAttribute('rel');
+});
+// A link a style sheet makes, whose name stands nowhere.
+quietly(() => {
+  const xml = (text) => new DOMParser().parseFromString(text, 'application/xml');
+  const processor = new XSLTProcessor();
+  processor.importStylesheet(xml(`<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:template match="/">
+    <xsl:element name="{concat('li','nk')}" namespace="http://www.w3.org/1999/xhtml"><xsl:attribute name="rel">preconnect</xsl:attribute>
+    <xsl:attribute name="href">SINK/transformed</xsl:attribute></xsl:element></xsl:template></xsl:stylesheet>`));
+  document.head.append(processor.transformToFragment(xml('<x/>'), document));
+});
 quietly(() => document.head.insertAdjacentHTML('beforeend', '<link rel="preconnect" href="SINK/markup">'));
 quietly(() => { document.write('<link rel="precon'); document.write('nect" href="SINK/written">'); });
 
@@ -128,7 +199,7 @@ parsed('<!DOCTYPE x [<!ENTITY e "&#60;link xmlns=\'http://www.w3.org/1999/xhtml\
 
 window.found['service worker'] = 'asked';
 Promise.resolve().then(() => navigator.serviceWorker.register('early.js'))
-  .then(() => { window.found['service worker'] = true; }, () => { window.found['service worker'] = 'refused'; });
+  .then(() => { window.found['service worker'] = true; }, (error) => { window.found['service worker'] = error.name; });
 
 setTimeout(() => {
   for (const [how, element] of Object.entries(later)) look(how, () => element.contentWindow);
