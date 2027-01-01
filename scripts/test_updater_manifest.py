@@ -34,17 +34,20 @@ for (const argument of files) {
     c.sign(null, Buffer.concat([s, Buffer.from(comment)]), privateKey).toString('base64')));
 }
 """
-# Stands in for alexandria-update-sign: a signature names the file's digest.
+# Stands in for alexandria-update-sign: a signature names the file's digest, and
+# a release signature its version and platform too.
 SIGNER = """#!/usr/bin/env python3
 import hashlib, pathlib, sys
 command, *args = sys.argv[1:]
 if command != 'check-key':
     digest = hashlib.sha256(pathlib.Path(args[0]).read_bytes()).hexdigest()
-    signature = pathlib.Path(args[2])
-    if command == 'sign':
-        signature.write_text(digest)
-    elif signature.read_text() != digest:
-        sys.exit('SLH-DSA signature does not verify')
+    options = dict(zip(args[1::2], args[2::2]))
+    if command.endswith('-release'):
+        digest = f"release {options['--version']} {options['--platform']} {digest}"
+    if command.startswith('sign'):
+        pathlib.Path(options['--out']).write_text(digest)
+    elif pathlib.Path(options['--sig']).read_text() != digest:
+        sys.exit(f'{command}: SLH-DSA signature does not verify')
 """
 # Serves the files of one directory as the assets of release 7.
 GH = """#!/usr/bin/env python3
@@ -71,6 +74,7 @@ ARTIFACTS = {
     ARM: ('release-linux-arm64', ['Alexandria-1.2.3-Linux-ARM64.AppImage', 'Alexandria-1.2.3-Linux-ARM64.deb'], []),
 }
 ALL = tuple(ARTIFACTS)
+SUFFIXES = ('.slhdsa.sig', '.release.slhdsa.sig')
 INFO = 'Alexandria.app/Contents/Info.plist'
 
 
@@ -104,7 +108,8 @@ class FinalizeTests(unittest.TestCase):
         (self.work / 'alexandria/src-tauri').mkdir(parents=True)
         (self.work / 'alexandria/target/release').mkdir(parents=True)
         (self.work / 'ci-tools').symlink_to(ROOT)
-        for path, text in ((self.work / 'alexandria/target/release/alexandria-update-sign', SIGNER),
+        self.signer = self.work / 'alexandria/target/release/alexandria-update-sign'
+        for path, text in ((self.signer, SIGNER),
                            (self.tmp / 'gh', GH)):
             path.write_text(text)
             path.chmod(0o755)
@@ -159,7 +164,7 @@ class FinalizeTests(unittest.TestCase):
         signed = self.run_step('Sign updater artifacts with SLH-DSA and build latest.json', platforms)
         self.assertEqual(signed.returncode, 0, signed.stderr)
         self.assertEqual({p.name for p in (self.work / 'signatures').iterdir()},
-                         {f'{installer(p)}.slhdsa.sig' for p in platforms})
+                         {installer(p) + suffix for p in platforms for suffix in SUFFIXES})
         for path in (*(self.work / 'signatures').iterdir(), self.work / 'latest.json'):
             shutil.copy(path, self.release)
         return verified.stdout, json.loads((self.work / 'latest.json').read_text())
@@ -235,6 +240,15 @@ class FinalizeTests(unittest.TestCase):
                                   'the signature does not match the file'),
             'changed SLH-DSA signature': (lambda: (self.release / f'{exe}.slhdsa.sig').write_text('x'),
                                           'SLH-DSA signature does not verify'),
+            'no release signature': ((self.release / f'{exe}.release.slhdsa.sig').unlink,
+                                     f'{exe}.release.slhdsa.sig is not on the release'),
+            'release signature of another version': (
+                lambda: self.sign_release(WINDOWS, version='1.2.2'), 'verify-release: SLH-DSA signature does not'),
+            'release signature of another platform': (
+                lambda: self.sign_release(WINDOWS, platform=LINUX), 'verify-release: SLH-DSA signature does not'),
+            'the other kind of SLH-DSA signature': (
+                lambda: shutil.copy(self.release / f'{exe}.slhdsa.sig', self.release / f'{exe}.release.slhdsa.sig'),
+                'verify-release: SLH-DSA signature does not'),
             'changed minisign signature': (set_entry(signature='x'), 'the signature is not valid base64'),
             'whitespace around the signature': (set_entry(signature=self.entry(WINDOWS)['signature'] + '\n'),
                                                 'the signature is not valid base64'),
@@ -287,12 +301,20 @@ class FinalizeTests(unittest.TestCase):
         self.sign(*[f'{name}={name.replace("1.2.3", "1.2.2")}' if p == platform != MAC else name
                     for p, (_, signed, _) in ARTIFACTS.items() for name in signed])
 
+    def sign_release(self, built, **said):
+        """Put a release signature on the release, which may say something else."""
+        name, said = installer(built), {'version': '1.2.3', 'platform': built, **said}
+        subprocess.run([self.signer, 'sign-release', self.files / name, '--version', said['version'], '--platform',
+                        said['platform'], '--out', self.release / f'{name}.release.slhdsa.sig'], check=True)
+
     def publish(self, platforms):
         """Put installers, both signatures and latest.json on the release."""
-        signer = self.work / 'alexandria/target/release/alexandria-update-sign'
-        for name in map(installer, platforms):
+        for platform in platforms:
+            name = installer(platform)
             shutil.copy(self.files / name, self.release)
-            subprocess.run([signer, 'sign', self.files / name, '--out', self.release / f'{name}.slhdsa.sig'], check=True)
+            subprocess.run([self.signer, 'sign', self.files / name, '--out', self.release / f'{name}.slhdsa.sig'],
+                           check=True)
+            self.sign_release(platform)
         (self.release / 'latest.json').write_text(json.dumps(
             {'version': '1.2.3', 'platforms': {p: self.entry(p) for p in platforms}}))
 
