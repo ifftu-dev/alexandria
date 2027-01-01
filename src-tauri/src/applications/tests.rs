@@ -10,6 +10,9 @@ use uuid::Uuid;
 use super::*;
 use crate::db::Database;
 use crate::domain::application::{NoShowState, SharePhase, SignatureState};
+use crate::guardian_approval::{
+    self as approval, GuardianAnswer, GuardianRequestKind, GuardianRequestStatus,
+};
 use crate::profile::operations::ProfileOperations;
 use crate::settings::{registry::keys, SettingsStore};
 
@@ -40,7 +43,23 @@ struct Portal {
     no_shows: Vec<String>,
     /// Answer no-show reports with 503 while set.
     refuse_no_show: bool,
+    /// Take submissions but answer them with 503: the answer is lost.
+    lose_submit: bool,
+    /// Leave the submission's date out of the timeline while set.
+    undated: bool,
+    /// Answer `read` and `timeline` with 503 while set.
+    unreadable: bool,
+    /// Answer disclosure reads with 503 while set.
+    lose_disclosures: bool,
+    /// Holds a submission back: told when it arrived, answered once released.
+    hold: Option<Arc<Hold>>,
     requests: Vec<(String, Value)>,
+}
+
+#[derive(Default)]
+struct Hold {
+    arrived: tokio::sync::Notify,
+    release: tokio::sync::Notify,
 }
 
 impl Portal {
@@ -58,6 +77,8 @@ impl Portal {
         }
         self.tokens_seen.push(token);
         match (path, body["action"].as_str().unwrap_or_default()) {
+            ("read" | "timeline", _) if self.unreadable => (503, json!({})),
+            ("disclosures", "read") if self.lose_disclosures => (503, json!({})),
             ("read", _) => (
                 200,
                 json!({
@@ -88,7 +109,7 @@ impl Portal {
                     json!({
                         "status": self.status,
                         "receiptId": "ABCD-EFGH-JKMN",
-                        "submittedAt": "2026-12-20T10:00:00Z",
+                        "submittedAt": if self.undated { Value::Null } else { json!("2026-12-20T10:00:00Z") },
                         "currentStage": {"key": "submitted", "label": "Submitted"},
                         "events": events,
                     }),
@@ -124,6 +145,7 @@ impl Portal {
                     );
                 }
                 match action {
+                    "submit" | "save" if self.status != "draft" => return (409, json!({})),
                     "save" => self.form = body["data"].clone(),
                     "submit" => {
                         self.submitted = Some(body.clone());
@@ -141,6 +163,9 @@ impl Portal {
                     _ => return (400, json!({})),
                 }
                 self.revision += 1;
+                if action == "submit" && self.lose_submit {
+                    return (503, json!({}));
+                }
                 (200, json!({"revision": self.revision}))
             }
             ("pre-disclosures", "preview") => (
@@ -216,6 +241,12 @@ async fn serve(portal: Arc<Mutex<Portal>>) -> String {
                     .trim_start_matches("/api/portal/")
                     .to_string();
                 let body: Value = serde_json::from_slice(&buffer).unwrap_or(Value::Null);
+                let hold = portal.lock().unwrap().hold.clone();
+                if let Some(hold) = hold.filter(|_| path == "change" && body["action"] == "submit")
+                {
+                    hold.arrived.notify_one();
+                    hold.release.notified().await;
+                }
                 let (status, reply) = portal.lock().unwrap().answer(&path, &body);
                 let reply = reply.to_string();
                 let response = format!(
@@ -238,8 +269,94 @@ struct Fixture {
 
 impl Fixture {
     async fn new(backed_up: bool) -> Self {
+        Self::of_age(30, backed_up).await
+    }
+
+    /// A learner `years` old with a guardian link.
+    async fn supervised(years: i32) -> Self {
+        let f = Self::of_age(years, true).await;
+        f.sql(
+            "INSERT INTO guardian_links (id, side, peer_did, peer_display_name, shared_key, status) \
+             VALUES ('link', 'ward', 'did:key:zGuardian', 'Priya', zeroblob(32), 'active')",
+        )
+        .await;
+        f
+    }
+
+    async fn sql(&self, statement: &'static str) {
+        self.ctx()
+            .taking_back()
+            .db("test.sql", move |c| {
+                c.execute_batch(statement).map_err(|e| e.to_string())
+            })
+            .await
+            .unwrap();
+    }
+
+    /// The guardian answers what the application last asked.
+    async fn answer(&self, id: &str, answer: GuardianAnswer) {
+        let id = id.to_string();
+        self.ctx()
+            .db("test.answer", move |c| {
+                let request = approval::latest(c, GuardianRequestKind::Application, &id, None)
+                    .unwrap()
+                    .expect("the guardian was asked");
+                let answer = approval::ApprovalAnswer {
+                    request_id: request.id,
+                    binding: approval::binding_of(&request.payload).unwrap(),
+                    answer,
+                };
+                approval::apply_answer(c, "link", &answer, chrono::Utc::now()).unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
+
+    /// What the application asked, newest first.
+    async fn asked(&self) -> Vec<approval::WardApproval> {
+        self.ctx()
+            .db("test.asked", |c| {
+                approval::requests(c).map_err(|e| e.to_string())
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn state(&self, id: &str) -> ApplicationState {
+        self.ctx()
+            .taking_back()
+            .held(id)
+            .await
+            .unwrap()
+            .application
+            .state
+    }
+
+    fn submissions(&self) -> usize {
+        self.portal
+            .lock()
+            .unwrap()
+            .requests
+            .iter()
+            .filter(|(path, body)| path == "change" && body["action"] == "submit")
+            .count()
+    }
+
+    /// A filled draft with one credential on it.
+    async fn drafted(&self) -> String {
+        let id = self.started().await.application.id;
+        save(self.ctx(), &id, form("Because", "no", ""))
+            .await
+            .unwrap();
+        stage(self.ctx(), HOLDER, &id, "cred-1", 14).await.unwrap();
+        id
+    }
+
+    async fn of_age(years: i32, backed_up: bool) -> Self {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
+        crate::outbound::tests::holder_aged(db.conn(), years);
         SettingsStore::set(
             db.conn(),
             keys::SECURITY_RECOVERY_PHRASE_BACKED_UP,
@@ -275,11 +392,7 @@ impl Fixture {
     }
 
     fn ctx(&self) -> Ctx<'_> {
-        Ctx {
-            executor: &self.executor,
-            lease: &self.lease,
-            workload: DatabaseWorkload::Learner,
-        }
+        Ctx::new(&self.executor, &self.lease, DatabaseWorkload::Learner)
     }
 
     fn opening(&self) -> Opening {
@@ -303,7 +416,7 @@ impl Fixture {
         let detail = self.started().await;
         let id = detail.application.id.clone();
         stage(self.ctx(), HOLDER, &id, "cred-1", 14).await.unwrap();
-        submit(self.ctx(), HOLDER, &id).await.unwrap();
+        submit(self.ctx(), &id).await.unwrap();
         let shares = self.ctx().detail(&id).await.unwrap().shares;
         (id, shares)
     }
@@ -378,7 +491,7 @@ async fn nothing_is_staged_without_a_choice_and_the_employer_view_is_what_is_sen
     assert_eq!(view.shares.len(), 1);
     assert_eq!(view.shares[0].credential_id, "cred-1");
 
-    let application = submit(f.ctx(), HOLDER, &id).await.unwrap();
+    let application = submit(f.ctx(), &id).await.unwrap();
     assert_eq!(application.state, ApplicationState::Submitted);
     assert_eq!(application.receipt_id.as_deref(), Some("ABCD-EFGH-JKMN"));
     let portal = f.portal.lock().unwrap();
@@ -953,4 +1066,742 @@ async fn an_offered_interview_reaches_the_inbox_once() {
             format!("/applications/{id}")
         )]
     );
+}
+
+#[tokio::test]
+async fn under_sixteen_nothing_is_started_or_submitted_and_no_request_is_made() {
+    let f = Fixture::of_age(15, true).await;
+    let refused = start(f.ctx(), f.opening()).await.unwrap_err();
+    assert!(refused.starts_with("openings_not_available"), "{refused}");
+    assert!(submit(f.ctx(), "any").await.is_err());
+    assert!(submit_approved(f.ctx(), None).await.is_err());
+    assert!(retry_pending(f.ctx()).await.is_err());
+    assert!(f.portal.lock().unwrap().requests.is_empty());
+}
+
+#[tokio::test]
+async fn at_sixteen_an_application_is_submitted_once_a_guardian_allows_that_content() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    let waiting = submit(f.ctx(), &id).await.unwrap();
+    assert_eq!(waiting.state, ApplicationState::AwaitingGuardian);
+    assert_eq!(f.submissions(), 0);
+    // Asking again is the same request, and a pass sends nothing yet.
+    submit(f.ctx(), &id).await.unwrap();
+    assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 0);
+    let asked = f.asked().await;
+    assert_eq!(asked.len(), 1);
+    let approval::ApprovalPayload::Application(ask) = &asked[0].payload else {
+        panic!("not an application");
+    };
+    assert_eq!(ask.organisation, "Example Org");
+    assert_eq!(ask.title, "Engineer");
+    assert_eq!(ask.email, "learner@example.org");
+    assert_eq!(ask.share_days, 14);
+    assert_eq!(ask.credentials.len(), 1);
+
+    f.answer(&id, GuardianAnswer::Allow).await;
+    assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 1);
+    assert_eq!(f.state(&id).await, ApplicationState::Submitted);
+    assert_eq!(f.submissions(), 1);
+    assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 0);
+    assert_eq!(f.submissions(), 1);
+}
+
+#[tokio::test]
+async fn what_cloud_receives_says_nothing_about_age_or_a_guardian() {
+    let f = Fixture::supervised(17).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), &id).await.unwrap();
+    f.answer(&id, GuardianAnswer::Allow).await;
+    submit_approved(f.ctx(), None).await.unwrap();
+    withdraw(f.ctx(), &id).await.unwrap();
+
+    let adult = Fixture::new(true).await;
+    let other = adult.drafted().await;
+    submit(adult.ctx(), &other).await.unwrap();
+    withdraw(adult.ctx(), &other).await.unwrap();
+
+    let shape = |f: &Fixture| {
+        let portal = f.portal.lock().unwrap();
+        portal
+            .requests
+            .iter()
+            .map(|(path, body)| {
+                let keys: Vec<String> = body.as_object().unwrap().keys().cloned().collect();
+                (path.clone(), keys)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shape(&f), shape(&adult), "the same requests as an adult");
+    let sent = f.portal.lock().unwrap().requests.clone();
+    let sent = serde_json::to_string(&sent).unwrap().to_lowercase();
+    for word in ["guardian", "birth", "minor", "priya", "approval"] {
+        assert!(!sent.contains(word), "{word}");
+    }
+}
+
+#[tokio::test]
+async fn an_approval_covers_only_the_content_the_guardian_saw() {
+    let f = Fixture::supervised(16).await;
+    let first = f.drafted().await;
+    submit(f.ctx(), &first).await.unwrap();
+    f.answer(&first, GuardianAnswer::Allow).await;
+
+    // Another answer: a draft again, and a new request.
+    save(f.ctx(), &first, form("Something else", "no", ""))
+        .await
+        .unwrap();
+    assert_eq!(f.state(&first).await, ApplicationState::Draft);
+    assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 0);
+    let waiting = submit(f.ctx(), &first).await.unwrap();
+    assert_eq!(waiting.state, ApplicationState::AwaitingGuardian);
+    assert_eq!(f.asked().await.len(), 2);
+
+    // Another credential.
+    f.answer(&first, GuardianAnswer::Allow).await;
+    stage(f.ctx(), HOLDER, &first, "cred-2", 14).await.unwrap();
+    assert_eq!(f.state(&first).await, ApplicationState::Draft);
+    submit(f.ctx(), &first).await.unwrap();
+    assert_eq!(f.state(&first).await, ApplicationState::AwaitingGuardian);
+    assert_eq!(f.submissions(), 0);
+}
+
+#[tokio::test]
+async fn another_share_length_asks_again() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), &id).await.unwrap();
+    f.answer(&id, GuardianAnswer::Allow).await;
+    f.sql("UPDATE applications SET share_days = 30").await;
+    assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 0);
+    assert_eq!(f.state(&id).await, ApplicationState::Draft);
+    submit(f.ctx(), &id).await.unwrap();
+    assert_eq!(f.state(&id).await, ApplicationState::AwaitingGuardian);
+    assert_eq!(f.submissions(), 0);
+}
+
+#[tokio::test]
+async fn a_newer_version_of_the_opening_asks_again() {
+    let f = Fixture::supervised(16).await;
+    f.listing_names("example.org", None).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), &id).await.unwrap();
+    f.answer(&id, GuardianAnswer::Allow).await;
+    f.sql("UPDATE opportunities SET version_id = 'v-next'")
+        .await;
+    assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 0);
+    assert_eq!(f.state(&id).await, ApplicationState::Draft);
+    assert_eq!(f.submissions(), 0);
+}
+
+#[tokio::test]
+async fn declined_or_expired_leaves_an_editable_draft() {
+    for expire in [false, true] {
+        let f = Fixture::supervised(16).await;
+        let id = f.drafted().await;
+        submit(f.ctx(), &id).await.unwrap();
+        let expected = if expire {
+            f.sql("UPDATE guardian_approval_requests SET expires_at = '2020-01-01T00:00:00Z'")
+                .await;
+            submit_approved(f.ctx(), None).await.unwrap();
+            GuardianRequestStatus::Expired
+        } else {
+            f.answer(&id, GuardianAnswer::Decline).await;
+            GuardianRequestStatus::Declined
+        };
+        assert_eq!(f.asked().await[0].status, expected);
+        assert_eq!(f.state(&id).await, ApplicationState::Draft);
+        let detail = save(f.ctx(), &id, form("Another try", "no", ""))
+            .await
+            .unwrap();
+        assert_eq!(detail.form.answers["why"], "Another try");
+        assert_eq!(detail.shares.len(), 1, "the credential is still on it");
+        assert_eq!(f.submissions(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_guardian_taking_approval_back_withdraws_the_application() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), &id).await.unwrap();
+    f.answer(&id, GuardianAnswer::Allow).await;
+    submit_approved(f.ctx(), None).await.unwrap();
+    f.answer(&id, GuardianAnswer::Withdraw).await;
+    assert_eq!(f.state(&id).await, ApplicationState::WithdrawPending);
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+    assert_eq!(f.state(&id).await, ApplicationState::Withdrawn);
+    assert_eq!(f.portal.lock().unwrap().status, "withdrawn");
+}
+
+#[tokio::test]
+async fn an_approval_taken_back_before_sending_sends_nothing() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), &id).await.unwrap();
+    f.answer(&id, GuardianAnswer::Allow).await;
+    f.answer(&id, GuardianAnswer::Withdraw).await;
+    assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 0);
+    assert_eq!(f.state(&id).await, ApplicationState::Draft);
+    assert_eq!(f.submissions(), 0);
+}
+
+#[tokio::test]
+async fn a_learner_withdraws_without_asking() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), &id).await.unwrap();
+    withdraw(f.ctx(), &id).await.unwrap();
+    assert_eq!(f.state(&id).await, ApplicationState::Withdrawn);
+    assert_eq!(f.asked().await[0].status, GuardianRequestStatus::Cancelled);
+}
+
+#[tokio::test]
+async fn at_eighteen_an_application_is_submitted_directly_even_one_that_waited() {
+    let f = Fixture::supervised(16).await;
+    let id = f.drafted().await;
+    submit(f.ctx(), &id).await.unwrap();
+    f.ctx()
+        .db("test.birthday", |c| {
+            crate::outbound::tests::holder_aged(c, 18);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let submitted = submit(f.ctx(), &id).await.unwrap();
+    assert_eq!(submitted.state, ApplicationState::Submitted);
+
+    let adult = Fixture::new(true).await;
+    let id = adult.drafted().await;
+    let submitted = submit(adult.ctx(), &id).await.unwrap();
+    assert_eq!(submitted.state, ApplicationState::Submitted);
+    assert!(adult.asked().await.is_empty());
+}
+
+impl Fixture {
+    /// An application a guardian allowed, not sent yet.
+    async fn allowed(&self) -> String {
+        let id = self.drafted().await;
+        submit(self.ctx(), &id).await.unwrap();
+        self.answer(&id, GuardianAnswer::Allow).await;
+        id
+    }
+
+    fn hold(&self) -> Arc<Hold> {
+        let hold = Arc::new(Hold::default());
+        self.portal.lock().unwrap().hold = Some(hold.clone());
+        hold
+    }
+
+    fn cloud_status(&self) -> String {
+        self.portal.lock().unwrap().status.clone()
+    }
+}
+
+#[tokio::test]
+async fn a_submission_whose_answer_was_lost_is_found_again() {
+    let f = Fixture::new(true).await;
+    let id = f.drafted().await;
+    {
+        let mut portal = f.portal.lock().unwrap();
+        portal.lose_submit = true;
+        portal.unreadable = true;
+    }
+    assert!(submit(f.ctx(), &id).await.is_err());
+    // Not a draft to edit while nobody knows whether Cloud has it.
+    assert!(save(f.ctx(), &id, form("Another", "no", "")).await.is_err());
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 1);
+
+    f.portal.lock().unwrap().unreadable = false;
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+    let detail = f.ctx().detail(&id).await.unwrap();
+    assert_eq!(detail.application.state, ApplicationState::Submitted);
+    assert!(detail.application.submitted_at.is_some());
+    assert_eq!(detail.shares[0].phase, SharePhase::Shared);
+    assert_eq!(f.submissions(), 1);
+}
+
+#[tokio::test]
+async fn a_submission_cloud_never_got_is_a_draft_again() {
+    let f = Fixture::new(true).await;
+    let id = f.drafted().await;
+    // Recorded as being sent, then the app closed.
+    f.ctx()
+        .db("test.prepare", {
+            let id = id.clone();
+            move |c| guardian::prepare(c, &id, chrono::Utc::now()).map(drop)
+        })
+        .await
+        .unwrap();
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+    assert_eq!(f.state(&id).await, ApplicationState::Draft);
+    save(f.ctx(), &id, form("Another", "no", "")).await.unwrap();
+    submit(f.ctx(), &id).await.unwrap();
+    assert_eq!(f.state(&id).await, ApplicationState::Submitted);
+}
+
+#[tokio::test]
+async fn approval_taken_back_while_the_answer_is_unknown_withdraws_what_cloud_has() {
+    for by_sync in [false, true] {
+        let f = Fixture::supervised(16).await;
+        let id = f.allowed().await;
+        {
+            let mut portal = f.portal.lock().unwrap();
+            portal.lose_submit = true;
+            portal.unreadable = true;
+        }
+        assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 0);
+        f.answer(&id, GuardianAnswer::Withdraw).await;
+        assert_eq!(f.cloud_status(), "submitted");
+        f.portal.lock().unwrap().unreadable = false;
+        if by_sync {
+            sync(f.ctx(), &id).await.unwrap();
+        } else {
+            retry_pending(f.ctx()).await.unwrap();
+        }
+        assert_eq!(f.cloud_status(), "withdrawn");
+        assert_eq!(f.state(&id).await, ApplicationState::Withdrawn);
+    }
+}
+
+#[tokio::test]
+async fn approval_taken_back_while_the_application_is_sent_withdraws_it() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    let hold = f.hold();
+    let (sent, ()) = tokio::join!(submit_approved(f.ctx(), None), async {
+        hold.arrived.notified().await;
+        f.answer(&id, GuardianAnswer::Withdraw).await;
+        hold.release.notify_one();
+    });
+    sent.unwrap();
+    retry_pending(f.ctx()).await.unwrap();
+    assert_eq!(f.cloud_status(), "withdrawn");
+    assert_eq!(f.state(&id).await, ApplicationState::Withdrawn);
+}
+
+#[tokio::test]
+async fn approval_taken_back_from_a_submission_cloud_never_got_leaves_a_draft() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    f.ctx()
+        .db("test.prepare", {
+            let id = id.clone();
+            move |c| guardian::prepare(c, &id, chrono::Utc::now()).map(drop)
+        })
+        .await
+        .unwrap();
+    let before = f.portal.lock().unwrap().revision;
+    f.answer(&id, GuardianAnswer::Withdraw).await;
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+    assert_eq!(f.state(&id).await, ApplicationState::Draft);
+    assert_eq!(f.submissions(), 0);
+    // What was being sent no longer matches the draft's revision.
+    assert!(f.portal.lock().unwrap().revision > before);
+}
+
+#[tokio::test]
+async fn a_submission_seen_on_cloud_without_a_standing_approval_is_withdrawn() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    f.answer(&id, GuardianAnswer::Withdraw).await;
+    assert_eq!(f.state(&id).await, ApplicationState::Draft);
+    f.portal.lock().unwrap().status = "submitted".into();
+    let (detail, _) = sync(f.ctx(), &id).await.unwrap();
+    assert_eq!(f.cloud_status(), "withdrawn");
+    assert_eq!(detail.application.state, ApplicationState::Withdrawn);
+    assert_eq!(
+        detail.application.public_stage.as_deref(),
+        Some("withdrawn")
+    );
+}
+
+#[tokio::test]
+async fn a_submission_cloud_gives_no_date_for_is_still_one() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    f.answer(&id, GuardianAnswer::Withdraw).await;
+    {
+        let mut portal = f.portal.lock().unwrap();
+        portal.status = "submitted".into();
+        portal.undated = true;
+    }
+    sync(f.ctx(), &id).await.unwrap();
+    assert_eq!(f.cloud_status(), "withdrawn");
+    assert_eq!(f.state(&id).await, ApplicationState::Withdrawn);
+}
+
+#[tokio::test]
+async fn an_allowed_application_that_ended_on_cloud_is_over_here_and_not_sent_again() {
+    for (status, expected) in [
+        ("closed", ApplicationState::Closed),
+        ("withdrawn", ApplicationState::Withdrawn),
+        ("gone", ApplicationState::Withdrawn),
+    ] {
+        for newer in [false, true] {
+            let f = Fixture::supervised(16).await;
+            let id = f.allowed().await;
+            {
+                let mut portal = f.portal.lock().unwrap();
+                match status {
+                    "gone" => portal.token_hash = None,
+                    status => portal.status = status.into(),
+                }
+                portal.revision += i64::from(newer);
+            }
+            // The learner's pages are told to read it again.
+            assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 1);
+            let detail = f.ctx().detail(&id).await.unwrap();
+            assert_eq!(detail.application.state, expected, "{status} {newer}");
+            assert!(detail.application.submitted_at.is_none());
+            assert!(detail.shares.iter().all(|s| s.phase == SharePhase::Revoked));
+            let sent = f.submissions();
+            let asked = f.requests();
+            assert_eq!(sent, 1);
+            assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 0);
+            assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+            assert_eq!(f.requests(), asked);
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_application_that_ended_while_a_guardian_is_asked_takes_the_request_back() {
+    for (status, expected) in [
+        ("closed", ApplicationState::Closed),
+        ("gone", ApplicationState::Withdrawn),
+    ] {
+        let f = Fixture::supervised(16).await;
+        let id = f.drafted().await;
+        submit(f.ctx(), &id).await.unwrap();
+        {
+            let mut portal = f.portal.lock().unwrap();
+            match status {
+                "gone" => portal.token_hash = None,
+                status => portal.status = status.into(),
+            }
+        }
+        let (detail, _) = sync(f.ctx(), &id).await.unwrap();
+        assert_eq!(detail.application.state, expected, "{status}");
+        assert_eq!(f.asked().await[0].status, GuardianRequestStatus::Cancelled);
+    }
+}
+
+#[tokio::test]
+async fn a_submission_that_arrives_after_its_outcome_was_settled_is_refused() {
+    for years in [16, 30] {
+        let f = Fixture::supervised(years).await;
+        let id = match years {
+            16 => f.allowed().await,
+            _ => f.drafted().await,
+        };
+        let id2 = id.clone();
+        let prepared = f
+            .ctx()
+            .db("test.prepare", move |c| {
+                guardian::prepare(c, &id2, chrono::Utc::now())
+            })
+            .await
+            .unwrap();
+        let guardian::Submission::Send(late) = prepared else {
+            panic!("it may be sent")
+        };
+        assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+        let submission = Change::Submit {
+            form: &late.held.form,
+            staged: &[],
+            permit: &late.permit,
+        };
+        assert!(portal(&late.held)
+            .change(&submission, late.key, late.held.revision)
+            .await
+            .is_err());
+        assert_eq!(f.cloud_status(), "draft");
+        // It is sent as it stands now.
+        submit(f.ctx(), &id).await.unwrap();
+        assert_eq!(f.state(&id).await, ApplicationState::Submitted);
+    }
+}
+
+#[tokio::test]
+async fn an_application_is_taken_back_at_every_age() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    submit_approved(f.ctx(), None).await.unwrap();
+    let share = f.ctx().detail(&id).await.unwrap().shares[0].id.clone();
+    f.ctx()
+        .db("test.age", |c| {
+            crate::outbound::tests::holder_aged(c, 15);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let stopped = revoke_share(f.ctx(), &id, &share).await.unwrap();
+    assert_eq!(stopped.phase, SharePhase::Revoked);
+    let withdrawn = withdraw(f.ctx(), &id).await.unwrap();
+    assert_eq!(withdrawn.state, ApplicationState::Withdrawn);
+    assert_eq!(f.cloud_status(), "withdrawn");
+}
+
+#[tokio::test]
+async fn a_learner_withdrawing_while_the_application_is_sent_withdraws_it() {
+    let f = Fixture::new(true).await;
+    let id = f.drafted().await;
+    f.portal.lock().unwrap().refuse_withdraw = true;
+    let hold = f.hold();
+    let (sent, ()) = tokio::join!(submit(f.ctx(), &id), async {
+        hold.arrived.notified().await;
+        let pending = withdraw(f.ctx(), &id).await.unwrap();
+        assert_eq!(pending.state, ApplicationState::WithdrawPending);
+        f.portal.lock().unwrap().refuse_withdraw = false;
+        hold.release.notify_one();
+    });
+    sent.unwrap();
+    assert_eq!(f.cloud_status(), "withdrawn");
+    assert_eq!(f.state(&id).await, ApplicationState::Withdrawn);
+    assert!(f.portal.lock().unwrap().shared.is_empty());
+}
+
+#[tokio::test]
+async fn an_edit_waits_for_the_submission_and_two_passes_send_once() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    let hold = f.hold();
+    let edit = save(f.ctx(), &id, form("Another", "no", ""));
+    let release = async {
+        hold.arrived.notified().await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        hold.release.notify_waiters();
+        hold.release.notify_one();
+    };
+    let late = async {
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        tokio::join!(edit, submit_approved(f.ctx(), None))
+    };
+    let (first, (edited, second), ()) = tokio::join!(submit_approved(f.ctx(), None), late, release);
+    first.unwrap();
+    second.unwrap();
+    assert_eq!(edited.unwrap_err(), errors::WRONG_STATE);
+    assert_eq!(f.submissions(), 1);
+    assert_eq!(f.state(&id).await, ApplicationState::Submitted);
+    let sent = f.portal.lock().unwrap().submitted.clone().unwrap();
+    assert_eq!(sent["data"]["answers"]["why"], "Because");
+}
+
+#[tokio::test]
+async fn a_conflict_decides_again_from_what_the_draft_holds_now() {
+    // Changed elsewhere: the content the guardian allowed is not the draft's.
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    {
+        let mut portal = f.portal.lock().unwrap();
+        portal.revision += 1;
+        portal.form["answers"]["why"] = json!("Changed elsewhere");
+    }
+    assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 0);
+    assert_eq!(f.cloud_status(), "draft");
+    let detail = f.ctx().detail(&id).await.unwrap();
+    assert_eq!(detail.application.state, ApplicationState::Draft);
+    assert_eq!(detail.form.answers["why"], "Changed elsewhere");
+
+    // Only the revision moved: what was allowed is sent.
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    f.portal.lock().unwrap().revision += 1;
+    assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 1);
+    assert_eq!(f.state(&id).await, ApplicationState::Submitted);
+}
+
+#[tokio::test]
+async fn shares_stay_known_when_cloud_cannot_list_them_yet() {
+    let f = Fixture::new(true).await;
+    let id = f.drafted().await;
+    f.portal.lock().unwrap().lose_disclosures = true;
+    submit(f.ctx(), &id).await.unwrap();
+    assert_eq!(f.state(&id).await, ApplicationState::Submitted);
+    assert_eq!(f.ctx().detail(&id).await.unwrap().shares.len(), 1);
+    f.portal.lock().unwrap().lose_disclosures = false;
+    let (detail, _) = sync(f.ctx(), &id).await.unwrap();
+    assert_eq!(detail.shares[0].phase, SharePhase::Shared);
+    let share = detail.shares[0].id.clone();
+    let stopped = revoke_share(f.ctx(), &id, &share).await.unwrap();
+    assert_eq!(stopped.phase, SharePhase::Revoked);
+}
+
+impl Fixture {
+    /// The last guardian ends their link, as their device says it.
+    async fn guardian_leaves(&self) {
+        self.ctx()
+            .taking_back()
+            .db("test.leave", |c| {
+                crate::p2p::guardian::apply_revocation(c, "link")
+            })
+            .await
+            .unwrap();
+        let waiting = self
+            .ctx()
+            .taking_back()
+            .db("test.waiting", |c| {
+                crate::outbound::active(c).map(|a| !a).map_err(Into::into)
+            })
+            .await
+            .unwrap();
+        assert!(waiting);
+    }
+
+    /// Another guardian links and activates the profile again.
+    async fn guardian_joins(&self) {
+        self.sql(
+            "INSERT INTO guardian_links (id, side, peer_did, peer_display_name, shared_key, status) \
+                 VALUES ('link-2', 'ward', 'did:key:zOther', 'Jo', zeroblob(32), 'active'); \
+             UPDATE local_identity SET activation_state = 'active'",
+        )
+        .await;
+    }
+
+    /// What was asked of Cloud since `from`, by path and action.
+    fn asked_of_cloud(&self, from: usize) -> Vec<(String, String)> {
+        self.portal.lock().unwrap().requests[from..]
+            .iter()
+            .map(|(path, body)| {
+                let action = body["action"].as_str().unwrap_or_default();
+                (path.clone(), action.to_string())
+            })
+            .collect()
+    }
+
+    fn requests(&self) -> usize {
+        self.portal.lock().unwrap().requests.len()
+    }
+}
+
+#[tokio::test]
+async fn an_owed_withdrawal_goes_out_while_the_profile_waits_for_a_guardian() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 1);
+    f.portal.lock().unwrap().refuse_withdraw = true;
+    f.answer(&id, GuardianAnswer::Withdraw).await;
+    assert_eq!(take_back(f.ctx()).await.unwrap(), 1);
+    f.guardian_leaves().await;
+    f.portal.lock().unwrap().refuse_withdraw = false;
+    let from = f.requests();
+    assert_eq!(take_back(f.ctx()).await.unwrap(), 0);
+    assert_eq!(f.cloud_status(), "withdrawn");
+    assert_eq!(f.state(&id).await, ApplicationState::Withdrawn);
+    assert_eq!(
+        f.asked_of_cloud(from),
+        [("change".into(), "withdraw".into())]
+    );
+}
+
+#[tokio::test]
+async fn a_stopped_share_goes_out_while_the_profile_waits_for_a_guardian() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    submit_approved(f.ctx(), None).await.unwrap();
+    let share = f.ctx().detail(&id).await.unwrap().shares[0].id.clone();
+    f.portal.lock().unwrap().refuse_revoke = true;
+    revoke_share(f.ctx(), &id, &share).await.unwrap();
+    f.guardian_leaves().await;
+    f.portal.lock().unwrap().refuse_revoke = false;
+    assert_eq!(take_back(f.ctx()).await.unwrap(), 0);
+    assert!(f.portal.lock().unwrap().shared.is_empty());
+    // The application itself was sent with an approval and stays.
+    assert_eq!(f.cloud_status(), "submitted");
+}
+
+#[tokio::test]
+async fn a_submission_found_on_cloud_while_the_profile_waits_is_withdrawn() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    {
+        let mut portal = f.portal.lock().unwrap();
+        portal.lose_submit = true;
+        portal.unreadable = true;
+    }
+    submit_approved(f.ctx(), None).await.unwrap();
+    f.guardian_leaves().await;
+    assert_eq!(take_back(f.ctx()).await.unwrap(), 1);
+    f.portal.lock().unwrap().unreadable = false;
+    assert_eq!(take_back(f.ctx()).await.unwrap(), 0);
+    assert_eq!(f.cloud_status(), "withdrawn");
+    assert_eq!(f.state(&id).await, ApplicationState::Withdrawn);
+}
+
+#[tokio::test]
+async fn a_waiting_profile_only_reads_and_withdraws() {
+    let f = Fixture::supervised(16).await;
+    let id = f.allowed().await;
+    f.ctx()
+        .db("test.prepare", {
+            let id = id.clone();
+            move |c| guardian::prepare(c, &id, chrono::Utc::now()).map(drop)
+        })
+        .await
+        .unwrap();
+    f.guardian_leaves().await;
+    let from = f.requests();
+    // Cloud has a draft: it is not saved again, and what became of the
+    // submission is found out once the profile is active.
+    assert_eq!(take_back(f.ctx()).await.unwrap(), 1);
+    assert_eq!(f.asked_of_cloud(from), [("read".into(), String::new())]);
+
+    assert!(submit(f.ctx(), &id).await.is_err());
+    assert!(submit_approved(f.ctx(), None).await.is_err());
+    assert!(save(f.ctx(), &id, form("a", "no", "")).await.is_err());
+    assert!(stage(f.ctx(), HOLDER, &id, "cred-2", 14).await.is_err());
+    let held = f.ctx().taking_back().held(&id).await.unwrap();
+    let p = portal(&held);
+    let key = Uuid::new_v4();
+    assert!(p
+        .change(&Change::Save(&held.form), key, held.revision)
+        .await
+        .is_err());
+    assert!(p.stage(key, "{}", 14).await.is_err());
+    assert!(p.preview("{}").await.is_err());
+    assert!(p.report_no_show(key).await.is_err());
+    assert!(f
+        .asked_of_cloud(from)
+        .iter()
+        .all(|(path, _)| path == "read"));
+
+    f.guardian_joins().await;
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+    assert_eq!(f.state(&id).await, ApplicationState::Draft);
+    assert_eq!(f.submissions(), 0);
+}
+
+#[tokio::test]
+async fn an_unsent_application_needs_a_new_approval_once_the_guardian_who_allowed_it_left() {
+    // Whether or not another guardian is linked all along.
+    for another in [false, true] {
+        let f = Fixture::supervised(16).await;
+        let id = f.allowed().await;
+        if another {
+            f.guardian_joins().await;
+            f.sql("DELETE FROM guardian_approval_deliveries").await;
+            f.ctx()
+                .db("test.leave", |c| {
+                    crate::p2p::guardian::apply_revocation(c, "link")
+                })
+                .await
+                .unwrap();
+        } else {
+            f.guardian_leaves().await;
+            f.guardian_joins().await;
+        }
+        assert_eq!(submit_approved(f.ctx(), None).await.unwrap(), 0);
+        assert_eq!(f.submissions(), 0);
+        assert_eq!(f.state(&id).await, ApplicationState::Draft);
+        // Sending it asks the guardian who is linked now.
+        submit(f.ctx(), &id).await.unwrap();
+        assert_eq!(f.state(&id).await, ApplicationState::AwaitingGuardian);
+        assert_eq!(f.submissions(), 0);
+        let asked = f.asked().await;
+        assert!(asked
+            .iter()
+            .any(|r| r.status == GuardianRequestStatus::Pending));
+    }
 }

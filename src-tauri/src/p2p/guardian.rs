@@ -3389,11 +3389,15 @@ pub fn revoke_local_link(
         conn.execute("UPDATE guardian_links SET status = 'revoked', revoke_pending = 1, updated_at = datetime('now')
             WHERE id = ?1", [link]).map_err(|e| e.to_string())?;
         discard_outbox_for_link(conn, link, "revoked", false)?;
+        if side == "ward" {
+            crate::guardian_approval::guardian_left(conn, link, chrono::Utc::now())
+                .map_err(|e| e.to_string())?;
+        }
         Ok((key, peer))
     })
 }
 
-fn apply_revocation(conn: &Connection, link_id: &str) -> Result<(), String> {
+pub(crate) fn apply_revocation(conn: &Connection, link_id: &str) -> Result<(), String> {
     crate::db::with_transaction(conn, || {
         let side: String = conn
             .query_row(
@@ -3416,6 +3420,8 @@ fn apply_revocation(conn: &Connection, link_id: &str) -> Result<(), String> {
 
         // Guardian revoked a still-minor ward → the gate comes back.
         if side == "ward" {
+            crate::guardian_approval::guardian_left(conn, link_id, chrono::Utc::now())
+                .map_err(|e| e.to_string())?;
             let birthdate: Option<String> = conn
                 .query_row(
                     "SELECT birthdate FROM local_identity WHERE id = 1",

@@ -14,6 +14,9 @@
 //! rows older than [`KEY_RETENTION_SECS`], longer than any attempt stays
 //! open, so a lapsed attempt leaves nothing behind.
 //!
+//! The organisation an attempt was opened for is kept and forgotten with it:
+//! every later step is decided for that organisation ([`crate::outbound`]).
+//!
 //! [`HostedService`] holds no database: the calls here take the key from an
 //! [`AttemptKeys`] store and pass it in. The key id never appears in a log
 //! line, and [`AttemptKeyId`]'s `Debug` leaves it out.
@@ -24,6 +27,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use super::wire::{AnswerBody, AttemptState, CloseBody, CloseReply, Consent};
 use super::{HostedError, HostedService, PlatformKey};
+use crate::outbound::Counterparty;
 
 /// How long a stored key outlives its attempt at most: a day, longer than
 /// any attempt can stay open.
@@ -83,21 +87,67 @@ pub fn find(
     .map(|id| id.map(AttemptKeyId))
 }
 
-/// Forget the key of `attempt` on `origin`.
-pub fn forget(conn: &Connection, origin: &str, attempt: &str) -> rusqlite::Result<()> {
+/// Keep which organisation `attempt` on `origin` was opened for.
+pub fn store_organisation(
+    conn: &Connection,
+    origin: &str,
+    attempt: &str,
+    to: &Counterparty,
+    now: i64,
+) -> rusqlite::Result<()> {
+    let Some(name) = &to.name else {
+        return Ok(());
+    };
     conn.execute(
-        "DELETE FROM hosted_attempt_keys WHERE origin = ?1 AND attempt_id = ?2",
-        params![origin, attempt],
+        "INSERT OR REPLACE INTO hosted_attempt_organisations
+             (origin, attempt_id, org_domain, org_name, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![origin, attempt, to.domain, name, now],
     )?;
     Ok(())
 }
 
-/// Forget every key stored more than [`KEY_RETENTION_SECS`] before `now`.
-pub fn prune(conn: &Connection, now: i64) -> rusqlite::Result<usize> {
-    conn.execute(
-        "DELETE FROM hosted_attempt_keys WHERE created_at < ?1",
-        params![now - KEY_RETENTION_SECS],
+/// The organisation `attempt` on `origin` was opened for. One this profile
+/// kept none for is an organisation nothing is known of.
+pub fn organisation(
+    conn: &Connection,
+    origin: &str,
+    attempt: &str,
+) -> rusqlite::Result<Counterparty> {
+    conn.query_row(
+        "SELECT org_domain, org_name FROM hosted_attempt_organisations
+         WHERE origin = ?1 AND attempt_id = ?2",
+        params![origin, attempt],
+        |r| {
+            let name: String = r.get(1)?;
+            Ok(Counterparty::organisation(origin, r.get(0)?, &name))
+        },
     )
+    .optional()
+    .map(|to| to.unwrap_or_else(|| Counterparty::at(origin)))
+}
+
+/// Forget the key and organisation of `attempt` on `origin`.
+pub fn forget(conn: &Connection, origin: &str, attempt: &str) -> rusqlite::Result<()> {
+    for table in ["hosted_attempt_keys", "hosted_attempt_organisations"] {
+        conn.execute(
+            &format!("DELETE FROM {table} WHERE origin = ?1 AND attempt_id = ?2"),
+            params![origin, attempt],
+        )?;
+    }
+    Ok(())
+}
+
+/// Forget every key and organisation stored more than [`KEY_RETENTION_SECS`]
+/// before `now`.
+pub fn prune(conn: &Connection, now: i64) -> rusqlite::Result<()> {
+    for table in ["hosted_attempt_keys", "hosted_attempt_organisations"] {
+        conn.execute(
+            &format!("DELETE FROM {table} WHERE created_at < ?1"),
+            params![now - KEY_RETENTION_SECS],
+        )?;
+    }
+    Ok(())
 }
 
 // ── The calls that use it ─────────────────────────────────────────

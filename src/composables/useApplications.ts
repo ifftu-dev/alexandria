@@ -26,6 +26,7 @@ export const APPLICATION_ERRORS = [
   'application_refused',
   'application_wrong_state',
   'credential_unavailable',
+  'no_guardian',
 ] as const
 export type ApplicationError = (typeof APPLICATION_ERRORS)[number]
 

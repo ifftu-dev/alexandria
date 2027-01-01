@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Guardian approval, on both sides of a guardian link: one queue for every
 //! kind of request a supervised profile makes (a remote model connection, a
-//! record destination, an organisation grant), what travels over the sealed
+//! record destination, an organisation grant, an application), what travels over the sealed
 //! link, and what each side sees. Mirrors the `Guardian*` approval types in
 //! `src/types/index.ts`; `crate::guardian_approval` owns every read and
 //! write of them.
@@ -13,6 +13,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::domain::application::EmployerAnswer;
 use crate::vocabulary::vocabulary;
 
 vocabulary! {
@@ -24,6 +25,8 @@ vocabulary! {
         RecordDestination => "record_destination",
         /// An organisation grant: skills, learning records or both.
         OrgGrant => "org_grant",
+        /// Sending one application, with the content the request carries.
+        Application => "application",
     }
 }
 
@@ -105,6 +108,42 @@ pub struct GrantAsk {
     pub records: Option<GrantRecordsAsk>,
 }
 
+/// A credential an application shares, with the verdict of the service it
+/// goes to.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ApplicationCredentialAsk {
+    pub credential_id: String,
+    /// The skill it is about, else its type.
+    pub name: String,
+    pub issuer: String,
+    /// `accepted` or `pending`.
+    pub decision: Option<String>,
+}
+
+/// An application as the guardian sees it: the opening, and what the
+/// employer will receive.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ApplicationAsk {
+    pub title: String,
+    pub organisation: String,
+    pub domain: Option<String>,
+    /// `unverified`, `domain_verified` or `entity_verified`.
+    pub verification_level: Option<String>,
+    pub pay_range: String,
+    /// `equity_only` or `cofounder` for an opening without pay.
+    pub pay_basis: Option<String>,
+    pub opening_version: Option<String>,
+    pub display_name: String,
+    pub email: String,
+    pub summary: String,
+    pub answers: Vec<EmployerAnswer>,
+    pub credentials: Vec<ApplicationCredentialAsk>,
+    /// Days the employer can read the credentials.
+    pub share_days: i64,
+    /// Digest of everything that will be sent, and where to.
+    pub content_digest: String,
+}
+
 /// What the guardian is asked to allow, per kind.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -116,6 +155,7 @@ pub enum ApprovalPayload {
     },
     RecordDestination(DestinationAsk),
     OrgGrant(GrantAsk),
+    Application(ApplicationAsk),
 }
 
 impl ApprovalPayload {
@@ -124,6 +164,7 @@ impl ApprovalPayload {
             Self::AiConnection { .. } => GuardianRequestKind::AiConnection,
             Self::RecordDestination(_) => GuardianRequestKind::RecordDestination,
             Self::OrgGrant(_) => GuardianRequestKind::OrgGrant,
+            Self::Application(_) => GuardianRequestKind::Application,
         }
     }
 }
@@ -169,7 +210,7 @@ pub struct WardApproval {
     pub id: String,
     pub kind: GuardianRequestKind,
     /// What it is about on this device: the connection, the pending
-    /// destination or the organisation's access request.
+    /// destination, the organisation's access request or the application.
     pub subject: String,
     pub payload: ApprovalPayload,
     pub status: GuardianRequestStatus,

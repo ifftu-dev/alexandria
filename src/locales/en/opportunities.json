@@ -154,5 +154,6 @@
     "title": "Organisations are off",
     "body": "While they are off, this device reads no openings, organisation pages or employer facts. Openings you saved stay here.",
     "settings": "Organisation settings"
-  }
+  },
+  "unavailable": "Openings aren't available on this profile yet"
 }

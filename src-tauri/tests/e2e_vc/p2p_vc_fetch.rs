@@ -66,6 +66,14 @@ async fn two_node_round_trip_over_vc_fetch_protocol() {
 
     // Spin up the subject node B with its DB pre-seeded.
     let db_b = new_test_db();
+    // Credentials are served from a profile in use.
+    db_b.conn()
+        .execute(
+            "INSERT INTO local_identity (id, stake_address, payment_address) \
+             VALUES (1, 'stake', 'payment')",
+            [],
+        )
+        .expect("identity");
     seed_credential(
         db_b.conn(),
         "urn:uuid:two-node-vc",

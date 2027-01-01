@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+use crate::outbound::{self, Counterparty, Permit, Purpose};
 use crate::profile::scope::ProfileState as State;
 use crate::{cloud, credentials::Issuer, db::executor::DatabaseWorkload, AppState};
 use reqwest::Url;
@@ -66,6 +67,7 @@ struct Event {
 }
 
 async fn post(
+    permit: &Permit,
     state: &State<'_, AppState>,
     base: &str,
     link: &str,
@@ -82,7 +84,7 @@ async fn post(
     if !lease.is_current() {
         return Err(UNAVAILABLE.into());
     }
-    let response = cloud::client()?
+    let response = cloud::client(permit)?
         .post(format!(
             "{}/api/portal/{path}",
             dir.url.trim_end_matches('/')
@@ -110,7 +112,16 @@ pub async fn application_timeline(
     directory_url: String,
     link: String,
 ) -> Result<Timeline, String> {
-    let value = post(&state, &directory_url, &link, "timeline", json!({})).await?;
+    let permit = outbound::permit_for(&state, Purpose::Opportunities).await?;
+    let value = post(
+        &permit,
+        &state,
+        &directory_url,
+        &link,
+        "timeline",
+        json!({}),
+    )
+    .await?;
     serde_json::from_value(value).map_err(|_| UNAVAILABLE.into())
 }
 
@@ -141,6 +152,7 @@ pub async fn application_choices(state: State<'_, AppState>) -> Result<Vec<Choic
             state.profile_lease(),
             "portal.choices",
             move |db| {
+                outbound::permit(db.conn(), &Purpose::Opportunities)?;
                 let mut query = db
                     .conn()
                     .prepare(&format!(
@@ -176,7 +188,10 @@ async fn wallet_body(state: &State<'_, AppState>, id: String) -> Result<String, 
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "portal.preview",
-            move |db| selected_body(db.conn(), &did, &id),
+            move |db| {
+                outbound::permit(db.conn(), &Purpose::Opportunities)?;
+                selected_body(db.conn(), &did, &id)
+            },
         )
         .await
 }
@@ -204,6 +219,25 @@ pub enum Change {
         id: Uuid,
     },
 }
+/// What adding a credential to the application behind a link is: which of
+/// this device's applications it is, if any, and its organisation by the
+/// domain this device knows for it.
+fn attaching(
+    conn: &rusqlite::Connection,
+    cloud: &str,
+    org_id: &str,
+    token: &str,
+) -> Result<Purpose, String> {
+    use crate::applications::store;
+    Ok(Purpose::Attach {
+        application: store::by_token(conn, cloud, org_id, token)?,
+        to: Counterparty {
+            domain: store::org_domain(conn, cloud, org_id)?,
+            ..Counterparty::at(cloud)
+        },
+    })
+}
+
 #[tauri::command]
 pub async fn application_disclosure(
     state: State<'_, AppState>,
@@ -215,6 +249,23 @@ pub async fn application_disclosure(
     if request_key.is_nil() {
         return Err(UNAVAILABLE.into());
     }
+    let (org, token) = resume(&link, &directory_url)?;
+    let purpose = match &change {
+        Change::Stage { .. } => {
+            let cloud = directory_url.clone();
+            state
+                .db_executor
+                .execute(
+                    DatabaseWorkload::Learner,
+                    state.profile_lease(),
+                    "portal.attach",
+                    move |db| attaching(db.conn(), &cloud, &org.to_string(), &token),
+                )
+                .await?
+        }
+        Change::Remove { .. } => Purpose::Opportunities,
+    };
+    let permit = outbound::permit_for(&state, purpose).await?;
     let body = match change {
         Change::Stage {
             id,
@@ -230,7 +281,15 @@ pub async fn application_disclosure(
         Change::Remove { id } => json!({"action":"remove","id":id,"requestKey":request_key}),
         _ => return Err(UNAVAILABLE.into()),
     };
-    let result = post(&state, &directory_url, &link, "pre-disclosures", body).await?;
+    let result = post(
+        &permit,
+        &state,
+        &directory_url,
+        &link,
+        "pre-disclosures",
+        body,
+    )
+    .await?;
     serde_json::from_value(result["id"].clone()).map_err(|_| UNAVAILABLE.into())
 }
 
@@ -282,6 +341,35 @@ mod tests {
         ] {
             assert!(resume(&bad, base).is_err());
         }
+    }
+    #[test]
+    fn a_link_is_matched_to_this_devices_application_and_organisation() {
+        let db = crate::db::Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        let conn = db.conn();
+        conn.execute_batch(
+            "INSERT INTO applications (id, cloud_origin, org_id, listing_id, listing_revision, \
+                 organisation, title, created_at) \
+             VALUES ('app', 'https://cloud.example', 'org', 'listing', 1, 'Kestrel', 'Engineer', 't'); \
+             INSERT INTO application_tokens VALUES ('app', 'token'); \
+             INSERT INTO opportunities (id, cloud_origin, org_id, listing_id, version_id, revision, \
+                 organisation, title, details_json, stages_json, groups_json, notices_json, domain, \
+                 source, opened_at, refreshed_at) \
+             VALUES ('opp', 'https://cloud.example', 'org', 'listing', 'v1', 1, 'Kestrel', 'Engineer', \
+                 '{}', '[]', '[]', '[]', 'kestrel.example', 'link', 't', 't');",
+        )
+        .unwrap();
+        let of =
+            |org: &str, token: &str| match attaching(conn, "https://cloud.example/", org, token)
+                .unwrap()
+            {
+                Purpose::Attach { application, to } => (application, to.domain),
+                other => panic!("{other:?}"),
+            };
+        let domain = Some("kestrel.example".to_string());
+        assert_eq!(of("org", "token"), (Some("app".into()), domain.clone()));
+        assert_eq!(of("org", "another"), (None, domain));
+        assert_eq!(of("elsewhere", "token"), (None, None));
     }
     #[test]
     fn projection_discards_unrelated_fields() {

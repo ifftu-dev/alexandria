@@ -32,6 +32,7 @@ use super::{
     Policy, Reach, Status, MAX_STATUS_BYTES,
 };
 use crate::db::executor::DatabaseWorkload;
+use crate::outbound::{self, Purpose};
 use crate::p2p::guardian::{self as proto, GuardianRequest, GuardianResponse};
 use crate::p2p::types::SignedGossipMessage;
 use crate::settings::{registry::keys, SettingsStore};
@@ -303,6 +304,8 @@ fn plan(
     previous: Option<&Channels>,
     now: i64,
 ) -> Result<Outgoing, String> {
+    // Nothing is told about a profile that waits for its guardian.
+    outbound::permit(conn, &Purpose::Account)?;
     let policy = policy(conn)?;
     let (channels, link_targets) = reached(conn, policy, &identity.did)?;
     let before = match previous {
@@ -572,7 +575,10 @@ async fn deliver_rules(
             DatabaseWorkload::Background,
             lease.clone(),
             "presence.rules.due",
-            |db| store::undelivered_rules(db.conn()),
+            |db| {
+                outbound::permit(db.conn(), &Purpose::Account)?;
+                store::undelivered_rules(db.conn())
+            },
         )
         .await?;
     for delivery in due {
@@ -646,6 +652,12 @@ pub fn spawn<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
                 continue;
             };
             if round.as_ref().is_none_or(|r| r.session != session) {
+                // Presence starts once a guardian has activated the profile.
+                // It stops while the profile waits again: each round's plan
+                // asks for a permit.
+                if !crate::outbound::active_on(&state.db_executor, &lease).await {
+                    continue;
+                }
                 let Some(identity) = identity(&state).await else {
                     continue;
                 };
@@ -826,6 +838,23 @@ mod tests {
         assert!(!out.channels.public);
         // The classroom copy is sealed with the group key: no status in clear.
         assert!(!String::from_utf8_lossy(&out.classrooms[0].1).contains(&me.did));
+    }
+
+    #[test]
+    fn nothing_is_planned_once_the_profile_waits_for_its_guardian_again() {
+        let db = db();
+        let conn = db.conn();
+        adult(conn);
+        let me = identity();
+        classroom(conn, "c1", &me.did);
+        let out = plan(conn, &me, true, NOW, Some(&Channels::default()), NOW).unwrap();
+        assert_eq!(out.classrooms.len(), 1);
+        conn.execute(
+            "UPDATE local_identity SET activation_state = 'pending_guardian'",
+            [],
+        )
+        .unwrap();
+        assert!(plan(conn, &me, true, NOW, Some(&out.channels), NOW).is_err());
     }
 
     #[test]

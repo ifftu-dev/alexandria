@@ -353,7 +353,8 @@ pub struct P2pNode {
 
 /// Commands sent to the swarm event loop from the application layer.
 pub enum SwarmCommand {
-    EnableContent(crate::content_store::discovery::ContentLink),
+    /// Exchange content with peers over this link, or stop.
+    Content(Option<crate::content_store::discovery::ContentLink>),
     Review {
         peer: PeerId,
         frame: Frame,
@@ -376,25 +377,17 @@ pub enum SwarmCommand {
         reply: mpsc::Sender<Result<(), NetworkError>>,
     },
     /// Get the current network status.
-    Status {
-        reply: mpsc::Sender<NetworkStatus>,
-    },
+    Status { reply: mpsc::Sender<NetworkStatus> },
     /// Get the list of connected peers.
-    Peers {
-        reply: mpsc::Sender<Vec<PeerId>>,
-    },
+    Peers { reply: mpsc::Sender<Vec<PeerId>> },
     /// Get every peer in the Kademlia routing table (connected or not).
     /// Request-response sends to these auto-dial via their known addrs.
-    KnownPeers {
-        reply: mpsc::Sender<Vec<PeerId>>,
-    },
+    KnownPeers { reply: mpsc::Sender<Vec<PeerId>> },
     /// Kick an on-demand provider-discovery sweep: republish our own
     /// provider record + query for Alexandria peers. Discovered peers
     /// are dialed by the existing GetProviders handler. Fire-and-forget
     /// — the caller settles, then reads `KnownPeers`.
-    DiscoverPeers {
-        reply: mpsc::Sender<()>,
-    },
+    DiscoverPeers { reply: mpsc::Sender<()> },
     /// Send a vc-fetch request to a peer. The reply oneshot
     /// resolves when the peer's response (or an outbound failure)
     /// comes back.
@@ -1792,8 +1785,11 @@ async fn swarm_event_loop(
             // Process commands from the application
             cmd = command_rx.recv() => {
                 match cmd {
-                    Some(SwarmCommand::EnableContent(link)) => {
-                        content_link = Some(link);
+                    Some(SwarmCommand::Content(link)) => {
+                        content_link = link;
+                        if content_link.is_none() {
+                            continue;
+                        }
                         for peer in swarm.connected_peers().copied().collect::<Vec<_>>() {
                             swarm.behaviour_mut().content_peer.send_request(&peer, ());
                         }
@@ -2562,7 +2558,7 @@ async fn swarm_event_loop(
                                 if let Some((db,key))=db.clone().zip(review_key.clone()) {
                                     let me=*swarm.local_peer_id();
                                     inbound::try_spawn_bounded(&mut inbound_requests,MAX_INBOUND_REQUEST_JOBS,async move{
-                                        let response=db.run("p2p.review",move|db|review_delivery::respond(db,&key,me,peer,request).map_err(|e|e.to_string())).await.ok();
+                                        let response=db.run_active("p2p.review",move|db|review_delivery::respond(db,&key,me,peer,request).map_err(|e|e.to_string())).await.ok();
                                         InboundCompletion::Review(channel,response)
                                     });
                                 }
@@ -2596,7 +2592,7 @@ async fn swarm_event_loop(
                                         let job_db = inbound_db.clone();
                                         inbound_requests.spawn(async move {
                                             let response = match job_db
-                                                .run("p2p.vc-fetch", move |database| {
+                                                .run_active("p2p.vc-fetch", move |database| {
                                                     Ok(super::vc_fetch::handle_fetch_request(
                                                         database.conn(),
                                                         &request,
@@ -2676,6 +2672,7 @@ async fn swarm_event_loop(
                                         inbound_requests.spawn(async move {
                                             let handled = job_db
                                                 .run_in_session("p2p.device-sync", move |database| {
+                                                    crate::outbound::permit(database.conn(), &crate::outbound::Purpose::Account)?;
                                                     Ok(super::device_sync::handle_sync_request(
                                                         database.conn(),
                                                         &peer_id,
@@ -2847,7 +2844,7 @@ async fn swarm_event_loop(
                                         let job_db = inbound_db.clone();
                                         inbound_requests.spawn(async move {
                                             let response = match job_db
-                                                .run("p2p.graph-fetch", move |database| {
+                                                .run_active("p2p.graph-fetch", move |database| {
                                                     Ok(super::graph_fetch::handle_graph_fetch_request(
                                                         database.conn(),
                                                         &request,
@@ -2919,7 +2916,7 @@ async fn swarm_event_loop(
                                         let job_db = inbound_db.clone();
                                         inbound_requests.spawn(async move {
                                             let response = match job_db
-                                                .run("p2p.profile-fetch", move |database| {
+                                                .run_active("p2p.profile-fetch", move |database| {
                                                     Ok(super::profile_fetch::handle_profile_fetch_request(
                                                         database.conn(),
                                                         &request,
@@ -3123,11 +3120,24 @@ impl P2pNode {
         &self.protocols
     }
 
+    #[cfg(test)]
     pub(crate) async fn enable_content(&self, link: crate::content_store::discovery::ContentLink) {
         let _ = self
             .command_tx
-            .send(SwarmCommand::EnableContent(link))
+            .send(SwarmCommand::Content(Some(link)))
             .await;
+    }
+
+    /// Exchanges content over `link` while the profile is active, looking
+    /// every `every`, until this node stops. The guardian link of a waiting
+    /// profile does not need it.
+    pub(crate) fn content_while_active(
+        &self,
+        db: InboundDatabase,
+        link: crate::content_store::discovery::ContentLink,
+        every: Duration,
+    ) -> impl std::future::Future<Output = ()> + Send + 'static {
+        follow_activation(self.command_tx.downgrade(), db, link, every)
     }
 
     /// Get the local PeerId.
@@ -3627,9 +3637,92 @@ impl Drop for P2pNode {
     }
 }
 
+async fn follow_activation(
+    commands: mpsc::WeakSender<SwarmCommand>,
+    db: InboundDatabase,
+    link: crate::content_store::discovery::ContentLink,
+    every: Duration,
+) {
+    let mut exchanging = false;
+    loop {
+        let active = db.run_active("p2p.content", |_| Ok(())).await.is_ok();
+        let Some(node) = commands.upgrade().filter(|node| !node.is_closed()) else {
+            return;
+        };
+        if active != exchanging {
+            let link = active.then(|| link.clone());
+            if node.send(SwarmCommand::Content(link)).await.is_err() {
+                return;
+            }
+            exchanging = active;
+        }
+        drop(node);
+        tokio::time::sleep(every).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn content_is_exchanged_only_while_the_profile_is_active() {
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO local_identity (id, stake_address, payment_address, activation_state) \
+                 VALUES (1, 'stake', 'payment', 'pending_guardian')",
+                [],
+            )
+            .unwrap();
+        let shared = Arc::new(StdMutex::new(Some(db)));
+        let set = |activation: &str| {
+            shared
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .conn()
+                .execute(
+                    "UPDATE local_identity SET activation_state = ?1",
+                    [activation],
+                )
+                .unwrap();
+        };
+        let (tx, mut rx) = mpsc::channel(4);
+        let (peers, _peers) = mpsc::channel(1);
+        let link = crate::content_store::discovery::ContentLink {
+            local: (iroh::SecretKey::from_bytes(&[7; 32]).public(), 4242),
+            peers,
+        };
+        let following = tokio::spawn(follow_activation(
+            tx.downgrade(),
+            InboundDatabase::detached(shared.clone()).await.unwrap(),
+            link,
+            Duration::from_millis(5),
+        ));
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        assert!(rx.try_recv().is_err());
+        for (activation, exchanges) in [
+            ("active", true),
+            ("pending_guardian", false),
+            ("active", true),
+        ] {
+            set(activation);
+            let command = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+                .await
+                .unwrap();
+            assert!(
+                matches!(command, Some(SwarmCommand::Content(link)) if link.is_some() == exchanges)
+            );
+        }
+        drop(tx);
+        tokio::time::timeout(Duration::from_secs(5), following)
+            .await
+            .unwrap()
+            .unwrap();
+    }
 
     const TEST_DEVICE_ID: [u8; 32] = [0xCCu8; 32];
 

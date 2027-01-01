@@ -22,6 +22,7 @@ use super::interview::{
 use crate::clock::now_rfc3339;
 use crate::db::executor::DatabaseWorkload;
 use crate::interview_panel::{panel_request, parse_panel_link, PanelLink};
+use crate::outbound::{self, Permit, Purpose};
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
 
@@ -215,8 +216,8 @@ pub async fn interview_panel_seats(
         .await
 }
 
-async fn fetch(link: &PanelLink) -> Result<PanelInterview, String> {
-    let value = panel_request(link, reqwest::Method::GET, "", None).await?;
+async fn fetch(permit: &Permit, link: &PanelLink) -> Result<PanelInterview, String> {
+    let value = panel_request(permit, link, reqwest::Method::GET, "", None).await?;
     let interview: PanelInterview = serde_json::from_value(value).map_err(|e| e.to_string())?;
     if interview.interview_id != link.interview_id || interview.me.id != link.panelist_id {
         return Err("Cloud answered for a different interview".into());
@@ -469,7 +470,8 @@ pub async fn interview_panel_open(
     link: String,
 ) -> Result<PanelSession, String> {
     let link = parse_panel_link(&link)?;
-    let interview = fetch(&link).await?;
+    let permit = outbound::permit_for(&state, Purpose::Account).await?;
+    let interview = fetch(&permit, &link).await?;
     let (stored, panel) = (link.clone(), interview.clone());
     let session_id = state
         .db_executor
@@ -492,7 +494,8 @@ pub async fn interview_panel_status(
     state: State<'_, AppState>,
     session_id: String,
 ) -> Result<PanelInterview, String> {
-    fetch(&link_for(&state, &session_id).await?).await
+    let permit = outbound::permit_for(&state, Purpose::Account).await?;
+    fetch(&permit, &link_for(&state, &session_id).await?).await
 }
 
 /// Hand Cloud the room ticket so the rest of the panel and the candidate can join.
@@ -514,6 +517,7 @@ pub async fn interview_panel_set_room(
             return Err("invalid opening ID".into());
         }
     }
+    let permit = outbound::permit_for(&state, Purpose::Account).await?;
     let link = link_for(&state, &session_id).await?;
     let room_id = room_session_id.clone();
     let interview_id = session_id.clone();
@@ -531,6 +535,7 @@ pub async fn interview_panel_set_room(
         .tutoring
         .attach_panel_presence(
             &room_session_id,
+            permit.clone(),
             link.clone(),
             crate::tutoring::panel_presence::Publication {
                 ticket,
@@ -555,6 +560,7 @@ pub async fn interview_panel_set_room(
     let digest = commitment(opening, node.as_bytes());
     let receipt: PanelReceipt = serde_json::from_value(
         panel_request(
+            &permit,
             &link,
             reqwest::Method::POST,
             &format!("/room/{opening}/seat"),
@@ -662,14 +668,25 @@ fn record_sent_scorecard(
 
 /// Deliver a prepared scorecard to Cloud and record it locally only after
 /// Cloud accepts it.
-async fn deliver_scorecard<P, R, RFut>(prepare: P, record: R) -> Result<SentScorecard, String>
+async fn deliver_scorecard<P, R, RFut>(
+    permit: &Permit,
+    prepare: P,
+    record: R,
+) -> Result<SentScorecard, String>
 where
     P: std::future::Future<Output = Result<(PanelLink, Value), String>>,
     R: FnOnce(Value) -> RFut,
     RFut: std::future::Future<Output = Result<SentScorecard, String>>,
 {
     let (link, body) = prepare.await?;
-    panel_request(&link, reqwest::Method::POST, "/scorecard", Some(&body)).await?;
+    panel_request(
+        permit,
+        &link,
+        reqwest::Method::POST,
+        "/scorecard",
+        Some(&body),
+    )
+    .await?;
     record(body).await
 }
 
@@ -685,7 +702,9 @@ pub async fn interview_panel_scorecard(
     let state_ref = &state;
     let prepare_id = session_id.clone();
     let record_id = session_id;
+    let permit = outbound::permit_for(&state, Purpose::Account).await?;
     deliver_scorecard(
+        &permit,
         async move {
             state_ref
                 .db_executor
@@ -877,6 +896,7 @@ mod tests {
             rating,
         }];
         deliver_scorecard(
+            &Permit::for_test(),
             async { prepare_scorecard(db.conn(), session_id, &ratings, recommendation, notes) },
             |body| async move { record_sent_scorecard(db.conn(), session_id, &body, sent_at) },
         )

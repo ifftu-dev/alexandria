@@ -247,6 +247,11 @@ impl Due {
             | Self::Revoke { request_id, .. } => request_id,
         }
     }
+
+    /// Whether it ends something a guardian withdrew.
+    pub fn takes_back(&self) -> bool {
+        matches!(self, Self::StopSync { .. } | Self::Revoke { .. })
+    }
 }
 
 /// What has to be sent now. An allowed grant whose access request expired

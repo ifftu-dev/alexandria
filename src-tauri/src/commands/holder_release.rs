@@ -37,6 +37,7 @@
 //! the moment of the decision must not quietly cost them it.
 
 use crate::credentials::Issuer;
+use crate::outbound::{self, Counterparty, Purpose};
 use crate::profile::scope::ProfileState as State;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -148,7 +149,7 @@ pub async fn holder_contestable_runs(state: State<'_, AppState>) -> Result<RunsR
             .await
             .map_err(|e| e.to_string())?,
     );
-    let client = crate::cloud::client()?;
+    let client = crate::cloud::client(&outbound::permit_for(&state, Purpose::Account).await?)?;
 
     let mut items = Vec::new();
     let mut problems = Vec::new();
@@ -423,6 +424,10 @@ pub async fn holder_release_evidence(
     session_id: String,
 ) -> Result<Released, String> {
     https_only(&directory_url)?;
+    // A flagged run names its organisation without a domain, so no approval
+    // covers it: on a supervised profile this is refused.
+    let to = Counterparty::at(&directory_url);
+    let permit = outbound::permit_for(&state, Purpose::Present(to)).await?;
     let holder = Holder::from(
         Issuer::from_keystore(&state.keystore)
             .await
@@ -463,7 +468,7 @@ pub async fn holder_release_evidence(
     let bytes = items.iter().map(|i| i.payload.len()).sum();
     let b64 = base64::engine::general_purpose::STANDARD;
     let path = format!("/api/runs/{run_id}/evidence");
-    let client = crate::cloud::client()?;
+    let client = crate::cloud::client(&permit)?;
 
     // Sent in the order it was captured, so that a release interrupted partway
     // leaves the earlier part of the session at the other end rather than an
@@ -681,7 +686,7 @@ async fn withdraw_one(
 ) -> Result<(), String> {
     let path = format!("/api/runs/{run_id}/evidence");
     signed_send(
-        &crate::cloud::client()?,
+        &crate::cloud::client(&outbound::permit_for(state, Purpose::Account).await?)?,
         directory_url,
         holder,
         "DELETE",

@@ -25,6 +25,12 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
   course, their progress and credentials. The author can appeal once. Setting
   up test councils now also gives each of the two course authors a draft to
   try this with.
+- **Guardian approval for applications** (migration 96
+  `application_guardian_approval`). A learner aged 16 or 17 asks a guardian
+  before an application is sent, and the guardian sees exactly what will go.
+  A supervised learner shares credentials with an organisation, or starts its
+  assessment, once a guardian has approved that organisation. Withdrawing and
+  stopping a share never need approval.
 
 ### Removed
 

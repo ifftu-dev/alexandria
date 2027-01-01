@@ -25,11 +25,7 @@ async fn holder(state: &State<'_, AppState>) -> Result<String, String> {
 macro_rules! ctx {
     ($state:expr, $lease:ident) => {
         let $lease = $state.profile_lease();
-        let $lease = Ctx {
-            executor: &$state.db_executor,
-            lease: &$lease,
-            workload: DatabaseWorkload::Learner,
-        };
+        let $lease = Ctx::new(&$state.db_executor, &$lease, DatabaseWorkload::Learner);
     };
 }
 
@@ -160,9 +156,16 @@ pub async fn application_submit(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<Application, String> {
-    let holder = holder(&state).await?;
     ctx!(state, ctx);
-    applications::submit(ctx, &holder, &id).await
+    applications::submit(ctx, &id).await
+}
+
+/// Send the applications a guardian allowed. Called when an answer arrives;
+/// the background pass sends them too. Answers how many were sent.
+#[tauri::command]
+pub async fn application_guardian_finish(state: State<'_, AppState>) -> Result<usize, String> {
+    ctx!(state, ctx);
+    applications::submit_approved(ctx, None).await
 }
 
 #[tauri::command]
@@ -194,6 +197,9 @@ pub async fn application_sync(
 ) -> Result<ApplicationDetail, String> {
     let lease = state.profile_lease();
     ctx!(state, ctx);
+    if let Err(error) = applications::submit_approved(ctx, Some(&id)).await {
+        log::debug!("approved application: {error}");
+    }
     let (detail, news) = applications::sync(ctx, &id).await?;
     for row in &news {
         crate::notifications::announce(&app, lease.session_id(), row);

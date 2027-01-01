@@ -152,13 +152,14 @@ pub async fn fetch(
 /// lists the keys that signed (one TXT lookup per domain at most, see
 /// [`crate::org_trust`]), then verify and store under `lease`.
 pub(crate) async fn run(
+    permit: &crate::outbound::Permit,
     executor: &DatabaseExecutor,
     lease: &ProfileLease,
     origin: &str,
     holder: &Holder,
 ) -> Result<Vec<Collected>, String> {
     let did = holder.did();
-    let client = crate::cloud::client()?;
+    let client = crate::cloud::client(permit)?;
     let directory = Directory {
         name: "Alexandria Cloud".into(),
         url: origin.to_string(),
@@ -525,7 +526,7 @@ mod tests {
             let learner = learner_key();
             let did = derive_did_key(&learner);
             let fetched = fetch(
-                &crate::cloud::client().unwrap(),
+                &crate::cloud::client(&crate::outbound::Permit::for_test()).unwrap(),
                 &self.directory(),
                 &Holder::from(super::super::Issuer::from_key(learner)),
             )

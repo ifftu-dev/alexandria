@@ -4,7 +4,9 @@
  * sheet: what applying involves and the listing's questions, the credentials
  * to share, exactly what the employer will see, then the receipt. Nothing is
  * sent before Next on the first step, which starts the draft on Cloud. An
- * unbacked recovery phrase blocks applying and leads to the backup.
+ * unbacked recovery phrase blocks applying and leads to the backup. A
+ * learner under 18 asks their guardian instead of sending: the sheet then
+ * waits, and shows the receipt once the application was allowed and sent.
  *
  * Opened by the opportunity page's Apply action (`?sheet=apply`) with the
  * stored opportunity; the listing reference stays on the Rust side.
@@ -14,9 +16,13 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { AppAlert, AppButton, AppInput, AppModal, AppSpinner, AppTextarea, EmptyState } from '@/components/ui'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
+import GuardianAnswer from './GuardianAnswer.vue'
+import { verdictOf } from '@/utils/credentialVerdict'
 import { kindOfType } from '@/components/credential/credentialKind'
 import { credentialSummary } from '@/components/credential/credentialSummary'
 import { applicationError, useApplications, type ApplicationError } from '@/composables/useApplications'
+import { useAccountStatus } from '@/composables/useAccountStatus'
+import { useGuardianApprovals, useSupervision } from '@/composables/useGuardianApprovals'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
 import { useSetting, useSettings } from '@/composables/useSettings'
@@ -29,7 +35,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; submitted: [application: Application] }>()
 
-type Step = 'loading' | 'backup' | 'apply' | 'choose' | 'preview' | 'receipt'
+type Step = 'loading' | 'backup' | 'apply' | 'choose' | 'preview' | 'waiting' | 'receipt'
 const SHARE_DAYS = [30, 14, 7] as const
 
 /**
@@ -52,6 +58,9 @@ const portfolio = useSkillPortfolio()
 const settings = useSettings()
 const backedUp = useSetting<boolean>('security.recovery_phrase_backed_up')
 const { activeProfile } = useProfiles()
+const { isMinor } = useAccountStatus()
+const approvals = useGuardianApprovals()
+const { severalGuardians, guardianName } = useSupervision()
 
 const step = ref<Step>('loading')
 const busy = ref(false)
@@ -122,6 +131,7 @@ const title = computed(() => {
     case 'backup': return t('applications.apply.titles.backup')
     case 'choose': return t('applications.apply.titles.choose')
     case 'preview': return t('applications.apply.titles.preview', { org: org.value })
+    case 'waiting': return t('applications.state.awaiting_guardian')
     case 'receipt': return t('applications.apply.titles.receipt')
     default: return t('applications.apply.titles.apply', { org: org.value })
   }
@@ -158,7 +168,7 @@ async function begin() {
   // A draft this device already holds for the opening is resumed without a call.
   const opportunityId = props.opportunity?.id
   const draft = opportunityId
-    ? (await api.refresh().catch(() => [])).find((a) => a.opportunity_id === opportunityId && a.state === 'draft')
+    ? (await api.refresh().catch(() => [])).find((a) => a.opportunity_id === opportunityId && (a.state === 'draft' || a.state === 'awaiting_guardian'))
     : undefined
   if (mine !== session) return
   if (draft) {
@@ -166,7 +176,7 @@ async function begin() {
     if (mine !== session) return
     if (held) adopt(held)
   }
-  step.value = 'apply'
+  step.value = isMinor.value && detail.value?.application.state === 'awaiting_guardian' ? 'waiting' : 'apply'
   void portfolio.refresh()
   void invoke<GrantsView>('org_grants').then((g) => {
     if (mine !== session) return
@@ -274,24 +284,53 @@ function send() {
   void run(async (mine) => {
     const application = await api.submit(current.application.id)
     if (mine !== session) return
-    submitted.value = application
-    step.value = 'receipt'
-    emit('submitted', application)
+    if (application.state === 'awaiting_guardian') {
+      detail.value = { ...current, application }
+      step.value = 'waiting'
+      void approvals.refreshMine()
+      return
+    }
+    if (isOver(application)) openEnded(application)
+    else received(application)
   })
 }
+
+const isOver = (application: Application) => application.state === 'closed' || application.state === 'withdrawn'
+
+/** It ended before it was sent: there is no receipt, and its own page says so. */
+function openEnded(application: Application) {
+  close()
+  void router.push({ name: 'application', params: { id: application.id } })
+}
+
+function received(application: Application) {
+  submitted.value = application
+  step.value = 'receipt'
+  emit('submitted', application)
+}
+
+/** Follow a waiting application: sent once allowed, else an editable draft. */
+async function followGuardian() {
+  const current = detail.value
+  if (step.value !== 'waiting' || !current) return
+  const mine = session
+  const fresh = await api.get(current.application.id).catch(() => null)
+  if (!fresh || mine !== session || step.value !== 'waiting') return
+  detail.value = fresh
+  if (fresh.application.state === 'submitted') received(fresh.application)
+  else if (isOver(fresh.application)) openEnded(fresh.application)
+  else if (fresh.application.state === 'draft') {
+    adopt(fresh)
+    step.value = 'apply'
+  }
+}
+watch([() => approvals.mine.value, () => approvals.applicationsSent.value], () => { void followGuardian() })
 
 function openApplication() {
   const id = submitted.value?.id
   close()
   if (id) void router.push({ name: 'application', params: { id } })
 }
-
-const VERDICT: Record<string, { key: string; symbol: string; tone: string }> = {
-  accepted: { key: 'credentials.share.verdict.valid', symbol: '✓', tone: 'verdict-valid' },
-  pending: { key: 'credentials.share.verdict.cantConfirm', symbol: '?', tone: 'verdict-pending' },
-  rejected: { key: 'credentials.share.verdict.notValid', symbol: '✕', tone: 'verdict-not-valid' },
-}
-const verdictOf = (decision: string | null | undefined) => VERDICT[decision ?? ''] ?? VERDICT.rejected!
 
 /** What the reviewer's screen reads from one credential, in words. */
 function readsOf(credentialId: string): string {
@@ -331,6 +370,7 @@ function when(iso: string | null | undefined): string {
 
     <!-- Step 1: what applying involves, and the listing's questions. -->
     <form v-else-if="step === 'apply'" class="space-y-4" data-testid="apply-questions" @submit.prevent="toChoose">
+      <GuardianAnswer v-if="detail" :application="detail.application" />
       <ul class="grid grid-cols-2 gap-2 text-sm">
         <li class="rounded-lg bg-muted/40 px-3 py-2">
           <span class="block text-xs text-muted-foreground">{{ t('applications.apply.process') }}</span>
@@ -428,6 +468,7 @@ function when(iso: string | null | undefined): string {
         <dl class="apply-plain space-y-2 rounded-lg border border-border p-3 text-sm">
           <div><dt class="text-xs text-muted-foreground">{{ t('applications.apply.nameLabel') }}</dt><dd class="text-foreground" dir="auto">{{ view.display_name }}</dd></div>
           <div><dt class="text-xs text-muted-foreground">{{ t('applications.apply.emailLabel') }}</dt><dd class="break-all text-foreground" dir="ltr">{{ view.email }}</dd></div>
+          <div v-if="view.summary"><dt class="text-xs text-muted-foreground">{{ t('applications.apply.summaryLabel') }}</dt><dd class="whitespace-pre-wrap text-foreground" dir="auto">{{ view.summary }}</dd></div>
           <div v-for="a in view.answers" :key="a.label">
             <dt class="text-xs text-muted-foreground" dir="auto">{{ a.label }}</dt>
             <dd class="whitespace-pre-wrap text-foreground" dir="auto">{{ a.answer === 'yes' ? t('applications.apply.yes') : a.answer === 'no' ? t('applications.apply.no') : a.answer }}</dd>
@@ -450,6 +491,9 @@ function when(iso: string | null | undefined): string {
       </section>
       <p class="text-xs text-muted-foreground">{{ t('applications.apply.deviceOnly') }}</p>
     </div>
+
+    <!-- A guardian has been asked. -->
+    <GuardianAnswer v-else-if="step === 'waiting' && detail" :application="detail.application" @cancelled="followGuardian" />
 
     <!-- Receipt. -->
     <div v-else-if="step === 'receipt' && submitted" class="space-y-4 text-center" data-testid="apply-receipt">
@@ -487,8 +531,13 @@ function when(iso: string | null | undefined): string {
         </template>
         <template v-else-if="step === 'preview'">
           <AppButton class="max-md:min-h-11" variant="ghost" :disabled="busy" @click="step = 'choose'">{{ t('applications.apply.back') }}</AppButton>
-          <AppButton class="max-md:min-h-11" :loading="busy" @click="send">{{ t('applications.apply.send') }}</AppButton>
+          <AppButton class="max-md:min-h-11" :loading="busy" @click="send">
+            {{ !isMinor ? t('applications.apply.send')
+              : severalGuardians ? t('organisations.requests.access.askSeveral')
+                : t('organisations.requests.access.ask', { guardian: guardianName ?? t('guardian.requests.yourGuardian') }) }}
+          </AppButton>
         </template>
+        <AppButton v-else-if="step === 'waiting'" class="max-md:min-h-11" @click="close">{{ t('applications.apply.done') }}</AppButton>
         <template v-else>
           <AppButton class="max-md:min-h-11" variant="ghost" @click="close">{{ t('applications.apply.done') }}</AppButton>
           <AppButton class="max-md:min-h-11" @click="openApplication">{{ t('applications.apply.open') }}</AppButton>

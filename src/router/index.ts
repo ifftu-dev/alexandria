@@ -339,20 +339,20 @@ const router = createRouter({
       path: '/applications/:id',
       name: 'application',
       component: () => import('@/pages/applications/Application.vue'),
-      meta: { layout: 'app' },
+      meta: { layout: 'app', openings: true },
     },
     {
       path: '/my-interviews',
       name: 'candidate-interviews',
       component: () => import('@/pages/interviews/Mine.vue'),
-      meta: { layout: 'app' },
+      meta: { layout: 'app', openings: true },
     },
     // The candidate's way into an interview held in Alexandria.
     {
       path: '/interview-room/:id',
       name: 'interview-room',
       component: () => import('@/pages/interviews/CandidateRoom.vue'),
-      meta: { layout: 'app' },
+      meta: { layout: 'app', openings: true },
     },
 
     // Skills & Taxonomy
@@ -394,32 +394,39 @@ const router = createRouter({
       component: () => import('@/pages/goals/Index.vue'),
       meta: { layout: 'app' },
     },
+    // Where an opening leads on a profile without Opportunities.
+    {
+      path: '/openings-unavailable',
+      name: 'openings-unavailable',
+      component: () => import('@/pages/opportunities/Unavailable.vue'),
+      meta: { layout: 'app' },
+    },
     // Opportunities: openings the learner opened, the gap against each, and
     // `/opportunities/open`, which reads a listing a link or directory staged.
     {
       path: '/opportunities',
       name: 'opportunities',
       component: () => import('@/pages/opportunities/Index.vue'),
-      meta: { layout: 'app' },
+      meta: { layout: 'app', openings: true },
     },
     {
       path: '/opportunities/open',
       name: 'opportunity-open',
       component: () => import('@/pages/opportunities/Detail.vue'),
       props: { opening: true },
-      meta: { layout: 'app' },
+      meta: { layout: 'app', openings: true },
     },
     {
       path: '/opportunities/:id',
       name: 'opportunity',
       component: () => import('@/pages/opportunities/Detail.vue'),
-      meta: { layout: 'app' },
+      meta: { layout: 'app', openings: true },
     },
     {
       path: '/opportunities/:id/gap',
       name: 'opportunity-gap',
       component: () => import('@/pages/opportunities/Gap.vue'),
-      meta: { layout: 'app' },
+      meta: { layout: 'app', openings: true },
     },
     {
       path: '/u/:id/teaching',
@@ -588,7 +595,7 @@ const router = createRouter({
       path: '/settings/organisations/:org/openings',
       name: 'org-openings',
       component: () => import('@/pages/opportunities/OrgOpenings.vue'),
-      meta: { layout: 'app' },
+      meta: { layout: 'app', openings: true },
     },
 
     // The notifications inbox: every badge, banner and push lands here.
@@ -640,7 +647,7 @@ export async function profileAccess(to: RouteLocationNormalized) {
   if (['onboarding', 'profiles', 'incompatible-data'].includes(String(to.name))) return true
   if (!profiles.isUnlocked.value) return { name: 'profiles' }
 
-  const { loaded, status, refreshAccountStatus, isPendingGuardian, hasRole } = useAccountStatus()
+  const { loaded, status, refreshAccountStatus, isPendingGuardian, hasRole, openingsAvailable } = useAccountStatus()
   if (!loaded.value || !status.value) await refreshAccountStatus()
   const profile = profiles.activeProfile.value
   if (to.name === 'profile-handover' && profile?.management_mode !== 'adult_managed') return { name: 'home' }
@@ -658,6 +665,7 @@ export async function profileAccess(to: RouteLocationNormalized) {
     return { name: 'guardian-gate' }
   }
   if (to.name === 'local-child-create' && status.value.is_minor) return { name: 'home' }
+  if (to.meta.openings && !openingsAvailable.value) return { name: 'openings-unavailable' }
   if (to.meta.requiresInstructorMode) {
     const { useMode } = await import('@/composables/useMode')
     if (!useMode().isInstructorMode.value) return { name: 'home' }

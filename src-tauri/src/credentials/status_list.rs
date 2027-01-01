@@ -333,13 +333,14 @@ pub struct StatusPublishReport {
 /// Returns the `(list_id, version)` pairs the host accepted, so the caller
 /// can mark them, and the failures, which stay pending for the next pass.
 pub async fn push(
+    permit: &crate::outbound::Permit,
     pending: &[PendingStatusList],
     issuer: &Issuer,
 ) -> (Vec<(String, i64)>, Vec<String>) {
     let mut accepted = Vec::new();
     let mut errors = Vec::new();
     for list in pending {
-        match push_one(list, issuer).await {
+        match push_one(permit, list, issuer).await {
             Ok(()) => accepted.push((list.list_id.clone(), list.version)),
             Err(e) => errors.push(format!("{}: {e}", list.list_id)),
         }
@@ -347,14 +348,18 @@ pub async fn push(
     (accepted, errors)
 }
 
-async fn push_one(list: &PendingStatusList, issuer: &Issuer) -> Result<(), CredentialError> {
+async fn push_one(
+    permit: &crate::outbound::Permit,
+    list: &PendingStatusList,
+    issuer: &Issuer,
+) -> Result<(), CredentialError> {
     let issuer_did = issuer.did();
     let location = alexandria_verify::vc::status::parse_list_url(&list.list_id)
         .ok_or(CredentialError::ListNotHosted)?;
     if &location.issuer != issuer_did {
         return Err(CredentialError::ListOfAnotherIssuer);
     }
-    let response = crate::cloud::client()
+    let response = crate::cloud::client(permit)
         .map_err(CredentialError::Cloud)?
         .put(&list.list_id)
         .json(&list.document)
@@ -432,7 +437,15 @@ pub(crate) async fn publish(
             signed,
         });
     }
-    let (accepted, errors) = push(&pending, issuer).await;
+    let permit = crate::outbound::permit_on(
+        executor,
+        lease.clone(),
+        DatabaseWorkload::Instructor,
+        crate::outbound::Purpose::Account,
+    )
+    .await
+    .map_err(CredentialError::Profile)?;
+    let (accepted, errors) = push(&permit, &pending, issuer).await;
     let published = accepted.iter().map(|(id, _)| id.clone()).collect();
     if !accepted.is_empty() {
         executor
@@ -558,7 +571,12 @@ mod tests {
             )
             .unwrap(),
         }];
-        let (accepted, errors) = push(&pending, &Issuer::from_key(key.clone())).await;
+        let (accepted, errors) = push(
+            &crate::outbound::Permit::for_test(),
+            &pending,
+            &Issuer::from_key(key.clone()),
+        )
+        .await;
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(accepted, vec![(list_id.clone(), 3)]);
         let document: VerifiableCredential =
@@ -599,7 +617,12 @@ mod tests {
             }
         };
         let pending = vec![list(&issuer), list(&other)];
-        let (accepted, errors) = push(&pending, &Issuer::from_key(key.clone())).await;
+        let (accepted, errors) = push(
+            &crate::outbound::Permit::for_test(),
+            &pending,
+            &Issuer::from_key(key.clone()),
+        )
+        .await;
         assert!(accepted.is_empty());
         assert_eq!(errors.len(), 2);
         assert!(errors[1].contains("another issuer"), "{errors:?}");

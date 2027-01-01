@@ -30,6 +30,7 @@ use crate::assessment::hosted::{
 use crate::credentials::collect::Outcome;
 use crate::credentials::Issuer;
 use crate::db::executor::DatabaseWorkload;
+use crate::outbound::{self, Counterparty, Purpose};
 use crate::plugins::identity::PluginRef;
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
@@ -64,12 +65,55 @@ pub enum HostedIssuance {
 async fn service(
     state: &State<'_, AppState>,
     directory_url: &str,
+    purpose: Purpose,
 ) -> Result<HostedService, String> {
+    let permit = outbound::permit_for(state, purpose).await?;
     let dir = super::exchange::directory(state, directory_url).await?;
     let issuer = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?;
-    HostedService::new(&dir.url, issuer.into()).map_err(HostedError::into_command_error)
+    HostedService::new(&permit, &dir.url, issuer.into()).map_err(HostedError::into_command_error)
+}
+
+/// Opening an attempt starts sending answers to one organisation. On a
+/// supervised profile an approved grant has to cover the one that asked;
+/// elsewhere it is not looked up.
+async fn opening(
+    state: &State<'_, AppState>,
+    directory_url: &str,
+    request_id: &str,
+) -> Result<Counterparty, String> {
+    let supervised = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "hosted_attempt.supervised",
+            |db| crate::guardian_approval::supervised(db.conn()).map_err(|e| e.to_string()),
+        )
+        .await?;
+    if supervised {
+        super::exchange::asker(state, directory_url, request_id).await
+    } else {
+        Ok(Counterparty::at(directory_url))
+    }
+}
+
+/// The service for a later step of an attempt, decided for the organisation
+/// it was opened for.
+async fn continuing(
+    state: &State<'_, AppState>,
+    directory_url: &str,
+    attempt_id: &str,
+) -> Result<HostedService, String> {
+    let origin = directory_url.trim_end_matches('/').to_string();
+    let attempt = attempt_id.to_string();
+    let to = ProfileKeys::new(state)
+        .run("hosted_attempt.organisation", move |conn| {
+            keys::organisation(conn, &origin, &attempt)
+        })
+        .await?;
+    service(state, directory_url, Purpose::Present(to)).await
 }
 
 /// This device's platform key: App Attest on an iPhone, none elsewhere (the
@@ -85,9 +129,18 @@ fn platform() -> &'static dyn PlatformKey {
 /// The active profile's attempt keys, in its database.
 struct ProfileKeys<'a, 'b> {
     state: &'a State<'b, AppState>,
+    /// The organisation an attempt being opened is for.
+    opening: Option<Counterparty>,
 }
 
-impl ProfileKeys<'_, '_> {
+impl<'a, 'b> ProfileKeys<'a, 'b> {
+    fn new(state: &'a State<'b, AppState>) -> Self {
+        Self {
+            state,
+            opening: None,
+        }
+    }
+
     async fn run<T: Send + 'static>(
         &self,
         label: &'static str,
@@ -122,8 +175,12 @@ impl AttemptKeys for ProfileKeys<'_, '_> {
     ) -> Result<(), String> {
         let (origin, attempt) = (origin.to_string(), attempt.to_string());
         let now = chrono::Utc::now().timestamp();
+        let opening = self.opening.clone();
         self.run("hosted_attempt.key.opened", move |conn| {
             keys::prune(conn, now)?;
+            if let Some(to) = &opening {
+                keys::store_organisation(conn, &origin, &attempt, to, now)?;
+            }
             match key {
                 Some(key) => keys::store(conn, &origin, &attempt, &key, now),
                 None => Ok(()),
@@ -193,7 +250,7 @@ pub async fn hosted_attempt_terms(
     directory_url: String,
     request_id: String,
 ) -> Result<TermsReply, String> {
-    service(&state, &directory_url)
+    service(&state, &directory_url, Purpose::Account)
         .await?
         .terms(&request_id)
         .await
@@ -213,7 +270,8 @@ pub async fn hosted_attempt_open(
     if !consent.accepted {
         return Err(HostedError::ConsentRequired.into_command_error());
     }
-    let service = service(&state, &directory_url).await?;
+    let to = opening(&state, &directory_url, &request_id).await?;
+    let service = service(&state, &directory_url, Purpose::Present(to.clone())).await?;
     let terms = service
         .terms(&request_id)
         .await
@@ -230,7 +288,10 @@ pub async fn hosted_attempt_open(
     }
     let opened = keys::open(
         &service,
-        &ProfileKeys { state: &state },
+        &ProfileKeys {
+            state: &state,
+            opening: Some(to),
+        },
         &request_id,
         &consent,
         attested,
@@ -250,8 +311,8 @@ pub async fn hosted_attempt_resume(
     directory_url: String,
     attempt_id: String,
 ) -> Result<AttemptState, String> {
-    let service = service(&state, &directory_url).await?;
-    let resumed = keys::resume(&service, &ProfileKeys { state: &state }, &attempt_id)
+    let service = continuing(&state, &directory_url, &attempt_id).await?;
+    let resumed = keys::resume(&service, &ProfileKeys::new(&state), &attempt_id)
         .await
         .map_err(HostedError::into_command_error)?;
     with_plugin_installed(&state, resumed).await
@@ -267,10 +328,10 @@ pub async fn hosted_attempt_answer(
     attempt_id: String,
     answer: AnswerBody,
 ) -> Result<AttemptState, String> {
-    let service = service(&state, &directory_url).await?;
+    let service = continuing(&state, &directory_url, &attempt_id).await?;
     let next = keys::answer(
         &service,
-        &ProfileKeys { state: &state },
+        &ProfileKeys::new(&state),
         &attempt_id,
         &answer,
         platform(),
@@ -289,7 +350,7 @@ pub async fn hosted_attempt_start_probe(
     directory_url: String,
     attempt_id: String,
 ) -> Result<AttemptState, String> {
-    let probe = service(&state, &directory_url)
+    let probe = continuing(&state, &directory_url, &attempt_id)
         .await?
         .start_probe(&attempt_id)
         .await
@@ -308,7 +369,7 @@ pub async fn hosted_attempt_close(
     attempt_id: String,
     integrity_session_id: String,
 ) -> Result<HostedOutcome, String> {
-    let service = service(&state, &directory_url).await?;
+    let service = continuing(&state, &directory_url, &attempt_id).await?;
     let trust = crate::sentinel::attestation::TrustConfig::from_profile();
     let now = crate::clock::now_rfc3339();
     let inputs = state
@@ -334,7 +395,7 @@ pub async fn hosted_attempt_close(
         .map_err(|e| format!("evidence worker failed: {e}"))?;
     let reply = keys::close(
         &service,
-        &ProfileKeys { state: &state },
+        &ProfileKeys::new(&state),
         &attempt_id,
         &body,
         platform(),
@@ -353,8 +414,8 @@ pub async fn hosted_attempt_result(
     directory_url: String,
     attempt_id: String,
 ) -> Result<HostedOutcome, String> {
-    let service = service(&state, &directory_url).await?;
-    let reply = keys::result(&service, &ProfileKeys { state: &state }, &attempt_id)
+    let service = service(&state, &directory_url, Purpose::Account).await?;
+    let reply = keys::result(&service, &ProfileKeys::new(&state), &attempt_id)
         .await
         .map_err(HostedError::into_command_error)?;
     Ok(outcome(&state, &directory_url, reply).await)
@@ -399,15 +460,22 @@ async fn collect(
         .ok()?;
     let holder = crate::cloud::Holder::from(Issuer::from_keystore(&state.keystore).await.ok()?);
     let lease = state.profile_lease();
-    let collected =
-        match crate::credentials::collect::run(&state.db_executor, &lease, &dir.url, &holder).await
-        {
-            Ok(collected) => collected,
-            Err(error) => {
-                log::debug!("hosted attempt: credential collection: {error}");
-                return None;
-            }
-        };
+    let permit = outbound::permit_for(state, Purpose::Account).await.ok()?;
+    let collected = match crate::credentials::collect::run(
+        &permit,
+        &state.db_executor,
+        &lease,
+        &dir.url,
+        &holder,
+    )
+    .await
+    {
+        Ok(collected) => collected,
+        Err(error) => {
+            log::debug!("hosted attempt: credential collection: {error}");
+            return None;
+        }
+    };
     collected
         .into_iter()
         .find(|c| c.credential_id == credential_id)

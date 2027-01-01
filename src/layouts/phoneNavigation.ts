@@ -80,6 +80,7 @@ export const routeTitles: Readonly<Record<string, MessageKey>> = {
   'opportunity-open': 'opportunities.page.phoneTitle',
   opportunity: 'opportunities.page.phoneTitle',
   'opportunity-gap': 'opportunities.gapPage.phoneTitle',
+  'openings-unavailable': 'opportunities.page.phoneTitle',
   'org-openings': 'opportunities.orgs.openings',
   'user-profile': 'settings.profile.title',
   'my-profile': 'nav.userMenu.myProfile',

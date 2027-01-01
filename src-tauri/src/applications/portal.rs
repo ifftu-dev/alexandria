@@ -14,6 +14,7 @@ use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
 use crate::domain::application::{ApplicationEvent, ApplicationForm};
+use crate::outbound::Permit;
 
 /// Longest a share may last, as Cloud sets it.
 pub const MAX_SHARE_DAYS: i64 = 30;
@@ -36,6 +37,28 @@ pub enum PortalError {
     /// Cloud does not know the application (or no longer lets it be read).
     #[error("application not found")]
     Gone,
+}
+
+/// What a learner changes about an application. Sending it needs its own
+/// permit (see [`super::guardian`]).
+pub enum Change<'a> {
+    Save(&'a ApplicationForm),
+    Submit {
+        form: &'a ApplicationForm,
+        staged: &'a [Uuid],
+        permit: &'a crate::outbound::SubmitPermit,
+    },
+    Withdraw,
+}
+
+impl Change<'_> {
+    fn action(&self) -> &'static str {
+        match self {
+            Self::Save(_) => "save",
+            Self::Submit { permit: _, .. } => "submit",
+            Self::Withdraw => "withdraw",
+        }
+    }
 }
 
 /// A fresh token: 32 random bytes, base64url without padding, as Cloud
@@ -252,13 +275,14 @@ pub struct Portal<'a> {
     pub origin: &'a str,
     pub org_id: &'a str,
     pub token: &'a str,
+    pub permit: &'a Permit,
 }
 
 impl Portal<'_> {
     async fn post(&self, path: &str, mut body: Value) -> Result<Value, PortalError> {
         body["orgId"] = json!(self.org_id);
         body["token"] = json!(self.token);
-        post(self.origin, path, &body).await
+        post(self.permit, self.origin, path, &body).await
     }
 
     pub async fn read(&self) -> Result<ReadReply, PortalError> {
@@ -271,25 +295,25 @@ impl Portal<'_> {
         serde_json::from_value(value).map_err(|_| PortalError::Unavailable)
     }
 
-    /// `save`, `submit` or `withdraw`; answers the new revision.
+    /// One change to the application; answers the new revision.
     pub async fn change(
         &self,
-        action: &str,
+        change: &Change<'_>,
         request_key: Uuid,
         expected_revision: i64,
-        data: Option<&ApplicationForm>,
-        staged_ids: &[Uuid],
     ) -> Result<i64, PortalError> {
         let mut body = json!({
-            "action": action,
+            "action": change.action(),
             "requestKey": request_key,
             "expectedRevision": expected_revision,
         });
-        if let Some(data) = data {
-            body["data"] = json!(ApplicationFormWire::from(data));
+        if let Change::Save(form) | Change::Submit { form, .. } = change {
+            body["data"] = json!(ApplicationFormWire::from(*form));
         }
-        if !staged_ids.is_empty() {
-            body["stagedIds"] = json!(staged_ids);
+        if let Change::Submit { staged, .. } = change {
+            if !staged.is_empty() {
+                body["stagedIds"] = json!(staged);
+            }
         }
         let value = self.post("change", body).await?;
         value["revision"].as_i64().ok_or(PortalError::Unavailable)
@@ -385,7 +409,9 @@ impl Portal<'_> {
 }
 
 /// `POST /api/portal/start`: only the token's hash goes.
+#[allow(clippy::too_many_arguments)]
 pub async fn start(
+    permit: &Permit,
     origin: &str,
     org_id: &str,
     listing_id: &str,
@@ -404,18 +430,35 @@ pub async fn start(
     if let Some(invite) = invite_token {
         body["inviteToken"] = json!(invite);
     }
-    post(origin, "start", &body).await.map(|_| ())
+    post(permit, origin, "start", &body).await.map(|_| ())
 }
 
 fn id_of(value: &Value) -> Result<Uuid, PortalError> {
     serde_json::from_value(value["id"].clone()).map_err(|_| PortalError::Unavailable)
 }
 
-async fn post(origin: &str, path: &str, body: &Value) -> Result<Value, PortalError> {
+/// The requests that withdraw an application or stop a share, and those that
+/// find out whether there is one to withdraw.
+fn takes_back(path: &str, body: &Value) -> bool {
+    matches!(
+        (path, body["action"].as_str().unwrap_or_default()),
+        ("read" | "timeline", _) | ("change", "withdraw") | ("disclosures", "read" | "revoke")
+    )
+}
+
+async fn post(
+    permit: &Permit,
+    origin: &str,
+    path: &str,
+    body: &Value,
+) -> Result<Value, PortalError> {
     if !crate::cloud::is_allowed_origin(origin) {
         return Err(PortalError::Unavailable);
     }
-    let client = crate::cloud::client().map_err(|_| PortalError::Unavailable)?;
+    if permit.takes_back_only() && !takes_back(path, body) {
+        return Err(PortalError::Refused);
+    }
+    let client = crate::cloud::client(permit).map_err(|_| PortalError::Unavailable)?;
     let response = client
         .post(format!(
             "{}/api/portal/{path}",

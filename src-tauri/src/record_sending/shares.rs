@@ -53,6 +53,7 @@ use super::{
 use crate::domain::record_sending::{
     CourseChoice, GrantRecords, IdentifierChoice, RecordShareDecision, RecordShareOffer,
 };
+use crate::outbound::{self, Permit, Purpose};
 use crate::settings::{registry::keys, SettingsStore};
 
 pub const RECORD_BATCH_FORMAT: &str = "alexandria-record-batch/1";
@@ -391,6 +392,7 @@ pub fn sign_batch_with_document(
 
 /// Sends a share's batches to its organisation's hosted service.
 struct ShareTransport {
+    permit: Permit,
     url: String,
     grant_id: String,
     key: SigningKey,
@@ -413,7 +415,7 @@ impl ShareTransport {
             self.did_long.clone(),
         )
         .map_err(|e| LrsError::InvalidResponse(e.to_string()))?;
-        let http = crate::cloud::client().map_err(LrsError::Unreachable)?;
+        let http = crate::cloud::client(&self.permit).map_err(LrsError::Unreachable)?;
         let response = http
             .post(&self.url)
             .json(&signed)
@@ -506,10 +508,11 @@ pub async fn send_pending<D: RecordDb>(
     key: &HybridSigningKey,
     now: DateTime<Utc>,
 ) -> Result<BatchOutcome, SendError> {
-    let shares = super::run_step(db, "records.shares.load", |db| active(db.conn())).await?;
-    if shares.is_empty() {
-        return Ok(BatchOutcome::default());
-    }
+    let (shares, permit) = super::run_step(db, "records.shares.load", |db| {
+        let permit = outbound::permit(db.conn(), &Purpose::Account).map_err(SendError::Refused)?;
+        Ok((active(db.conn())?, permit))
+    })
+    .await?;
     let did_long = Some(key.long_did().as_str().to_string());
     let key_ed25519 = key.ed25519();
     let secret = zeroize::Zeroizing::new(key_ed25519.to_bytes());
@@ -517,6 +520,7 @@ pub async fn send_pending<D: RecordDb>(
     let mut total = BatchOutcome::default();
     for share in shares {
         let transport = ShareTransport {
+            permit: permit.clone(),
             url: format!(
                 "{}{}",
                 share.cloud_url.trim_end_matches('/'),

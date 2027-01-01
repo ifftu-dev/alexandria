@@ -154,6 +154,24 @@ impl InboundDatabase {
             .map(|(value, _)| value)
     }
 
+    /// [`run`](Self::run) for work that gives something of this profile to
+    /// others. Refused while the profile waits for its guardian.
+    pub(crate) async fn run_active<T, F>(
+        &self,
+        label: &'static str,
+        operation: F,
+    ) -> Result<T, String>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Database) -> Result<T, String> + Send + 'static,
+    {
+        self.run(label, move |db| {
+            crate::outbound::permit(db.conn(), &crate::outbound::Purpose::Account)?;
+            operation(db)
+        })
+        .await
+    }
+
     /// [`run`](Self::run), also naming the profile session the job ran under,
     /// so whatever it produced is announced to that profile and no other.
     pub(crate) async fn run_in_session<T, F>(

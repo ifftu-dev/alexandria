@@ -77,6 +77,9 @@ pub enum SendError {
     Store(#[from] LrsError),
     #[error("invalid_record: {0}")]
     Statement(#[from] StatementError),
+    /// The profile may not send now. See [`crate::outbound`].
+    #[error("{0}")]
+    Refused(String),
     #[error("database: {0}")]
     Database(String),
 }

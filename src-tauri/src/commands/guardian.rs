@@ -280,6 +280,11 @@ fn record_adult_offer(
     code_hash: &str,
     now: &str,
 ) -> Result<(String, bool), String> {
+    if !crate::outbound::adult_parent(conn, chrono::Utc::now().date_naive())? {
+        return Err(
+            "Open an adult profile with the parent role to accept a guardian invitation.".into(),
+        );
+    }
     crate::db::with_transaction(conn, || {
         let existing: Option<(String, bool)> = conn.query_row(
                    "SELECT id,status='pending' FROM guardian_links

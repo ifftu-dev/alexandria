@@ -236,6 +236,21 @@ that exchanged the request.
   [`protocol-specification.md`](protocol-specification.md#guardian-link-protocol)).
   This is deliberately **cross-device and cross-user**: the parent is a separate
   identity on their own device, so oversight can never be forged locally.
+  Any profile that waits for a guardian, including one whose last guardian link
+  ended, can use only the commands listed in `profile/scope.rs`: the guardian
+  link, help requests, and the first setup steps that stay on the device. The
+  activation value is kept in memory (`db/activation.rs`) and follows every
+  database change to it, so commands and background work read it without
+  waiting for the database. Accepting a guardian invitation needs an active
+  adult profile with the parent role.
+- **What a profile may send.** `outbound.rs` decides in one place whether a
+  profile may contact an outside party, from its activation, the holder's age
+  and what a guardian approved. Every Alexandria Cloud request needs the
+  `Permit` it returns, and a profile that cannot be read gets none. A
+  supervised learner presents credentials, or starts an organisation's
+  assessment, only after a guardian has approved access for that organisation.
+  Taking something back (withdrawing an application, ending a share, revoking a
+  grant) is allowed at every age and while a profile waits.
 - **Authoring & oversight.** Instructors get a unified course/tutorial
   **composer** (`/instructor/composer`, superseding the old
   `CourseNew`/`CourseEdit`/`TutorialNew` pages) plus a dashboard (per-course

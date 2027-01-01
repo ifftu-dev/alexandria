@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   isInstructorMode: { value: false },
   isInstructor: { value: false },
   isParent: { value: false },
+  openings: { value: true },
   platform: 'desktop' as 'desktop' | 'mobile',
 }))
 
@@ -23,6 +24,7 @@ vi.mock('../useAccountStatus', () => ({
   useAccountStatus: () => ({
     isInstructor: ref(mocks.isInstructor.value),
     isParent: ref(mocks.isParent.value),
+    openingsAvailable: mocks.openings,
   }),
 }))
 
@@ -94,6 +96,7 @@ beforeEach(() => {
   mocks.isInstructorMode.value = false
   mocks.isInstructor.value = false
   mocks.isParent.value = false
+    mocks.openings.value = true
   mocks.platform = 'desktop'
 
   store = buildRegistry()
@@ -290,6 +293,19 @@ describe('Areas 02 & 03: Role-aware Mobile & Desktop Navigation invariants', () 
     expect(reloaded.desktopLayout.value.hiddenSections).toEqual(['classrooms'])
     expect(reloaded.desktopPrimaryNav.value.map(d => d.id)).toEqual(['goals', 'discussions', 'home', 'skills', 'opportunities'])
     expect(reloaded.getDesktopLayoutForRole('instructor').hidden).toEqual(['community'])
+  })
+
+  it('has no Opportunities in the sidebar or More when the profile has none', async () => {
+    const { useSettings } = await import('../useSettings')
+    const { useNavigationLayout } = await import('../useNavigationLayout')
+    await useSettings().initialize()
+    const nav = useNavigationLayout()
+    const listed = () => [...nav.desktopPrimaryNav.value, ...nav.moreDestinations.value].map(d => d.id)
+    expect(listed()).toContain('opportunities')
+    mocks.openings.value = false
+    const child = useNavigationLayout()
+    expect([...child.desktopPrimaryNav.value, ...child.moreDestinations.value].map(d => d.id)).not.toContain('opportunities')
+    expect(child.getDesktopLayoutForRole('learner').order).not.toContain('opportunities')
   })
 
   it('persists independent device-local mobile and desktop layouts and keeps More populated', async () => {

@@ -31,6 +31,14 @@ fn new_db_with_vc(
 ) -> Arc<StdMutex<Option<Database>>> {
     let db = Database::open_in_memory().expect("in-memory db");
     db.run_migrations().expect("migrations");
+    // Credentials are served from a profile in use.
+    db.conn()
+        .execute(
+            "INSERT INTO local_identity (id, stake_address, payment_address) \
+             VALUES (1, 'stake', 'payment')",
+            [],
+        )
+        .expect("identity");
     let json = serde_json::json!({
         "@context": ["https://www.w3.org/ns/credentials/v2"],
         "id": vc_id,

@@ -1,6 +1,7 @@
 {
   "state": {
     "draft": "मसुदा",
+    "awaiting_guardian": "पालकांची प्रतीक्षा आहे",
     "submitted": "सादर केला",
     "withdraw_pending": "माघार प्रलंबित",
     "withdrawn": "माघार घेतली",
@@ -53,6 +54,7 @@
     "answers": "उत्तरे",
     "nameLabel": "नाव",
     "emailLabel": "ईमेल",
+    "summaryLabel": "सारांश",
     "credentialsHeading": "प्रमाणपत्रे · {count} · {days} दिवसांसाठी शेअर",
     "noCredentialsHeading": "प्रमाणपत्रे नाहीत",
     "reads": "वाचते: {fields}",
@@ -110,11 +112,13 @@
       "confirm": "शेअर करणे थांबवा"
     }
   },
+  "approvedSending": "{guardian} यांनी परवानगी दिली. तुमचा अर्ज {org} कडे पाठवला जाईल.",
   "errors": {
     "recovery_phrase_not_backed_up": "आधी तुमचा पुनर्प्राप्ती वाक्यांश सुरक्षित करा.",
     "application_unavailable": "Cloud शी संपर्क झाला नाही. कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.",
     "application_refused": "Cloud ने ही पायरी स्वीकारली नाही. तुमची उत्तरे तपासा आणि पुन्हा प्रयत्न करा.",
     "application_wrong_state": "हा अर्ज पुढे गेला आहे. तो बंद करून पुन्हा उघडा.",
-    "credential_unavailable": "ते प्रमाणपत्र आता या डिव्हाइसवरून शेअर करता येत नाही."
+    "credential_unavailable": "ते प्रमाणपत्र आता या डिव्हाइसवरून शेअर करता येत नाही.",
+    "no_guardian": "आधी सेटिंग्जमध्ये पालक जोडा, मग त्यांची याला परवानगी मागा."
   }
 }

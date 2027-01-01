@@ -39,6 +39,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cloud::is_allowed_origin;
 use crate::db::executor::DatabaseWorkload;
+use crate::outbound::{self, Counterparty, Purpose};
 use crate::AppState;
 
 pub use crate::cloud::Directory;
@@ -107,7 +108,7 @@ pub async fn fetch_access_log(
             .map_err(|e| e.to_string())?,
     );
     let did = holder.did().clone();
-    let client = crate::cloud::client()?;
+    let client = crate::cloud::client(&outbound::permit_for(&state, Purpose::Account).await?)?;
 
     let mut items = Vec::new();
     let mut problems = Vec::new();
@@ -176,7 +177,7 @@ pub async fn fetch_visibility(state: State<'_, AppState>) -> Result<PullResult<G
             .map_err(|e| e.to_string())?,
     );
     let did = holder.did().clone();
-    let client = crate::cloud::client()?;
+    let client = crate::cloud::client(&outbound::permit_for(&state, Purpose::Account).await?)?;
 
     let mut items = Vec::new();
     let mut problems = Vec::new();
@@ -226,6 +227,14 @@ pub async fn set_visibility(
     if !is_allowed_origin(&directory_url) {
         return Err("a directory must be https".into());
     }
+    let permit = if visible {
+        // A service names the institution without a domain, so no approval
+        // covers it: on a supervised profile this is refused.
+        let to = Counterparty::at(&directory_url);
+        outbound::permit_for(&state, Purpose::Present(to)).await?
+    } else {
+        outbound::permit_for(&state, Purpose::Account).await?
+    };
 
     let (sk, did) = Issuer::from_keystore(&state.keystore)
         .await
@@ -247,7 +256,7 @@ pub async fn set_visibility(
     let signed = crate::domain::talent_index::sign_record(&record, &sk, &now)?;
 
     let base = directory_url.trim_end_matches('/');
-    let resp = crate::cloud::client()?
+    let resp = crate::cloud::client(&permit)?
         .post(format!("{base}/api/cohorts/visibility/{}", did.as_str()))
         .json(&serde_json::json!({
             "org_id": organisation_id,
@@ -274,6 +283,7 @@ pub async fn set_visibility(
 /// automatic pass does not send the same listing again.
 #[tauri::command]
 pub async fn publish_listing(state: State<'_, AppState>) -> Result<(), String> {
+    let permit = outbound::permit_for(&state, Purpose::Listing).await?;
     let cloud = directories(&state)
         .await?
         .into_iter()
@@ -309,7 +319,7 @@ pub async fn publish_listing(state: State<'_, AppState>) -> Result<(), String> {
             },
         )
         .await?;
-    crate::commands::organisations::send_listing(&cloud.url, &signed).await?;
+    crate::commands::organisations::send_listing(&permit, &cloud.url, &signed).await?;
     state
         .db_executor
         .execute(

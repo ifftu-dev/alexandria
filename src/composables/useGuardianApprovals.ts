@@ -3,7 +3,8 @@
 // Requests travel at guardian sync; a notification about one refreshes both
 // lists so an open page follows along.
 //
-// Organisation grants a guardian allowed or withdrew are sent from here:
+// Organisation grants a guardian allowed or withdrew, and applications one
+// allowed, are sent from here:
 // whenever the profile opens or an answer arrives, the backend sends what is
 // due (it runs one pass at a time) and the grant requests are re-read.
 
@@ -30,6 +31,8 @@ const fromChildren = ref<GuardianWardRequest[]>([])
 const grantRequests = ref<GuardianGrantRequest[]>([])
 /** Bumped when a pass sent something, so the access list re-reads. */
 const grantsSent = ref(0)
+/** Bumped when a pass submitted an allowed application, so its pages re-read. */
+const applicationsSent = ref(0)
 let profileGeneration = 0
 let unlisten: UnlistenFn | null = null
 
@@ -78,8 +81,18 @@ async function refreshGrants(): Promise<GuardianGrantRequest[]> {
   return grantRequests.value
 }
 
+/** Submits the applications a guardian allowed. What fails is tried again next time. */
+async function finishApplications(): Promise<void> {
+  const generation = profileGeneration
+  try {
+    if ((await invoke<number>('application_guardian_finish')) > 0 && generation === profileGeneration) applicationsSent.value += 1
+  } catch {
+    // Locked, offline or without Opportunities.
+  }
+}
+
 async function refresh(): Promise<void> {
-  await Promise.all([refreshMine(), refreshFromChildren(), refreshGrants()])
+  await Promise.all([refreshMine(), refreshFromChildren(), refreshGrants(), finishApplications()])
 }
 
 /** The newest request this profile made about one subject, if any. */
@@ -146,6 +159,7 @@ export function useGuardianApprovals() {
     fromChildren: readonly(fromChildren),
     grantRequests: readonly(grantRequests),
     grantsSent: readonly(grantsSent),
+    applicationsSent: readonly(applicationsSent),
     waitingCount,
     refresh,
     refreshMine,

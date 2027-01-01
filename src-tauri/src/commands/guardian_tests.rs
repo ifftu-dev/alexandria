@@ -32,23 +32,67 @@ fn executor(db: Database) -> (DatabaseExecutor, ProfileLease) {
     )
 }
 
-#[test]
-fn reentering_the_same_code_reuses_the_adults_original_named_offer() {
-    use ed25519_dalek::SigningKey;
-    let db = family_db();
-    let conn = db.conn();
-    conn.execute("UPDATE local_identity SET display_name='Sam'", [])
-        .unwrap();
-    let issuer = Issuer::from_key(SigningKey::from_bytes(&[11; 32]));
-    let learner = Issuer::from_key(SigningKey::from_bytes(&[12; 32]));
-    let invite = invite_codec::GuardianInvite {
+fn invite() -> invite_codec::GuardianInvite {
+    let learner = Issuer::from_key(ed25519_dalek::SigningKey::from_bytes(&[12; 32]));
+    invite_codec::GuardianInvite {
         child_did: learner.did().as_str().to_owned(),
         child_stake_address: "child-stake".into(),
         child_peer_id: libp2p::PeerId::random().to_string(),
         addresses: vec![],
         shared_key: [8; 32],
         display_name: Some("River".into()),
+    }
+}
+
+#[test]
+fn an_invitation_is_accepted_on_an_active_adult_parents_profile_only() {
+    let db = family_db();
+    let conn = db.conn();
+    let issuer = Issuer::from_key(ed25519_dalek::SigningKey::from_bytes(&[11; 32]));
+    let this_year = chrono::Utc::now().format("%Y").to_string();
+    let minor = format!("{}-01-01", this_year.parse::<i32>().unwrap() - 15);
+    let parent = r#"["learner","parent"]"#;
+    let accept = |birthdate: Option<&str>, roles: &str, activation: &str| {
+        conn.execute(
+            "UPDATE local_identity SET birthdate = ?1, account_roles = ?2, activation_state = ?3",
+            rusqlite::params![birthdate, roles, activation],
+        )
+        .unwrap();
+        record_adult_offer(conn, &issuer, &invite(), "code", "2026-06-01T12:00:00Z")
     };
+    for refused in [
+        accept(Some(&minor), parent, "active"),
+        accept(Some("1985-04-02"), parent, "pending_guardian"),
+        accept(Some("1985-04-02"), r#"["learner"]"#, "active"),
+        accept(None, parent, "active"),
+        accept(Some("unknown"), parent, "active"),
+    ] {
+        assert!(refused.is_err());
+    }
+    let recorded: i64 = conn
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM guardian_links) + (SELECT COUNT(*) FROM credentials)",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(recorded, 0);
+    assert!(accept(Some("1985-04-02"), parent, "active").is_ok());
+}
+
+#[test]
+fn reentering_the_same_code_reuses_the_adults_original_named_offer() {
+    use ed25519_dalek::SigningKey;
+    let db = family_db();
+    let conn = db.conn();
+    conn.execute(
+        "UPDATE local_identity SET display_name='Sam', birthdate='1985-04-02', \
+         account_roles='[\"learner\",\"parent\"]'",
+        [],
+    )
+    .unwrap();
+    let issuer = Issuer::from_key(SigningKey::from_bytes(&[11; 32]));
+    let invite = invite();
     let first =
         record_adult_offer(conn, &issuer, &invite, "test-code", "2026-06-01T12:00:00Z").unwrap();
     conn.execute("UPDATE local_identity SET display_name='Renamed'", [])
@@ -485,7 +529,7 @@ fn guardian_notebook_cover_follows_the_confirmed_link_across_updates() {
     adult
         .conn()
         .execute(
-            "UPDATE local_identity SET account_roles=?1 WHERE id=1",
+            "UPDATE local_identity SET account_roles=?1, birthdate='1990-01-01' WHERE id=1",
             [r#"["learner","parent"]"#],
         )
         .unwrap();

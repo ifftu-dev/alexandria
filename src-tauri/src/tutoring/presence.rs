@@ -173,6 +173,8 @@ pub(crate) async fn start(state: &AppState) -> Result<(), String> {
                     let reconcile_expiry=started.elapsed()>=Duration::from_secs(30);
                     let rooms=db.run("tutoring.presence-rooms",move|db| {
                         let conn=db.conn();
+                        // A profile waiting for its guardian is in no room.
+                        if !crate::outbound::active(conn)? {return Ok(None);}
                         if let Some(id)=active_id {conn.execute("UPDATE tutoring_sessions SET last_occupied_at=unixepoch() WHERE id=?1 AND status='active'",[id]).map_err(|e|e.to_string())?;}
                         let mut stmt=conn.prepare("SELECT id,ticket FROM tutoring_sessions WHERE status='active' AND ticket IS NOT NULL ORDER BY created_at DESC").map_err(|e|e.to_string())?;
                         let rows=stmt.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).map_err(|e|e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;
@@ -181,9 +183,16 @@ pub(crate) async fn start(state: &AppState) -> Result<(), String> {
                         }
                         if reconcile_expiry {expire(conn,chrono::Utc::now().timestamp())?;}
                         let rows=rows.into_iter().filter(|(id,_)|conn.query_row("SELECT status='active' FROM tutoring_sessions WHERE id=?1",[id],|r|r.get::<_,bool>(0)).unwrap_or(false)).collect::<Vec<_>>();
-                        Ok(rows)
+                        Ok(Some(rows))
                     }).await;
                     let Ok(rooms)=rooms else{continue};
+                    let Some(rooms)=rooms else {
+                        for (_,(_,_,task)) in subscriptions.drain() {task.abort();}
+                        if active.is_some() {
+                            if let Err(error)=manager.shutdown().await {log::warn!("tutoring: leaving the room: {error}");}
+                        }
+                        continue;
+                    };
                     let wanted:std::collections::HashSet<String>=rooms.iter().filter_map(|(_,ticket)|ticket.parse::<RoomTicket>().ok()).map(|t|room_id(&t)).collect();
                     subscriptions.retain(|room,(_,_,task)| {if wanted.contains(room) {true} else {task.abort();false}});
                     for (_,ticket) in rooms {

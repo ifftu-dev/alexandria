@@ -24,6 +24,7 @@ import InterviewAgenda from '@/components/interviews/InterviewAgenda.vue'
 import InterviewSlotsSheet from '@/components/interviews/InterviewSlotsSheet.vue'
 import { useInterviewBooking } from '@/composables/useInterviewBooking'
 import { errorMessage } from '@/utils/errorMessage'
+import { failureWords } from '@/utils/outboundRefusal'
 import { bookedSlot } from '@/utils/interviewBooking'
 import { savedTranscriptChoice, saveTranscriptChoice } from '@/utils/transcriptChoice'
 import type { InterviewAgenda as Agenda, InterviewRoundLink, InterviewSchedule } from '@/types'
@@ -128,7 +129,7 @@ async function addToCalendar() {
       t('interviewBooking.card.icsDescription'))
     calendarSaved.value = true
   } catch (cause) {
-    error.value = errorMessage(cause)
+    error.value = failureWords(cause, t)
   }
 }
 
@@ -171,7 +172,7 @@ async function check() {
       timer = null
     }
   } catch (cause) {
-    error.value = errorMessage(cause)
+    error.value = failureWords(cause, t)
   } finally {
     checking = false
   }
@@ -241,7 +242,7 @@ async function join(automatic = false) {
     autoJoin.value = false
     ticket.value = null
     if (active && !timer) timer = window.setInterval(() => void check(), POLL_MS)
-    error.value = errorMessage(cause)
+    error.value = failureWords(cause, t)
   } finally {
     try {
       if (!handedOff && joined) await tutoring.leaveRoom()

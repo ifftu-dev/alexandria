@@ -45,7 +45,7 @@ DOMAINS = [
     ("Palette search", r"^(keyword|meaning)_"),
     ("Taxonomy", r"^(subject_fields|subjects|skills|skill_prerequisites|skill_relations|taxonomy_versions)$"),
     ("Courses and learning", r"^(courses|course_chapters|course_elements|element_skill_tags|enrollments|enrollment_bookmarks|element_progress|course_notes|course_staff_lists|course_staff_grants|course_staff_handoffs|learner_saved_questions|reading_positions|video_chapters|video_bucket_signals|catalog)$"),
-    ("Assessments", r"^(question_banks|assessment_items|assessment_item_skills|assessment_item_probes|assessment_attempts|assessment_probes|attempt_items|hosted_attempt_keys)$"),
+    ("Assessments", r"^(question_banks|assessment_items|assessment_item_skills|assessment_item_probes|assessment_attempts|assessment_probes|attempt_items|hosted_attempt_keys|hosted_attempt_organisations)$"),
     ("Goals", r"^goal_template"),
     ("Community plugins", r"^(plugin_|irl_|element_submissions$)"),
     ("Verifiable credentials", r"^(key_registry|credentials|credential_status_lists|credential_anchors|anchor_batches|anchor_receipts|anchor_observations|credentials_pending_verification|credential_allowlist|presentations_seen|pinboard_observations|exchange_requests)$"),

@@ -14,6 +14,7 @@ export const TAURI_COMMANDS = [
   "application_disclosure",
   "application_employer_view",
   "application_get",
+  "application_guardian_finish",
   "application_learning_plan",
   "application_learning_plan_made",
   "application_list",

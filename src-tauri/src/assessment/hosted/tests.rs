@@ -410,7 +410,12 @@ async fn a_hosted_attempts_item_text_stays_out_of_the_database_and_logs() {
     finished_session(db.conn(), "sess-hosted");
     let key = test_key("candidate");
     let did = derive_did_key(&key);
-    let service = HostedService::new(&stub.origin, Issuer::from_key(key).into()).unwrap();
+    let service = HostedService::new(
+        &crate::outbound::Permit::for_test(),
+        &stub.origin,
+        Issuer::from_key(key).into(),
+    )
+    .unwrap();
 
     let terms = service.terms(INVITE).await.unwrap();
     let consent = Consent {
@@ -489,7 +494,12 @@ async fn a_hosted_attempts_item_text_stays_out_of_the_database_and_logs() {
 async fn a_waiting_probe_is_fetched_only_on_start() {
     let stub = Stub::with_probe().await;
     let key = test_key("candidate");
-    let service = HostedService::new(&stub.origin, Issuer::from_key(key).into()).unwrap();
+    let service = HostedService::new(
+        &crate::outbound::Permit::for_test(),
+        &stub.origin,
+        Issuer::from_key(key).into(),
+    )
+    .unwrap();
     let terms = service.terms(INVITE).await.unwrap();
     let consent = Consent {
         accepted: true,
@@ -548,7 +558,12 @@ async fn a_waiting_probe_is_fetched_only_on_start() {
 async fn a_malformed_reply_is_refused_without_quoting_it() {
     let stub = Stub::start("rung_below_minimum").await;
     let key = test_key("candidate");
-    let service = HostedService::new(&stub.origin, Issuer::from_key(key).into()).unwrap();
+    let service = HostedService::new(
+        &crate::outbound::Permit::for_test(),
+        &stub.origin,
+        Issuer::from_key(key).into(),
+    )
+    .unwrap();
     let error = service
         .send::<wire::AttemptState>(
             reqwest::Method::GET,
@@ -573,7 +588,12 @@ async fn a_malformed_reply_is_refused_without_quoting_it() {
 async fn no_request_reaches_the_service_before_consent_is_accepted() {
     let stub = Stub::start("rung_below_minimum").await;
     let key = test_key("candidate");
-    let service = HostedService::new(&stub.origin, Issuer::from_key(key).into()).unwrap();
+    let service = HostedService::new(
+        &crate::outbound::Permit::for_test(),
+        &stub.origin,
+        Issuer::from_key(key).into(),
+    )
+    .unwrap();
     let terms = service.terms(INVITE).await.unwrap();
 
     for consent in [
@@ -635,7 +655,12 @@ async fn a_hosted_plugin_item_is_answered_with_the_editors_submission() {
     let stub = Stub::serving("rung_below_minimum", vec![plugin_item(&cid)]).await;
     let (db, _, _, _) = fixtures::setup();
     let key = test_key("candidate");
-    let service = HostedService::new(&stub.origin, Issuer::from_key(key).into()).unwrap();
+    let service = HostedService::new(
+        &crate::outbound::Permit::for_test(),
+        &stub.origin,
+        Issuer::from_key(key).into(),
+    )
+    .unwrap();
 
     let terms = service.terms(INVITE).await.unwrap();
     let consent = Consent {
@@ -698,7 +723,12 @@ async fn a_hosted_plugin_item_is_answered_with_the_editors_submission() {
 async fn a_plugin_item_naming_a_plugin_the_app_does_not_bundle_is_refused() {
     let stub = Stub::serving("rung_below_minimum", vec![plugin_item(&"ab".repeat(32))]).await;
     let key = test_key("candidate");
-    let service = HostedService::new(&stub.origin, Issuer::from_key(key).into()).unwrap();
+    let service = HostedService::new(
+        &crate::outbound::Permit::for_test(),
+        &stub.origin,
+        Issuer::from_key(key).into(),
+    )
+    .unwrap();
     let terms = service.terms(INVITE).await.unwrap();
     let consent = Consent {
         accepted: true,
@@ -806,7 +836,12 @@ impl keys::AttemptKeys for ProfileDb {
 }
 
 fn candidate(origin: &str) -> HostedService {
-    HostedService::new(origin, Issuer::from_key(test_key("candidate")).into()).unwrap()
+    HostedService::new(
+        &crate::outbound::Permit::for_test(),
+        origin,
+        Issuer::from_key(test_key("candidate")).into(),
+    )
+    .unwrap()
 }
 
 async fn accepted(service: &HostedService) -> Consent {
@@ -900,6 +935,26 @@ async fn an_attested_attempts_key_survives_a_restart() {
         !lines.iter().any(|l| l.contains(FAKE_KEY_ID)),
         "a log line names the key id"
     );
+}
+
+#[test]
+fn an_attempt_keeps_the_organisation_it_was_opened_for_until_it_ends() {
+    use crate::outbound::Counterparty;
+    const ORIGIN: &str = "https://cloud.example";
+    let db = ProfileDb::new();
+    let kestrel = Counterparty::organisation(ORIGIN, Some("kestrel.example".into()), "Kestrel");
+    let of = |attempt: &str| db.with(|c| keys::organisation(c, ORIGIN, attempt).unwrap());
+    db.with(|c| {
+        keys::store_organisation(c, ORIGIN, "a", &kestrel, 100).unwrap();
+        // Nothing is kept of an organisation that is not known.
+        keys::store_organisation(c, ORIGIN, "b", &Counterparty::at(ORIGIN), 100).unwrap();
+    });
+    assert_eq!(of("a"), kestrel);
+    assert_eq!(of("b"), Counterparty::at(ORIGIN));
+    db.with(|c| keys::prune(c, 100 + keys::KEY_RETENTION_SECS).unwrap());
+    assert_eq!(of("a"), kestrel);
+    db.with(|c| keys::forget(c, ORIGIN, "a").unwrap());
+    assert_eq!(of("a"), Counterparty::at(ORIGIN));
 }
 
 /// An attempt the service reports gone (closed or abandoned) leaves no key

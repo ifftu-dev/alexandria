@@ -1,6 +1,7 @@
 {
   "state": {
     "draft": "Brouillon",
+    "awaiting_guardian": "En attente de votre tuteur",
     "submitted": "Envoyée",
     "withdraw_pending": "Retrait en attente",
     "withdrawn": "Retirée",
@@ -53,6 +54,7 @@
     "answers": "Réponses",
     "nameLabel": "Nom",
     "emailLabel": "E-mail",
+    "summaryLabel": "Résumé",
     "credentialsHeading": "Attestations · {count} · partagées pendant {days} jours",
     "noCredentialsHeading": "Aucune attestation",
     "reads": "lit {fields}",
@@ -110,11 +112,13 @@
       "confirm": "Arrêter le partage"
     }
   },
+  "approvedSending": "Autorisé par {guardian}. Votre candidature sera envoyée à {org}.",
   "errors": {
     "recovery_phrase_not_backed_up": "Sauvegardez d’abord votre phrase de récupération.",
     "application_unavailable": "Impossible de joindre Cloud. Vérifiez votre connexion et réessayez.",
     "application_refused": "Cloud n’a pas accepté cette étape. Vérifiez vos réponses et réessayez.",
     "application_wrong_state": "Cette candidature a évolué. Fermez-la et rouvrez-la.",
-    "credential_unavailable": "Cette attestation ne peut plus être partagée depuis cet appareil."
+    "credential_unavailable": "Cette attestation ne peut plus être partagée depuis cet appareil.",
+    "no_guardian": "Associez d'abord un tuteur dans les Réglages, puis demandez-lui d'autoriser cette candidature."
   }
 }

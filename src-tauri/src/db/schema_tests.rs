@@ -772,6 +772,7 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (93, "notebook_anchors_and_video_signals".into()),
             (94, "councils".into()),
             (95, "council_cases".into()),
+            (96, "application_guardian_approval".into()),
         ]
     );
     let applied_at: String = db
@@ -1243,6 +1244,89 @@ fn review_context_preserves_custom_submissions_across_profile_reopens() {
                 first_history = Some(history);
             }
         }
+    }
+}
+
+#[test]
+fn application_approval_upgrade_keeps_applications_and_requests() {
+    let db = Database::open_in_memory().unwrap();
+    let previous = MIGRATIONS.partition_point(|(version, _, _)| *version < 96);
+    db.run_migrations_from(&MIGRATIONS[..previous]).unwrap();
+    let conn = db.conn();
+    conn.execute_batch(
+        "INSERT INTO applications (id, cloud_origin, org_id, listing_id, listing_revision, organisation, title, state, revision, created_at)
+             VALUES ('app', 'https://c.example', 'org', 'listing', 1, 'Kestrel', 'Engineer', 'submitted', 3, 't');
+         INSERT INTO application_tokens VALUES ('app', 'token');
+         INSERT INTO application_shares (id, application_id, credential_id, phase, created_at)
+             VALUES ('share', 'app', 'credential', 'shared', 't');
+         INSERT INTO hiring_messages (id, application_id, event_key, kind, title, at, received_at)
+             VALUES ('message', 'app', 'k', 'notice', 'Moved', 't', 't');
+         INSERT INTO interview_feedback (application_id, fetched_at) VALUES ('app', 't');
+         INSERT INTO application_rounds (application_id, round_id, title, status, updated_at)
+             VALUES ('app', 'round', 'Interview', 'booked', 't');
+         INSERT INTO no_show_reports (application_id, round_id, requested_at, reported_at)
+             VALUES ('app', 'round', 't', 't');
+         INSERT INTO guardian_links (id, side, peer_did, shared_key, status)
+             VALUES ('link', 'guardian', 'did:key:z', zeroblob(32), 'active');
+         INSERT INTO guardian_approval_requests (id, kind, subject, payload_json, binding, status, requested_at)
+             VALUES ('request', 'org_grant', 'access', '{}', 'b', 'approved', 't');
+         INSERT INTO org_grant_requests (request_id, change, choices_json, created_at)
+             VALUES ('request', 'grant', '{}', 't');
+         INSERT INTO guardian_ward_requests (id, link_id, kind, payload_json, binding, requested_at, status, received_at)
+             VALUES ('ward', 'link', 'org_grant', '{}', 'b', 't', 'pending', 't');",
+    )
+    .unwrap();
+    db.run_migrations().unwrap();
+    let kept: (String, i64) = conn
+        .query_row(
+            "SELECT state, revision FROM applications WHERE id = 'app' AND submit_key IS NULL",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(kept, ("submitted".into(), 3));
+    let rows = |table: &str| -> i64 {
+        conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+            .unwrap()
+    };
+    let of_the_application = [
+        "application_tokens",
+        "application_shares",
+        "hiring_messages",
+        "interview_feedback",
+        "application_rounds",
+        "no_show_reports",
+    ];
+    for table in of_the_application.iter().chain(&[
+        "guardian_approval_requests",
+        "org_grant_requests",
+        "guardian_ward_requests",
+    ]) {
+        assert_eq!(rows(table), 1, "{table}");
+    }
+    assert!(!conn
+        .prepare("PRAGMA foreign_key_check")
+        .unwrap()
+        .exists([])
+        .unwrap());
+    // Every table that refers to an application still does.
+    let mut referring: Vec<String> = conn
+        .prepare(
+            "SELECT DISTINCT m.name FROM sqlite_schema m, pragma_foreign_key_list(m.name) f \
+             WHERE m.type = 'table' AND f.\"table\" = 'applications'",
+        )
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    referring.sort();
+    let mut expected = of_the_application.to_vec();
+    expected.sort_unstable();
+    assert_eq!(referring, expected);
+    conn.execute("DELETE FROM applications", []).unwrap();
+    for table in of_the_application {
+        assert_eq!(rows(table), 0, "{table}");
     }
 }
 

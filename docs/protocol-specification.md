@@ -515,14 +515,19 @@ or expired invite is refused. Upgrading discards outstanding codes issued
 before this confirmation protocol and preserves established links.
 
 Each approval is sealed for its guardian link. A model connection (`ai_connection`) binds to
-its endpoint. A `record_destination` or `org_grant` binds to a digest of
-the exact request. A grant carries its expiry. Scopes allow up to 64 courses,
+its endpoint. A `record_destination`, `org_grant` or `application` binds to a
+digest of the exact request. An `application` request shows the guardian the
+opening, the organisation, the answers and each credential, and its digest also
+covers the full form and credentials that will be sent, so any change needs a
+new request. It expires when the opening closes, if the opening has a closing
+time. A grant carries its expiry. Scopes allow up to 64 courses,
 grants up to 64 skills, and titles up to 200 characters.
 
 The ward sends the request to every active guardian link. The first answer
 matching a pending, unexpired request and its binding settles it. The ward
 notifies the other guardians and can cancel a pending request. Any linked
-guardian can withdraw an approval.
+guardian can withdraw an approval. When a guardian's link ends, what they
+approved and has not happened yet is withdrawn too, and needs a new request.
 The handler is the pure fn `handle_guardian_request(conn, peer_id, req)`
 (unit-tested in `tests/guardian_e2e.rs` with real wallets and VC signing).
 

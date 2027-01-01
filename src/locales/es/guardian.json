@@ -39,7 +39,7 @@
   },
   "requests": {
     "title": "Solicitudes",
-    "intro": "Cuando {ward} pide usar un modelo de IA remoto, enviar registros a un almacén o compartir con una organización, la solicitud te espera aquí. No pasa nada hasta que lo permitas, y puedes retirar todo lo que hayas permitido. Los modelos en el dispositivo o la red de {ward} nunca necesitan permiso.",
+    "intro": "Cuando {ward} pide usar un modelo de IA remoto, enviar registros a un almacén, compartir con una organización o postular a una oportunidad, la solicitud te espera aquí. No pasa nada hasta que lo permitas, y puedes retirar todo lo que hayas permitido. Los modelos en el dispositivo o la red de {ward} nunca necesitan permiso.",
     "waiting": "Esperándote ({count})",
     "answered": "Respondidas",
     "none": "No hay solicitudes.",
@@ -48,12 +48,14 @@
     "ask": {
       "ai_connection": "Usar un modelo de IA remoto",
       "record_destination": "Enviar registros de aprendizaje a un almacén",
-      "org_grant": "Compartir con {org}"
+      "org_grant": "Compartir con {org}",
+      "application": "Postular a {org}"
     },
     "item": {
       "ai_connection": "Usar un modelo de IA remoto: {name}",
       "record_destination": "Enviar registros de aprendizaje a {store}",
-      "org_grant": "Compartir con {org}"
+      "org_grant": "Compartir con {org}",
+      "application": "Postular a {org}: {title}"
     },
     "ai": {
       "where": "Los mensajes del chat van a este proveedor en esta dirección."
@@ -99,12 +101,14 @@
     "withdrawTitle": {
       "org_grant": "¿Retirar lo compartido con {org}?",
       "record_destination": "¿Retirar el envío de registros a {store}?",
-      "ai_connection": "¿Retirar {connection}?"
+      "ai_connection": "¿Retirar {connection}?",
+      "application": "¿Retirar la postulación a {org}?"
     },
     "withdrawMessage": {
       "org_grant": "El dispositivo de {ward} deja de enviar a {org} y revoca el permiso. Alexandria Cloud de {org} elimina lo que recibió con él. Los registros que ya pasó a sus propios sistemas se quedan allí; se le pide que los anule. Esto llega a {ward} en la próxima sincronización.",
       "record_destination": "El dispositivo de {ward} deja de enviar y pide al almacén que anule lo que recibió. Los registros ya enviados se quedan con quien gestione el almacén. Esto llega a {ward} en la próxima sincronización.",
-      "ai_connection": "{ward} ya no podrá enviar mensajes de chat a este proveedor. Esto llega a {ward} en la próxima sincronización."
+      "ai_connection": "{ward} ya no podrá enviar mensajes de chat a este proveedor. Esto llega a {ward} en la próxima sincronización.",
+      "application": "El dispositivo de {ward} retira la postulación. {org} deja de verla, junto con todo lo compartido con ella. Esto llega a {ward} en la próxima sincronización."
     },
     "withdrawConfirm": "Retirar"
   },

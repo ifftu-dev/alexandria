@@ -177,16 +177,9 @@ pub struct PlannerWeek {
 }
 
 pub(super) fn require_guardian(conn: &Connection) -> Result<()> {
-    let roles: String = conn.query_row(
-        "SELECT account_roles FROM local_identity WHERE id=1 AND activation_state='active'",
-        [],
-        |r| r.get(0),
-    )?;
     ensure!(
-        crate::domain::identity::roles_from_json(&roles)
-            .iter()
-            .any(|role| role == "parent"),
-        "Family planner requires an active parent profile"
+        crate::outbound::adult_parent(conn, chrono::Utc::now().date_naive())?,
+        "Family planner requires an active adult parent profile"
     );
     Ok(())
 }

@@ -409,7 +409,25 @@ pub(super) async fn finish<D: RecordDb>(
             .await?;
         }
     }
+    remove_withdrawn(db, learner_secret, learner_did, now).await
+}
 
+/// Whether a store a guardian withdrew is still to be removed.
+pub(super) fn removing(conn: &Connection) -> Result<bool, SendError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM record_destination_requests WHERE state = 'removing')",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
+/// Removes the withdrawn stores, asking each to void what it received.
+pub(super) async fn remove_withdrawn<D: RecordDb>(
+    db: &D,
+    learner_secret: &[u8; 32],
+    learner_did: &str,
+    now: DateTime<Utc>,
+) -> Result<(), SendError> {
     let withdrawn: Vec<(String, String)> = run_step(db, "records.destinations.withdrawn", |db| {
         let mut statement = db.conn().prepare(
             "SELECT request_id, recipient_id FROM record_destination_requests \

@@ -1,3 +1,4 @@
+mod activation;
 pub mod bundled;
 pub(crate) mod executor;
 pub(crate) mod governance_genesis;
@@ -8,6 +9,8 @@ mod schema_tests;
 #[cfg(test)]
 mod scoring_adversarial_tests;
 pub(crate) mod scoring_inputs;
+
+pub(crate) use activation::Activation;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
 use std::path::Path;
@@ -32,6 +35,7 @@ pub enum DbError {
 /// Wraps a SQLite connection with Alexandria-specific operations.
 pub struct Database {
     conn: Connection,
+    activation: Activation,
 }
 
 impl Database {
@@ -51,7 +55,10 @@ impl Database {
         // Enable foreign keys.
         conn.pragma_update(None, "foreign_keys", "ON")?;
 
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            activation: Activation::default(),
+        })
     }
 
     /// Open (or create) a SQLCipher-encrypted database at the given path.
@@ -76,7 +83,10 @@ impl Database {
         // Enable foreign keys.
         conn.pragma_update(None, "foreign_keys", "ON")?;
 
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            activation: Activation::default(),
+        })
     }
 
     /// Open an unencrypted in-memory database. Used by tests and by
@@ -87,7 +97,10 @@ impl Database {
     pub fn open_in_memory() -> Result<Self, DbError> {
         let conn = Connection::open_in_memory()?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            activation: Activation::default(),
+        })
     }
 
     /// Detect whether a database file is unencrypted (legacy).
@@ -111,12 +124,40 @@ impl Database {
 
     /// Run all schema migrations.
     pub fn run_migrations(&self) -> Result<(), DbError> {
-        run_migrations_on_connection(&self.conn).map(|_| ())
+        run_migrations_on_connection(&self.conn)?;
+        self.activation.watch(&self.conn)?;
+        Ok(())
     }
 
     #[cfg(test)]
     fn run_migrations_from(&self, migrations: &[(i64, &str, &str)]) -> Result<(), DbError> {
         run_migrations_from_connection(&self.conn, migrations).map(|_| ())
+    }
+
+    /// A handle on whether this profile is in use, readable without the
+    /// database.
+    pub(crate) fn activation(&self) -> Activation {
+        self.activation.clone()
+    }
+
+    /// Whether this profile is in use, rather than waiting for its guardian,
+    /// kept for the next reader unless a change is not committed yet.
+    pub(crate) fn read_activation(&self) -> Result<bool, crate::outbound::Refusal> {
+        if let Some(active) = self.activation.known() {
+            return Ok(active);
+        }
+        let active = crate::outbound::active(&self.conn)?;
+        if self.conn.is_autocommit() {
+            self.activation.keep(active);
+        }
+        Ok(active)
+    }
+
+    /// Reads the activation again if this connection wrote it.
+    pub(crate) fn renew_activation(&self) {
+        if self.activation.forgotten() {
+            let _ = self.read_activation();
+        }
     }
 
     /// Get a reference to the underlying connection.
@@ -379,8 +420,24 @@ fn run_migrations_from_connection(
     }
 
     for (version, name, sql) in migrations.iter().skip(applied.len()) {
-        let rebuild = (*version, *name) == (79, "irl_delivery");
-        let foreign_keys = rebuild && pragma_i32(conn, "foreign_keys")? != 0;
+        // Migrations that rebuild a parent table run with foreign keys off,
+        // so its children keep their rows; they are checked before commit.
+        let rebuilt_children: &[&str] = match (*version, *name) {
+            (79, "irl_delivery") => &["irl_attempts"],
+            (96, "application_guardian_approval") => &[
+                "application_tokens",
+                "application_shares",
+                "hiring_messages",
+                "interview_feedback",
+                "application_rounds",
+                "no_show_reports",
+                "guardian_approval_deliveries",
+                "record_destination_requests",
+                "org_grant_requests",
+            ],
+            _ => &[],
+        };
+        let foreign_keys = !rebuilt_children.is_empty() && pragma_i32(conn, "foreign_keys")? != 0;
         if foreign_keys {
             conn.pragma_update(None, "foreign_keys", false)?;
         }
@@ -412,14 +469,13 @@ fn run_migrations_from_connection(
                 "INSERT INTO _migrations (version, name) VALUES (?1, ?2)",
                 rusqlite::params![version, name],
             )?;
-            if rebuild
-                && tx
-                    .prepare("PRAGMA foreign_key_check(irl_attempts)")?
+            for child in rebuilt_children {
+                if tx
+                    .prepare(&format!("PRAGMA foreign_key_check({child})"))?
                     .exists([])?
-            {
-                return Err(DbError::Migration(
-                    "invalid review attempt reference".into(),
-                ));
+                {
+                    return Err(DbError::Migration(format!("invalid reference in {child}")));
+                }
             }
             tx.commit()?;
             Ok(true)

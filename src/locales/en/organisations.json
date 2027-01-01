@@ -335,5 +335,11 @@
     "title": "Open this interview?",
     "body": "This link opens an interview hosted at {host}. Alexandria will contact that server, and it will see your network address.",
     "open": "Open interview"
+  },
+  "refused": {
+    "awaitingGuardian": "A guardian has to activate this profile first.",
+    "listingAdultsOnly": "A public listing is available from the age of 18.",
+    "guardianNeeded": "This needs your guardian's approval first.",
+    "unreadable": "This profile's details couldn't be read, so nothing was sent."
   }
 }

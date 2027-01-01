@@ -1,6 +1,7 @@
 {
   "state": {
     "draft": "খসড়া",
+    "awaiting_guardian": "অভিভাবকের অপেক্ষায়",
     "submitted": "জমা দেওয়া হয়েছে",
     "withdraw_pending": "প্রত্যাহার অপেক্ষমাণ",
     "withdrawn": "প্রত্যাহার করা হয়েছে",
@@ -53,6 +54,7 @@
     "answers": "উত্তর",
     "nameLabel": "নাম",
     "emailLabel": "ইমেল",
+    "summaryLabel": "সারসংক্ষেপ",
     "credentialsHeading": "ক্রেডেনশিয়াল · {count} · {days} দিনের জন্য শেয়ার",
     "noCredentialsHeading": "কোনো ক্রেডেনশিয়াল নেই",
     "reads": "পড়ে: {fields}",
@@ -110,11 +112,13 @@
       "confirm": "শেয়ার বন্ধ করুন"
     }
   },
+  "approvedSending": "{guardian} অনুমতি দিয়েছেন। আপনার আবেদন {org}-এর কাছে পাঠানো হবে।",
   "errors": {
     "recovery_phrase_not_backed_up": "আগে আপনার পুনরুদ্ধার বাক্যাংশ ব্যাকআপ করুন।",
     "application_unavailable": "Cloud-এ পৌঁছানো যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
     "application_refused": "Cloud এই ধাপটি গ্রহণ করেনি। উত্তরগুলো দেখে আবার চেষ্টা করুন।",
     "application_wrong_state": "এই আবেদন এগিয়ে গেছে। বন্ধ করে আবার খুলুন।",
-    "credential_unavailable": "ওই ক্রেডেনশিয়াল আর এই ডিভাইস থেকে শেয়ার করা যাবে না।"
+    "credential_unavailable": "ওই ক্রেডেনশিয়াল আর এই ডিভাইস থেকে শেয়ার করা যাবে না।",
+    "no_guardian": "আগে সেটিংসে একজন অভিভাবককে যুক্ত করুন, তারপর তাঁর কাছে এর অনুমতি চান।"
   }
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Guardian approval: one queue for every kind of request a supervised
-//! profile makes. A remote model connection, a record destination and an
-//! organisation grant all wait for a linked guardian's Allow, given on the
-//! guardian's own device, and behave the same: notifications, several
-//! guardians, withdrawal.
+//! profile makes. A remote model connection, a record destination, an
+//! organisation grant and an application from a learner under 18 all wait for
+//! a linked guardian's Allow, given on the guardian's own device, and behave
+//! the same: notifications, several guardians, withdrawal.
 //!
 //! - **Who is supervised** ([`supervised`]): the holder is a minor by
 //!   birthdate, or the profile has an active guardian link as a ward.
@@ -14,14 +14,17 @@
 //!   connection's endpoint, else a digest of the exact payload the guardian
 //!   saw), only before it expires. The first answer applied settles it; the
 //!   other guardians hear that it was answered. A guardian can withdraw an
-//!   allowed request. [`cancel`] takes back a pending one.
+//!   allowed request, and [`guardian_left`] does so for what they allowed
+//!   and has not happened yet when their link ends. [`cancel`] takes back a
+//!   pending one.
 //! - **Guardian side.** [`receive_request`] and [`receive_update`] store
 //!   what the ward sends; [`answer`] records Allow, Don't allow or Withdraw
 //!   until [`undelivered`] / [`mark_delivered`] report it reached the ward.
 //! - **Kinds end things.** When a request settles, its kind finishes the job
 //!   on the ward's device ([`hooks`]): nothing for a model connection (the
 //!   rules in `crate::ai_access` read the queue), adding or removing a
-//!   destination, signing or revoking a grant.
+//!   destination, signing or revoking a grant, sending or withdrawing an
+//!   application.
 //! - **Notifications.** A new request raises one on the guardian's device;
 //!   an answer or a withdrawal one on the ward's. Local only, once each.
 //!
@@ -98,15 +101,20 @@ pub const SYNC_BATCH: u32 = 20;
 /// or a guardian link to it is active. Record destinations and organisation
 /// grants on such a profile go through its guardian.
 pub fn supervised(conn: &Connection) -> rusqlite::Result<bool> {
+    supervised_on(conn, Utc::now().date_naive())
+}
+
+/// [`supervised`] as of `today`.
+pub fn supervised_on(conn: &Connection, today: chrono::NaiveDate) -> rusqlite::Result<bool> {
     let (birthdate, ward): (Option<String>, bool) = conn.query_row(
         "SELECT (SELECT birthdate FROM local_identity WHERE id = 1), \
                 EXISTS (SELECT 1 FROM guardian_links WHERE side = 'ward' AND status = 'active')",
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    let minor = birthdate.as_deref().is_some_and(|birthdate| {
-        crate::domain::identity::is_minor(birthdate, Utc::now().date_naive())
-    });
+    let minor = birthdate
+        .as_deref()
+        .is_some_and(|birthdate| crate::domain::identity::is_minor(birthdate, today));
     Ok(minor || ward)
 }
 
@@ -196,6 +204,40 @@ pub fn check(request: &ApprovalRequest) -> Result<(), ApprovalError> {
                 || !records_ok
             {
                 return out("organisation grant");
+            }
+        }
+        ApprovalPayload::Application(ask) => {
+            let answers_ok = ask.answers.len() <= 64
+                && ask
+                    .answers
+                    .iter()
+                    .all(|a| bounded(&a.label, 2000) && bounded(&a.answer, 32 * 1024));
+            let credentials_ok = ask.credentials.len() <= 64
+                && ask.credentials.iter().all(|c| {
+                    bounded(&c.credential_id, 2048)
+                        && bounded(&c.name, 500)
+                        && bounded(&c.issuer, 2048)
+                        && c.decision.as_deref().is_none_or(|d| bounded(d, 32))
+                });
+            let optional = |value: &Option<String>, max| {
+                value.as_deref().is_none_or(|value| bounded(value, max))
+            };
+            if !bounded(&ask.title, 1000)
+                || !bounded(&ask.organisation, 1000)
+                || !optional(&ask.domain, 253)
+                || !optional(&ask.verification_level, 32)
+                || ask.pay_range.len() > 4000
+                || !optional(&ask.pay_basis, 32)
+                || !optional(&ask.opening_version, 64)
+                || ask.display_name.len() > 1000
+                || ask.email.len() > 1000
+                || ask.summary.len() > 32 * 1024
+                || !bounded(&ask.content_digest, 128)
+                || !answers_ok
+                || !credentials_ok
+                || serde_json::to_vec(ask)?.len() > 256 * 1024
+            {
+                return out("application");
             }
         }
     }
@@ -373,6 +415,44 @@ fn settle(
     let settled = request_by_id(conn, &request.id)?.ok_or(ApprovalError::NotFound)?;
     hooks::settled(conn, &settled)?;
     Ok(settled)
+}
+
+/// A guardian's link ended: what they allowed and has not been sent or added
+/// yet is taken back, so it needs asking again. What was already done under
+/// their approval stays as it is.
+pub(crate) fn guardian_left(
+    conn: &Connection,
+    link_id: &str,
+    now: DateTime<Utc>,
+) -> Result<(), ApprovalError> {
+    let undone: Vec<String> = conn
+        .prepare(
+            "SELECT r.id FROM guardian_approval_requests r \
+             WHERE r.status = 'approved' AND r.decided_by_link = ?1 AND ( \
+                 EXISTS (SELECT 1 FROM applications a \
+                         WHERE a.guardian_request_id = r.id AND a.state = 'awaiting_guardian') \
+                 OR EXISTS (SELECT 1 FROM org_grant_requests g \
+                            WHERE g.request_id = r.id AND g.state = 'allowed') \
+                 OR EXISTS (SELECT 1 FROM record_destination_requests d \
+                            WHERE d.request_id = r.id AND d.state = 'adding')) \
+             ORDER BY r.requested_at, r.id",
+        )?
+        .query_map([link_id], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    crate::db::with_typed_transaction(conn, || {
+        for id in &undone {
+            let request = request_by_id(conn, id)?.ok_or(ApprovalError::NotFound)?;
+            settle(
+                conn,
+                &request,
+                GuardianRequestStatus::Withdrawn,
+                Some(link_id),
+                None,
+                now,
+            )?;
+        }
+        Ok(())
+    })
 }
 
 /// The ward takes back a request nobody has answered. Its kind deletes what
@@ -634,9 +714,7 @@ pub fn apply_answer(
                 )?;
             }
         }
-        Ok(settled.map(|settled| {
-            crate::notifications::for_guardian_answer(&settled.id, settled.kind, settled.status)
-        }))
+        Ok(settled.map(|settled| crate::notifications::for_guardian_answer(&settled)))
     })
 }
 

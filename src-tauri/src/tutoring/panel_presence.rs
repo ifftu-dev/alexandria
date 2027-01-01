@@ -7,6 +7,7 @@ use tokio::sync::oneshot;
 
 use super::tasks::{SessionTasks, TaskHandle};
 use crate::interview_panel::{panel_request, PanelLink};
+use crate::outbound::Permit;
 use crate::profile::scope::ProfileLease;
 
 pub(crate) struct Publication {
@@ -17,6 +18,7 @@ pub(crate) struct Publication {
 
 #[derive(Clone)]
 struct Identity {
+    permit: Permit,
     link: PanelLink,
     opening_id: String,
     presence_id: String,
@@ -33,7 +35,14 @@ impl Drop for WithdrawOnDrop {
                 "/room/presence/{}/{}",
                 identity.opening_id, identity.presence_id
             );
-            let _ = panel_request(&identity.link, reqwest::Method::DELETE, &suffix, None).await;
+            let _ = panel_request(
+                &identity.permit,
+                &identity.link,
+                reqwest::Method::DELETE,
+                &suffix,
+                None,
+            )
+            .await;
         });
     }
 }
@@ -44,7 +53,7 @@ pub(super) fn attach(
     presence: &mut Option<TaskHandle>,
     endpoint: iroh::Endpoint,
     lease: ProfileLease,
-    link: PanelLink,
+    (permit, link): (Permit, PanelLink),
     publication: Publication,
 ) -> Result<oneshot::Receiver<Result<Value, String>>, String> {
     let ticket: live::rooms::RoomTicket = publication
@@ -65,7 +74,7 @@ pub(super) fn attach(
     let disconnected = async move {
         tokio::select! { _ = handle.closed() => {}, _ = endpoint.closed() => {} }
     };
-    let (task, receive) = start(tasks, lease, disconnected, link, publication);
+    let (task, receive) = start(tasks, lease, disconnected, (permit, link), publication);
     *presence = Some(task);
     Ok(receive)
 }
@@ -74,12 +83,13 @@ pub(super) fn start(
     tasks: &Arc<SessionTasks>,
     lease: ProfileLease,
     disconnected: impl Future<Output = ()> + Send + 'static,
-    link: PanelLink,
+    (permit, link): (Permit, PanelLink),
     publication: Publication,
 ) -> (TaskHandle, oneshot::Receiver<Result<Value, String>>) {
     let (send, receive) = oneshot::channel();
     let joining = publication.opening_id.is_some();
     let mut guard = WithdrawOnDrop(Identity {
+        permit,
         link,
         opening_id: publication
             .opening_id
@@ -95,9 +105,9 @@ pub(super) fn start(
                 body["previousOpeningId"] = publication.previous_opening_id.map(Value::String).unwrap_or(Value::Null);
                 "/room"
             };
-            let result = panel_request(&identity.link, reqwest::Method::POST, suffix, Some(&body)).await;
+            let result = panel_request(&identity.permit, &identity.link, reqwest::Method::POST, suffix, Some(&body)).await;
             let result = match result {
-                Ok(_) if joining => panel_request(&identity.link, reqwest::Method::GET, "", None).await,
+                Ok(_) if joining => panel_request(&identity.permit, &identity.link, reqwest::Method::GET, "", None).await,
                 result => result,
             };
             let admitted = result.is_ok();
@@ -109,20 +119,20 @@ pub(super) fn start(
             loop {
                 heartbeat.tick().await;
                 let body = serde_json::json!({ "openingId": guard.0.opening_id, "presenceId": guard.0.presence_id, "connected": true });
-                if let Err(error) = panel_request(&guard.0.link, reqwest::Method::PUT, "/room/presence", Some(&body)).await {
+                if let Err(error) = panel_request(&guard.0.permit, &guard.0.link, reqwest::Method::PUT, "/room/presence", Some(&body)).await {
                     if error.starts_with("directory returned 409") {
                         // The old lease can never be revived. Only another
                         // panelist keeping this exact opening live permits a
                         // fresh admission for our still-connected runtime.
-                        let Ok(panel) = panel_request(&guard.0.link, reqwest::Method::GET, "", None).await else { return; };
+                        let Ok(panel) = panel_request(&guard.0.permit, &guard.0.link, reqwest::Method::GET, "", None).await else { return; };
                         if panel["interviewId"] != guard.0.link.interview_id
                             || panel["me"]["id"] != guard.0.link.panelist_id
                             || panel["room"]["openingId"] != guard.0.opening_id
                             || panel["room"]["live"] != true { return; }
-                        let next = WithdrawOnDrop(Identity { link: guard.0.link.clone(), opening_id: guard.0.opening_id.clone(), presence_id: uuid::Uuid::new_v4().to_string() });
+                        let next = WithdrawOnDrop(Identity { permit: guard.0.permit.clone(), link: guard.0.link.clone(), opening_id: guard.0.opening_id.clone(), presence_id: uuid::Uuid::new_v4().to_string() });
                         guard = next; // withdraw the original connection, never other panelists
                         let body = serde_json::json!({ "openingId": guard.0.opening_id, "presenceId": guard.0.presence_id, "connected": true });
-                        if panel_request(&guard.0.link, reqwest::Method::POST, "/room/presence", Some(&body)).await.is_err() { return; }
+                        if panel_request(&guard.0.permit, &guard.0.link, reqwest::Method::POST, "/room/presence", Some(&body)).await.is_err() { return; }
                     } else if error.starts_with("directory returned 4") {
                         return;
                     }
@@ -235,7 +245,7 @@ mod tests {
             &tasks,
             operations.admit(&operations.session().unwrap()).unwrap(),
             std::future::pending(),
-            link,
+            (crate::outbound::Permit::for_test(), link),
             Publication {
                 ticket: "ticket".into(),
                 opening_id: None,
@@ -277,7 +287,7 @@ mod tests {
                 &tasks,
                 operations.admit(&operations.session().unwrap()).unwrap(),
                 std::future::pending(),
-                link,
+                (crate::outbound::Permit::for_test(), link),
                 Publication {
                     ticket: "ticket".into(),
                     opening_id: Some("44444444-4444-4444-8444-444444444444".into()),
@@ -343,7 +353,7 @@ mod tests {
             async {
                 let _ = disconnected.await;
             },
-            link,
+            (crate::outbound::Permit::for_test(), link),
             Publication {
                 ticket: "connected-ticket".into(),
                 opening_id: Some("44444444-4444-4444-8444-444444444444".into()),
@@ -395,7 +405,7 @@ mod tests {
             &tasks,
             lease,
             std::future::pending(),
-            link,
+            (crate::outbound::Permit::for_test(), link),
             Publication {
                 ticket: "connected-ticket".into(),
                 opening_id: None,

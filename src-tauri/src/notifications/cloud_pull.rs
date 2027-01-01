@@ -29,6 +29,7 @@ use super::{
 };
 use crate::cloud::{directories_db, signed_get, Directory, Holder};
 use crate::db::executor::DatabaseWorkload;
+use crate::outbound::{self, Permit, Purpose};
 use crate::profile::scope::ProfileLease;
 
 /// One thing Cloud is holding for the learner.
@@ -84,6 +85,15 @@ const LISTS: &[(&str, NotificationKind, &str)] = &[
         "",
     ),
 ];
+
+fn about_hiring(kind: NotificationKind) -> bool {
+    matches!(
+        kind,
+        NotificationKind::InterviewInvited
+            | NotificationKind::OfferSent
+            | NotificationKind::InterviewRoomOpened
+    )
+}
 
 fn canonical_uuid(value: &str) -> bool {
     uuid::Uuid::parse_str(value).is_ok_and(|id| !id.is_nil() && id.to_string() == value)
@@ -174,34 +184,44 @@ pub fn parse_items(
         .collect()
 }
 
-/// Read every list from `origin`. Each list is independent; one that fails
+/// Read every list from `origin`, the ones about hiring only when `hiring`:
+/// a profile without Opportunities does not ask for them. Each list is independent; one that fails
 /// is logged and the others still count.
-pub async fn fetch(origin: &str, holder: &Holder, did: &str) -> Vec<PendingItem> {
-    crate::install_tls_provider();
-    let Ok(client) = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-    else {
+pub async fn fetch(
+    permit: &Permit,
+    hiring: bool,
+    origin: &str,
+    holder: &Holder,
+    did: &str,
+) -> Vec<PendingItem> {
+    let Ok(client) = crate::cloud::client(permit) else {
         return Vec::new();
     };
     let directory = Directory {
         name: "Alexandria Cloud".into(),
         url: origin.to_string(),
     };
-    let lists = futures::future::join_all(LISTS.iter().map(|(prefix, kind, field)| {
-        let client = &client;
-        let directory = &directory;
-        async move {
-            let path = format!("{prefix}{did}");
-            match signed_get(client, directory, holder, &path).await {
-                Ok(body) => parse_items(*kind, field, &body, did, chrono::Utc::now().timestamp()),
-                Err(error) => {
-                    log::debug!("notifications: {kind} pull: {error}");
-                    Vec::new()
+    let lists = futures::future::join_all(
+        LISTS
+            .iter()
+            .filter(|(_, kind, _)| hiring || !about_hiring(*kind))
+            .map(|(prefix, kind, field)| {
+                let client = &client;
+                let directory = &directory;
+                async move {
+                    let path = format!("{prefix}{did}");
+                    match signed_get(client, directory, holder, &path).await {
+                        Ok(body) => {
+                            parse_items(*kind, field, &body, did, chrono::Utc::now().timestamp())
+                        }
+                        Err(error) => {
+                            log::debug!("notifications: {kind} pull: {error}");
+                            Vec::new()
+                        }
+                    }
                 }
-            }
-        }
-    }))
+            }),
+    )
     .await;
     lists
         .into_iter()
@@ -318,19 +338,40 @@ async fn run_pass<R: Runtime>(
     let state = app
         .try_state::<crate::AppState>()
         .ok_or(NotificationError::AppStateUnavailable)?;
+    // A profile waiting for its guardian asks nobody anything; one without
+    // Opportunities asks nothing about hiring.
+    let (permit, hiring) = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Background,
+            lease.clone(),
+            "notifications.discovery.permit",
+            |db| {
+                Ok((
+                    outbound::permit(db.conn(), &Purpose::Account)?,
+                    outbound::permit(db.conn(), &Purpose::Opportunities).is_ok(),
+                ))
+            },
+        )
+        .await
+        .map_err(NotificationError::Executor)?;
     // Withdrawals and stopped shares Cloud has not acknowledged are sent
     // again on every pass; each application carries its own Cloud origin.
     // Then every sent application is read for stage changes, notices and
     // feedback, through its own token.
-    let applications = crate::applications::Ctx {
-        executor: &state.db_executor,
-        lease: &lease,
-        workload: DatabaseWorkload::Background,
+    let applications =
+        crate::applications::Ctx::new(&state.db_executor, &lease, DatabaseWorkload::Background);
+    let followed = if hiring {
+        if let Err(error) = crate::applications::retry_pending(applications).await {
+            log::debug!("applications: {error}");
+        }
+        if let Err(error) = crate::applications::submit_approved(applications, None).await {
+            log::debug!("approved applications: {error}");
+        }
+        crate::applications::follow_all(applications).await
+    } else {
+        Vec::new()
     };
-    if let Err(error) = crate::applications::retry_pending(applications).await {
-        log::debug!("applications: {error}");
-    }
-    let followed = crate::applications::follow_all(applications).await;
     for row in &followed {
         super::announce(&app, lease.session_id(), row);
     }
@@ -354,8 +395,8 @@ async fn run_pass<R: Runtime>(
     // same pass, beside the lists: verified and stored like any received
     // credential.
     let (collected, items) = futures::join!(
-        crate::credentials::collect::run(&state.db_executor, &lease, &origin, &holder),
-        fetch(&origin, &holder, did.as_str()),
+        crate::credentials::collect::run(&permit, &state.db_executor, &lease, &origin, &holder),
+        fetch(&permit, hiring, &origin, &holder, did.as_str()),
     );
     match collected {
         Ok(collected) if !collected.is_empty() => {
@@ -632,7 +673,7 @@ mod tests {
         let holder = Holder::from(crate::credentials::Issuer::from_key(
             ed25519_dalek::SigningKey::from_bytes(&[7; 32]),
         ));
-        let items = fetch(&origin, &holder, DID).await;
+        let items = fetch(&Permit::for_test(), true, &origin, &holder, DID).await;
         server.abort();
         assert_eq!(
             items.len(),

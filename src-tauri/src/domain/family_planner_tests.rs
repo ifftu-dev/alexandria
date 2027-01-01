@@ -7,8 +7,8 @@ const THEO: &str = "did:key:theo";
 fn family_db() -> Database {
     let db = Database::open_in_memory().unwrap();
     db.run_migrations().unwrap();
-    db.conn().execute_batch("INSERT INTO local_identity (id,stake_address,payment_address,account_roles)
-        VALUES (1,'adult','addr','[\"learner\",\"parent\"]');
+    db.conn().execute_batch("INSERT INTO local_identity (id,stake_address,payment_address,account_roles,birthdate)
+        VALUES (1,'adult','addr','[\"learner\",\"parent\"]','1984-06-10');
         INSERT INTO guardian_child_identities(child_key,local_profile_id,display_name,accent_color,chart_pattern)
         VALUES ('did:key:mira','mira-local','Mira','copper','solid'),('did:key:theo','theo-local','Theo','copper','striped')").unwrap();
     db

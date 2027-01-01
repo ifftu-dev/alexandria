@@ -22,6 +22,7 @@ import OfferCard from '@/components/interviews/OfferCard.vue'
 import OrgMark from '@/components/interviews/OrgMark.vue'
 import { useCandidateInterviews } from '@/composables/useCandidateInterviews'
 import { answerWords, slotWords, type InvitationAnswer } from '@/utils/candidateInterviews'
+import { failureWords } from '@/utils/outboundRefusal'
 import type { HeldPanelSeat, HiringRecord, OrgInterview, OrgOffer } from '@/types'
 
 const { t, locale } = useI18n()
@@ -65,7 +66,7 @@ async function answerInvitation(item: DeepReadonly<OrgInterview>, answer: Invita
   try {
     await hiring.answerInvitation(item, answer)
   } catch (e) {
-    errors.value = { ...errors.value, [key]: String(e) }
+    errors.value = { ...errors.value, [key]: failureWords(e, t) }
   } finally {
     busy.value = ''
   }
@@ -79,7 +80,7 @@ async function answerOffer(item: DeepReadonly<OrgOffer>, decision: 'accept' | 'd
   try {
     await hiring.answerOffer(item, decision, note)
   } catch (e) {
-    errors.value = { ...errors.value, [key]: String(e) }
+    errors.value = { ...errors.value, [key]: failureWords(e, t) }
   } finally {
     busy.value = ''
   }

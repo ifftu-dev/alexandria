@@ -1,6 +1,7 @@
 {
   "state": {
     "draft": "డ్రాఫ్ట్",
+    "awaiting_guardian": "సంరక్షకుడి కోసం వేచి ఉంది",
     "submitted": "సమర్పించబడింది",
     "withdraw_pending": "ఉపసంహరణ పెండింగ్‌లో ఉంది",
     "withdrawn": "ఉపసంహరించబడింది",
@@ -53,6 +54,7 @@
     "answers": "సమాధానాలు",
     "nameLabel": "పేరు",
     "emailLabel": "ఇమెయిల్",
+    "summaryLabel": "సారాంశం",
     "credentialsHeading": "క్రెడెన్షియల్స్ · {count} · {days} రోజులు షేర్",
     "noCredentialsHeading": "క్రెడెన్షియల్స్ లేవు",
     "reads": "చదువుతుంది: {fields}",
@@ -110,11 +112,13 @@
       "confirm": "షేర్ ఆపండి"
     }
   },
+  "approvedSending": "{guardian} అనుమతించారు. మీ దరఖాస్తు {org}కు పంపబడుతుంది.",
   "errors": {
     "recovery_phrase_not_backed_up": "ముందుగా మీ రికవరీ పదబంధాన్ని బ్యాకప్ చేయండి.",
     "application_unavailable": "Cloudని చేరుకోలేకపోయాం. కనెక్షన్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",
     "application_refused": "Cloud ఈ దశను అంగీకరించలేదు. మీ సమాధానాలు తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",
     "application_wrong_state": "ఈ దరఖాస్తు ముందుకు వెళ్లింది. మూసివేసి మళ్లీ తెరవండి.",
-    "credential_unavailable": "ఆ క్రెడెన్షియల్‌ను ఇకపై ఈ పరికరం నుండి షేర్ చేయలేరు."
+    "credential_unavailable": "ఆ క్రెడెన్షియల్‌ను ఇకపై ఈ పరికరం నుండి షేర్ చేయలేరు.",
+    "no_guardian": "ముందుగా సెట్టింగ్స్‌లో ఒక సంరక్షకుడిని జోడించి, ఆపై దీనికి వారి అనుమతి అడగండి."
   }
 }

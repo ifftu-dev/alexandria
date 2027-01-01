@@ -66,6 +66,8 @@ export interface AccountStatus {
   /** 'active' | 'pending_guardian' (minor awaiting guardian link). */
   reopen_after_activation?: boolean
   activation_state: string
+  /** Whether this profile has Opportunities, by its holder's age today. */
+  openings_available: boolean
 }
 
 /** Public view of a user profile, served over /alexandria/profile-fetch/1.0. */
@@ -4224,7 +4226,7 @@ export interface ChatPracticeView { id: string; message_id: string; skill: strin
 /** Mirrors `GuardianApproval` in `src-tauri/src/domain/guardian_approval.rs`: a model connection's request as chat reads it. */
 export interface ChatGuardianApproval { id: string; connection_id: string; connection_name: string; endpoint: string; model: string; status: GuardianRequestStatus; requested_at: string; decided_at: string | null }
 /** Mirrors `GuardianRequestKind` in `src-tauri/src/domain/guardian_approval.rs`. */
-export type GuardianRequestKind = 'ai_connection' | 'record_destination' | 'org_grant'
+export type GuardianRequestKind = 'ai_connection' | 'record_destination' | 'org_grant' | 'application'
 /** Mirrors `GuardianRequestStatus` in `src-tauri/src/domain/guardian_approval.rs`. */
 export type GuardianRequestStatus = 'pending' | 'approved' | 'declined' | 'cancelled' | 'withdrawn' | 'expired'
 /** Mirrors `GuardianAnswer` in `src-tauri/src/domain/guardian_approval.rs`. */
@@ -4240,11 +4242,32 @@ export interface GuardianGrantAsk {
   keep_in_sync: boolean
   records: { course_titles: string[]; include_interactions: boolean; identifier: 'pairwise' | 'real_did' | 'proposed'; proposed_home_page: string | null } | null
 }
+/** Mirrors `ApplicationCredentialAsk`: a credential an application will share. */
+export interface GuardianApplicationCredentialAsk { credential_id: string; name: string; issuer: string; decision: string | null }
+/** Mirrors `ApplicationAsk`: an application exactly as the employer will receive it, and the opening it answers. */
+export interface GuardianApplicationAsk {
+  title: string
+  organisation: string
+  domain: string | null
+  verification_level: VerificationLevel | null
+  pay_range: string
+  pay_basis: string | null
+  opening_version: string | null
+  display_name: string
+  email: string
+  summary: string
+  answers: { label: string; answer: string }[]
+  credentials: GuardianApplicationCredentialAsk[]
+  /** Days the employer can read the credentials. */
+  share_days: number
+  content_digest: string
+}
 /** Mirrors `ApprovalPayload`, tagged by kind. */
 export type GuardianApprovalPayload =
   | { kind: 'ai_connection'; connection_name: string; endpoint: string; model: string }
   | ({ kind: 'record_destination' } & GuardianDestinationAsk)
   | ({ kind: 'org_grant' } & GuardianGrantAsk)
+  | ({ kind: 'application' } & GuardianApplicationAsk)
 /** Mirrors `WardApproval`: a request as the ward sees it. */
 export interface WardApproval { id: string; kind: GuardianRequestKind; subject: string; payload: GuardianApprovalPayload; status: GuardianRequestStatus; requested_at: string; expires_at: string | null; decided_at: string | null; decided_by_name: string | null; note: string | null; dismissed: boolean }
 /**
@@ -5531,7 +5554,7 @@ export interface OpportunityGap {
 
 // ── Applications (src-tauri/src/domain/application.rs) ─────────────────────
 
-export type ApplicationState = 'draft' | 'submitted' | 'withdraw_pending' | 'withdrawn' | 'closed'
+export type ApplicationState = 'draft' | 'awaiting_guardian' | 'submitted' | 'withdraw_pending' | 'withdrawn' | 'closed'
 export type ApplicationSharePhase = 'staged' | 'shared' | 'revoke_pending' | 'revoked'
 
 /** An application to a Cloud listing, held on this device. Never carries its token. */

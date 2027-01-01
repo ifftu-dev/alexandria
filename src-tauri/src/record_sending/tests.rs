@@ -1021,6 +1021,54 @@ async fn a_guardian_withdrawal_removes_the_store_and_voids_what_it_received() {
 }
 
 #[tokio::test]
+async fn a_withdrawn_store_is_removed_while_the_profile_waits_for_a_guardian() {
+    let store = XapiStub::start(&["2.0.0"]).await;
+    let ward = Learner::new().await;
+    ward.link_guardian();
+    let asked = ward
+        .ask(ward.request(&store, "learner-key", &[&ward.course]))
+        .await;
+    ward.guardian_answers(&asked.id, GuardianAnswer::Allow);
+    ward.pass(t0()).await;
+    let sent = store.accepted().len();
+    ward.guardian_answers(&asked.id, GuardianAnswer::Withdraw);
+    assert!(!destinations::take_back_due(&ward.db).await.unwrap());
+    ward.with_conn(|conn| {
+        conn.execute(
+            "UPDATE local_identity SET activation_state = 'pending_guardian'",
+            [],
+        )
+        .unwrap();
+    });
+    ward.add_interaction_record();
+    assert!(destinations::take_back_due(&ward.db).await.unwrap());
+    destination_requests::remove_withdrawn(&ward.db, &ward.secret, &ward.did, t0())
+        .await
+        .unwrap();
+    assert!(!destinations::take_back_due(&ward.db).await.unwrap());
+    assert_eq!(store.accepted().len(), sent * 2);
+    assert!(store.accepted()[sent..]
+        .iter()
+        .all(|s| s["verb"]["id"] == "http://adlnet.gov/expapi/verbs/voided"));
+}
+
+#[tokio::test]
+async fn an_allowed_store_is_not_added_once_the_guardian_who_allowed_it_left() {
+    let store = XapiStub::start(&["2.0.0"]).await;
+    let ward = Learner::new().await;
+    ward.link_guardian();
+    let asked = ward
+        .ask(ward.request(&store, "learner-key", &[&ward.course]))
+        .await;
+    ward.guardian_answers(&asked.id, GuardianAnswer::Allow);
+    ward.with_conn(|conn| crate::p2p::guardian::apply_revocation(conn, "link-1").unwrap());
+    ward.pass(t0()).await;
+    assert!(store.accepted().is_empty());
+    assert!(ward.destinations().is_empty());
+    assert_eq!(ward.kept(), (0, 0));
+}
+
+#[tokio::test]
 async fn a_supervised_profile_with_no_guardian_is_told_to_link_one() {
     let store = XapiStub::start(&["2.0.0"]).await;
     let minor = Learner::new().await;

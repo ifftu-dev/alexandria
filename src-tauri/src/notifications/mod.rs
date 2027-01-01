@@ -411,11 +411,10 @@ pub fn for_guardian_request(request_id: &str, link_id: &str) -> NewNotification 
 
 /// A guardian's answer or withdrawal reached this (ward) profile.
 pub fn for_guardian_answer(
-    request_id: &str,
-    kind: crate::domain::guardian_approval::GuardianRequestKind,
-    status: crate::domain::guardian_approval::GuardianRequestStatus,
+    request: &crate::domain::guardian_approval::WardApproval,
 ) -> NewNotification {
     use crate::domain::guardian_approval::{GuardianRequestKind, GuardianRequestStatus};
+    let (request_id, status) = (&request.id, request.status);
     let (notification_kind, title, body) = match status {
         GuardianRequestStatus::Approved => (
             NotificationKind::GuardianApprovalAllowed,
@@ -433,10 +432,13 @@ pub fn for_guardian_answer(
             "Your guardian didn't allow something you asked for. Nothing was sent.",
         ),
     };
-    let route = match kind {
-        GuardianRequestKind::AiConnection => "/settings/assistants",
+    let route = match request.kind {
+        GuardianRequestKind::Application => {
+            crate::applications::messages::application_route(&request.subject)
+        }
+        GuardianRequestKind::AiConnection => "/settings/assistants".into(),
         GuardianRequestKind::RecordDestination | GuardianRequestKind::OrgGrant => {
-            "/settings/organisations"
+            "/settings/organisations".into()
         }
     };
     NewNotification::new(notification_kind, title, body)

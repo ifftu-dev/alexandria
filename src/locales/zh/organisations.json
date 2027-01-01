@@ -335,5 +335,11 @@
     "title": "打开此面试？",
     "body": "此链接将打开托管在 {host} 上的面试。Alexandria 会连接该服务器，该服务器将看到你的网络地址。",
     "open": "打开面试"
+  },
+  "refused": {
+    "awaitingGuardian": "需要先由监护人激活此个人资料。",
+    "listingAdultsOnly": "公开列表需年满 18 岁才能使用。",
+    "guardianNeeded": "这需要先获得你监护人的允许。",
+    "unreadable": "无法读取此个人资料的信息，因此没有发送任何内容。"
   }
 }

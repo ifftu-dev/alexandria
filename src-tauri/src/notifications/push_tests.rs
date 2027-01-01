@@ -50,11 +50,13 @@ async fn open_named(state: &AppState, name: &str) {
     };
     let db = crate::db::Database::open_encrypted(&paths.db_path, &vault.derive_db_key()).unwrap();
     db.run_migrations().unwrap();
+    crate::outbound::tests::holder_aged(db.conn(), 30);
     *state.db.lock().unwrap() = Some(db);
     super::super::opens::prepare(&paths, &vault).unwrap();
     *state.keystore.lock().await = Some(vault);
     *state.active.write().unwrap() = Some(crate::ActiveProfile {
         offline_family_session: false,
+        activation: Default::default(),
         id: paths.id.clone(),
         paths,
     });
@@ -405,6 +407,7 @@ async fn locking_while_native_token_is_pending_does_not_wait_or_register_in_a_ne
     *state.keystore.lock().await = Some(vault);
     *state.active.write().unwrap() = Some(crate::ActiveProfile {
         offline_family_session: false,
+        activation: Default::default(),
         id: paths.id.clone(),
         paths,
     });
@@ -881,7 +884,14 @@ async fn recipient_push_and_authenticated_pull_share_room_opening_identity() {
     let key = crate::cloud::Holder::from(issuer(&state).await.unwrap());
     let did = key.did().clone();
     for clear in [false, true] {
-        let items = super::super::cloud_pull::fetch(&origin, &key, did.as_str()).await;
+        let items = super::super::cloud_pull::fetch(
+            &crate::outbound::Permit::for_test(),
+            true,
+            &origin,
+            &key,
+            did.as_str(),
+        )
+        .await;
         assert_eq!(items.len(), 1);
         let fresh = state
             .db_executor
@@ -908,7 +918,14 @@ async fn recipient_push_and_authenticated_pull_share_room_opening_identity() {
             .is_none());
     }
     next_opening.store(true, Ordering::SeqCst);
-    let items = super::super::cloud_pull::fetch(&origin, &key, did.as_str()).await;
+    let items = super::super::cloud_pull::fetch(
+        &crate::outbound::Permit::for_test(),
+        true,
+        &origin,
+        &key,
+        did.as_str(),
+    )
+    .await;
     let recorded = state
         .db_executor
         .execute(
@@ -1697,6 +1714,7 @@ async fn native_and_transport_failures_have_their_own_codes() {
         ed25519_dalek::SigningKey::from_bytes(&[7; 32]),
     ));
     let insecure = signed_send(
+        &crate::outbound::Permit::for_test(),
         "http://cloud.example",
         &holder,
         reqwest::Method::PUT,

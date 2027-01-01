@@ -242,6 +242,7 @@ pub async fn create_profile(
                     .get(&paths.id)
                     .ok_or("just-created profile vanished from index")?;
 
+                state.renew_activation()?;
                 emit_progress(&app, "done", "Profile ready");
 
                 Ok(CreateProfileResponse {
@@ -356,6 +357,7 @@ pub async fn restore_profile_with_mnemonic(
                     .touch_unlocked(&paths.id)
                     .map_err(|e| e.to_string())?;
 
+                state.renew_activation()?;
                 emit_progress(&app, "done", "Profile restored");
 
                 Ok(UnlockProfileResponse {
@@ -469,6 +471,7 @@ pub async fn unlock_profile(
                 .touch_unlocked(&paths.id)
                 .map_err(|e| e.to_string())?;
 
+            state.renew_activation()?;
             emit_progress(&app, "done", "Profile unlocked");
 
             Ok(UnlockProfileResponse {

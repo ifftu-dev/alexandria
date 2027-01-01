@@ -10,7 +10,7 @@ import OnboardingShell from '@/components/onboarding/OnboardingShell.vue'
 
 const router = useRouter()
 const { refreshAccountStatus } = useAccountStatus()
-const { activeProfile, lockProfile } = useProfiles()
+const { activeProfile, lockProfile, profileActivated } = useProfiles()
 // The app shell keeps a child awaiting a guardian offline. Guardian invite
 // generation + the link handshake both need the node running, so the gate
 // starts it once the child chooses to link.
@@ -96,6 +96,7 @@ async function continueIn() {
     // Reopening brings the newly activated notebook's network services online.
     await backToProfiles()
   } else {
+    await profileActivated()
     await router.replace('/home')
   }
 }

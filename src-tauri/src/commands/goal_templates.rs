@@ -18,6 +18,7 @@ use crate::content_store::http::HttpClient;
 use crate::content_store::resolver::url_is_publicly_routable;
 use crate::db::executor::DatabaseWorkload;
 use crate::goals::jd_parser::{extract_skills, SkillEntry};
+use crate::outbound::{self, Purpose};
 use crate::AppState;
 
 /// A curated goal → skill map.
@@ -312,8 +313,10 @@ pub async fn resolve_goal(
     state: State<'_, AppState>,
     input: GoalInput,
 ) -> Result<GoalResolution, String> {
-    // JD-link fetch happens outside the DB lock (async network I/O).
+    // JD-link fetch happens outside the DB lock (async network I/O), once the
+    // profile is in use.
     if let GoalInput::JdLink { url } = &input {
+        outbound::permit_for(&state, Purpose::Account).await?;
         if !(url.starts_with("https://") || url.starts_with("http://")) {
             return Err("job-description link must be an http(s) URL".into());
         }
@@ -353,6 +356,7 @@ pub async fn resolve_goal(
                         Ok(result)
                     }
                     GoalInput::Opportunity { opportunity_id } => {
+                        outbound::permit(conn, &Purpose::Opportunities)?;
                         resolve_opportunity(conn, &opportunity_id)
                     }
                     GoalInput::JdLink { .. } => unreachable!("handled above"),
