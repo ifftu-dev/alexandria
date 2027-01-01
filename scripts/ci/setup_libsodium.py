@@ -36,7 +36,8 @@ def compile_source(archive, prefix):
     """Build as libsodium-sys-stable does: static, position independent."""
     with tempfile.TemporaryDirectory() as tmp:
         with tarfile.open(archive) as files:
-            files.extractall(tmp)
+            # Older Pythons have no extraction filters.
+            files.extractall(tmp, **({'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}))
         source = pathlib.Path(tmp, f'libsodium-{release_inputs.LIBSODIUM_VERSION}')
         env = dict(os.environ, CFLAGS='-O3 -fPIC -ffunction-sections -fdata-sections')
         if sys.platform == 'darwin':
@@ -44,7 +45,7 @@ def compile_source(archive, prefix):
             env.setdefault('MACOSX_DEPLOYMENT_TARGET', '11.0')
         for command in (['./configure', f'--prefix={prefix}', f'--libdir={prefix / "lib"}', '--disable-ssp',
                          '--enable-shared=no', '--disable-dependency-tracking'],
-                        ['make', f'-j{os.cpu_count()}'],
+                        ['make', f'-j{os.cpu_count() or 1}'],
                         ['make', 'install']):
             subprocess.run(command, cwd=source, env=env, check=True, stdout=subprocess.DEVNULL)
     return prefix / 'lib/libsodium.a'
