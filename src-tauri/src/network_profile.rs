@@ -74,9 +74,9 @@ pub struct NetworkProfile {
     pub first_party_plugin_publishers: Vec<String>,
     /// Web sources of built-in plugin screen files, tried in order after the
     /// device's own store and its peers. A file is fetched from
-    /// `{origin}/{release tag}/{BLAKE3}`; see [`Self::plugin_file_urls`].
+    /// `{origin}/{release tag}/{BLAKE3}`; see [`Self::release_file_urls`].
     #[serde(default)]
-    pub plugin_file_origins: Vec<String>,
+    pub release_file_origins: Vec<String>,
     #[serde(default)]
     pub default_governance_anchor: Option<GovernanceAnchorIdentity>,
     pub cloud_https_origin: Option<String>,
@@ -440,15 +440,15 @@ impl NetworkProfile {
             }
         }
         let mut origins = HashSet::new();
-        for origin in &self.plugin_file_origins {
+        for origin in &self.release_file_origins {
             validate_https_page(origin)?;
             if origin.ends_with('/') {
                 return invalid(format!(
-                    "plugin file origin must not end with '/': {origin}"
+                    "release file origin must not end with '/': {origin}"
                 ));
             }
             if !origins.insert(origin.as_str()) {
-                return invalid(format!("duplicate plugin file origin: {origin}"));
+                return invalid(format!("duplicate release file origin: {origin}"));
             }
         }
         if let Some(anchor) = &self.default_governance_anchor {
@@ -548,10 +548,10 @@ impl NetworkProfile {
         validate_chain_provider_entries(&self.chain_providers)
     }
 
-    /// Where to download the screen file with BLAKE3 `blake3` of the release
+    /// Where to download the file with BLAKE3 `blake3` of the release
     /// tagged `release_tag`, one address per origin, in profile order.
-    pub fn plugin_file_urls(&self, release_tag: &str, blake3: &str) -> Vec<String> {
-        self.plugin_file_origins
+    pub fn release_file_urls(&self, release_tag: &str, blake3: &str) -> Vec<String> {
+        self.release_file_origins
             .iter()
             .map(|origin| format!("{origin}/{release_tag}/{blake3}"))
             .collect()
@@ -945,13 +945,13 @@ mod tests {
     }
 
     #[test]
-    fn plugin_file_origins_are_unique_public_https_addresses() {
+    fn release_file_origins_are_unique_public_https_addresses() {
         let profile = valid_profile();
-        assert!(!profile.plugin_file_origins.is_empty());
-        let origin = profile.plugin_file_origins[0].clone();
+        assert!(!profile.release_file_origins.is_empty());
+        let origin = profile.release_file_origins[0].clone();
         assert!(origin.starts_with("https://"));
         assert_eq!(
-            profile.plugin_file_urls("v1.2.3", "ab12"),
+            profile.release_file_urls("v1.2.3", "ab12"),
             vec![format!("{origin}/v1.2.3/ab12")]
         );
 
@@ -963,16 +963,16 @@ mod tests {
             "not a url",
         ] {
             let mut profile = valid_profile();
-            profile.plugin_file_origins = vec![bad.into()];
+            profile.release_file_origins = vec![bad.into()];
             assert!(profile.validate().is_err(), "{bad} was accepted");
         }
 
         let mut duplicated = valid_profile();
-        duplicated.plugin_file_origins.push(origin);
+        duplicated.release_file_origins.push(origin);
         assert!(duplicated.validate().is_err());
 
         let mut none = valid_profile();
-        none.plugin_file_origins.clear();
+        none.release_file_origins.clear();
         none.validate().unwrap();
     }
 
@@ -1272,7 +1272,7 @@ mod tests {
         );
 
         let profile = embedded_preprod().expect("embedded preprod profile is valid");
-        assert_eq!(profile.profile_revision, 7);
+        assert_eq!(profile.profile_revision, 8);
         profile
             .validate_chain_providers()
             .expect("embedded preprod profile must declare chain_providers");

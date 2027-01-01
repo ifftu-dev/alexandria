@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "network_id": "preprod",
-  "profile_revision": 7,
+  "profile_revision": 8,
   "cardano_network": "preprod",
   "cardano_network_magic": 1,
   "chain_providers": [
@@ -71,7 +71,7 @@
   "first_party_plugin_publishers": [
     "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G"
   ],
-  "plugin_file_origins": [
+  "release_file_origins": [
     "https://github.com/ifftu-dev/alexandria/releases/download"
   ],
   "cloud_https_origin": null,

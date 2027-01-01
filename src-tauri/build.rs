@@ -6,11 +6,13 @@ fn main() {
     // doesn't track them by default.
     println!("cargo:rerun-if-changed=src/plugins/bootstrap.js");
     println!("cargo:rerun-if-changed=../plugins/builtin");
+    println!("cargo:rerun-if-changed=../demo-world/content/videos");
     println!(
         "cargo:rustc-env=ALEX_BUILTIN_PLUGINS_FINGERPRINT={}",
         builtin_plugins_fingerprint(std::path::Path::new("../plugins/builtin"))
     );
     write_plugin_screen_index();
+    write_demo_video_index();
 
     // On iOS, the `if-watch` crate (pulled in by libp2p's QUIC transport)
     // references macOS-only SCDynamicStore symbols from SystemConfiguration.
@@ -89,6 +91,21 @@ fn main() {
         // _res_9_ninit / _res_9_getservers / _res_9_ndestroy on Apple targets.
         println!("cargo:rustc-link-lib=resolv");
     }
+}
+
+/// The hash and size of every demo video, embedded by `demo_videos`. Built
+/// from the clips themselves, so it cannot go stale.
+fn write_demo_video_index() {
+    let files =
+        alexandria_plugin_screens::videos(std::path::Path::new("../demo-world/content/videos"))
+            .expect("index the demo videos");
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"))
+        .join(alexandria_plugin_screens::VIDEO_INDEX_FILENAME);
+    std::fs::write(
+        out,
+        serde_json::to_vec(&files).expect("serialize the demo video index"),
+    )
+    .expect("write the demo video index");
 }
 
 /// The hash and size of every built-in screen file, embedded by

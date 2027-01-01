@@ -4,7 +4,7 @@
 //! (plugin id, version, path, BLAKE3, size; see `alexandria-plugin-screens`)
 //! and this module embeds that index. A device fetches each file by its hash:
 //! from its own store, from peers, then from the network profile's
-//! `plugin_file_origins`, where the release workflow publishes every file as
+//! `release_file_origins`, where the release workflow publishes every file as
 //! an asset named by its hash under [`release_tag`]. MCQ (the one global
 //! plugin) and every grader stay in the binary and are not indexed.
 

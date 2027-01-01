@@ -1,4 +1,5 @@
-//! Built-in plugin screen files: the per-device store and the fetcher.
+//! Files a release publishes by hash: the fetcher, and the per-device store
+//! of built-in plugin screen files.
 //!
 //! A course plugin's screen files are listed by hash in the binary's
 //! [`screen_index`](crate::plugins::screen_index). Each file is stored once
@@ -9,12 +10,16 @@
 //! [`fetch_files`] fills the store. For each file it tries, in order: the
 //! plugin source tree on disk (debug builds only), the content resolver (this
 //! profile's store, then peers), then the network profile's
-//! `plugin_file_origins`. Every candidate is checked against the indexed hash
+//! `release_file_origins`. Every candidate is checked against the indexed hash
 //! and size, and a mismatch is refused. A file already in the store is
 //! skipped, and a partial download from an interrupted run is discarded and
 //! started again. A few files download at once, and a peer that is slow to
-//! answer is raced against the origins rather than waited for. When the device lacks room the fetch reports how many more
-//! bytes it needs; nothing is ever evicted to make room.
+//! answer is raced against the origins rather than waited for. When the device
+//! lacks room the fetch reports how many more bytes it needs; nothing is ever
+//! evicted to make room.
+//!
+//! [`fetch_bytes`] gets one file the same way for a caller that keeps it
+//! elsewhere ([`demo_videos`](crate::demo_videos)).
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -53,7 +58,7 @@ pub enum FilesError {
     #[error("not enough space: {needed} more bytes needed")]
     NeedSpace { needed: u64 },
     /// No source served bytes matching the indexed hash.
-    #[error("plugin file {path} ({blake3}) is unavailable")]
+    #[error("file {path} ({blake3}) is unavailable")]
     Unavailable { path: String, blake3: String },
     #[error("plugin file store: {0}")]
     Io(String),
@@ -68,7 +73,7 @@ impl From<io::Error> for FilesError {
 /// Where one candidate copy of a file comes from, in the order tried.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    /// `plugins/builtin/<slug>/<path>` on disk. Debug builds only.
+    /// The source tree on disk. Debug builds only.
     Disk(PathBuf),
     /// The content resolver: this profile's store, then peers.
     Peers,
@@ -76,18 +81,47 @@ pub enum Source {
     Origin(String),
 }
 
-/// Where plugin file bytes come from. [`ResolverSources`] is the app's;
-/// tests use a fake.
-pub trait PluginFileSources {
-    /// Candidate sources for `file`, in the order to try them.
-    fn candidates(&self, file: &ScreenFile) -> Vec<Source>;
+/// A file this release publishes as an asset named by its hash.
+pub trait ReleaseFile: Sync {
+    /// What logs and errors call it.
+    fn name(&self) -> &str;
+    /// Lowercase hex BLAKE3 of its bytes.
+    fn blake3(&self) -> &str;
+    /// Size in bytes.
+    fn size(&self) -> u64;
+    /// Where it is in the source tree, from the repository root.
+    fn source_path(&self) -> PathBuf;
+}
 
-    /// The bytes `source` holds for `file`, at most `file.size` of them.
+impl ReleaseFile for ScreenFile {
+    fn name(&self) -> &str {
+        &self.path
+    }
+    fn blake3(&self) -> &str {
+        &self.blake3
+    }
+    fn size(&self) -> u64 {
+        self.size
+    }
+    fn source_path(&self) -> PathBuf {
+        Path::new("plugins/builtin")
+            .join(&self.slug)
+            .join(&self.path)
+    }
+}
+
+/// Where a release file's bytes come from. [`ResolverSources`] is the app's;
+/// tests use a fake.
+pub trait ReleaseFileSources {
+    /// Candidate sources for `file`, in the order to try them.
+    fn candidates(&self, file: &dyn ReleaseFile) -> Vec<Source>;
+
+    /// The bytes `source` holds for `file`, at most its size of them.
     /// `on_bytes` hears how many have arrived, where the source can tell.
     fn get(
         &self,
         source: &Source,
-        file: &ScreenFile,
+        file: &dyn ReleaseFile,
         on_bytes: OnBytes<'_>,
     ) -> impl Future<Output = Result<Vec<u8>, String>> + Send;
 }
@@ -286,7 +320,7 @@ fn set_read_only(_path: &Path) -> io::Result<()> {
 }
 
 /// Make sure the store holds every one of `files`, fetching what is missing.
-pub async fn fetch_files<S: PluginFileSources + Sync>(
+pub async fn fetch_files<S: ReleaseFileSources + Sync>(
     store: &DeviceStore,
     files: &[&ScreenFile],
     sources: &S,
@@ -336,7 +370,7 @@ impl Received<'_> {
 
 /// [`fetch_files`], calling `on_progress(downloaded, total)` with the bytes
 /// to download before the first file, as they arrive, and after each file.
-pub async fn fetch_files_with_progress<S: PluginFileSources + Sync>(
+pub async fn fetch_files_with_progress<S: ReleaseFileSources + Sync>(
     store: &DeviceStore,
     files: &[&ScreenFile],
     sources: &S,
@@ -418,7 +452,7 @@ pub async fn fetch_files_with_progress<S: PluginFileSources + Sync>(
 
 /// Download one file into the store. Returns whether this call downloaded it,
 /// rather than another fetch that was already doing so.
-async fn fetch_into_store<'a, S: PluginFileSources + Sync>(
+async fn fetch_into_store<'a, S: ReleaseFileSources + Sync>(
     store: &DeviceStore,
     file: &'a ScreenFile,
     index: usize,
@@ -458,8 +492,8 @@ async fn fetch_into_store<'a, S: PluginFileSources + Sync>(
 /// the exception: once they have had [`PEER_HEAD_START`] (or at once, when
 /// `peers_slow` says an earlier file already waited that long) the next
 /// candidate runs beside them and the first verified copy is used.
-async fn fetch_one<S: PluginFileSources + Sync>(
-    file: &ScreenFile,
+async fn fetch_one<S: ReleaseFileSources + Sync>(
+    file: &dyn ReleaseFile,
     sources: &S,
     peers_slow: &AtomicBool,
     on_bytes: OnBytes<'_>,
@@ -497,27 +531,61 @@ async fn fetch_one<S: PluginFileSources + Sync>(
         };
         let Some((source, got)) = settled else {
             return Err(FilesError::Unavailable {
-                path: file.path.clone(),
-                blake3: file.blake3.clone(),
+                path: file.name().to_string(),
+                blake3: file.blake3().to_string(),
             });
         };
         match got {
             Ok(bytes) if matches(file, &bytes) => return Ok(bytes),
             Ok(bytes) => log::warn!(
-                "plugin files: {source:?} served {} bytes for {} that do not match {}",
+                "release files: {source:?} served {} bytes for {} that do not match {}",
                 bytes.len(),
-                file.path,
-                file.blake3
+                file.name(),
+                file.blake3()
             ),
-            Err(e) => log::debug!("plugin files: {source:?} has no {}: {e}", file.path),
+            Err(e) => log::debug!("release files: {source:?} has no {}: {e}", file.name()),
         }
         // Peers failing while an origin is already downloading start nothing.
         start_next = latest.as_ref() == Some(&source);
     }
 }
 
-fn matches(file: &ScreenFile, bytes: &[u8]) -> bool {
-    bytes.len() as u64 == file.size && blake3::hash(bytes).to_hex().as_str() == file.blake3
+fn matches(file: &dyn ReleaseFile, bytes: &[u8]) -> bool {
+    bytes.len() as u64 == file.size() && blake3::hash(bytes).to_hex().as_str() == file.blake3()
+}
+
+/// Wait for a turn to download the file with this hash. Whoever waited looks
+/// in its own store again before downloading.
+pub async fn download_turn(blake3: &str) -> tokio::sync::OwnedMutexGuard<()> {
+    download_lock(blake3).lock_owned().await
+}
+
+/// The verified bytes of one file the caller stores itself. `free` is the
+/// room on the volume it will be written to, where known. Progress is
+/// `(downloaded, total)` bytes.
+pub async fn fetch_bytes<S: ReleaseFileSources + Sync>(
+    file: &dyn ReleaseFile,
+    sources: &S,
+    free: Option<u64>,
+    on_progress: &(dyn Fn(u64, u64) + Send + Sync),
+) -> Result<Vec<u8>, FilesError> {
+    let size = file.size();
+    if let Some(free) = free.filter(|free| *free < size) {
+        return Err(FilesError::NeedSpace {
+            needed: size - free,
+        });
+    }
+    on_progress(0, size);
+    let received = Received {
+        files: vec![AtomicU64::new(0)],
+        total: size,
+        reported: std::sync::Mutex::new(0),
+        on_progress,
+    };
+    let on_bytes = |bytes: u64| received.set(0, bytes.min(size), false);
+    let bytes = fetch_one(file, sources, &AtomicBool::new(false), &on_bytes).await?;
+    received.set(0, size, true);
+    Ok(bytes)
 }
 
 /// The app's sources: the source tree (debug builds), the content resolver,
@@ -526,7 +594,7 @@ pub struct ResolverSources {
     resolver: Option<ContentResolver>,
     origins: Vec<String>,
     release_tag: String,
-    builtin_dir: Option<PathBuf>,
+    source_root: Option<PathBuf>,
 }
 
 impl ResolverSources {
@@ -534,31 +602,31 @@ impl ResolverSources {
     /// runs; origins (and, in debug builds, the source tree) still serve.
     pub fn new(resolver: Option<ContentResolver>) -> Self {
         let origins = crate::network_profile::embedded_preprod()
-            .map(|p| p.plugin_file_origins.clone())
+            .map(|p| p.release_file_origins.clone())
             .unwrap_or_default();
-        let builtin_dir = cfg!(debug_assertions)
-            .then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/builtin"))
-            .filter(|dir| dir.is_dir());
+        let source_root = cfg!(debug_assertions)
+            .then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))
+            .filter(|root| root.join("plugins/builtin").is_dir());
         Self {
             resolver,
             origins,
             release_tag: screen_index::release_tag(),
-            builtin_dir,
+            source_root,
         }
     }
 }
 
-impl PluginFileSources for ResolverSources {
-    fn candidates(&self, file: &ScreenFile) -> Vec<Source> {
+impl ReleaseFileSources for ResolverSources {
+    fn candidates(&self, file: &dyn ReleaseFile) -> Vec<Source> {
         let mut out = Vec::new();
-        if let Some(dir) = &self.builtin_dir {
-            out.push(Source::Disk(dir.join(&file.slug).join(&file.path)));
+        if let Some(root) = &self.source_root {
+            out.push(Source::Disk(root.join(file.source_path())));
         }
         if self.resolver.is_some() {
             out.push(Source::Peers);
         }
         out.extend(self.origins.iter().map(|origin| {
-            Source::Origin(format!("{origin}/{}/{}", self.release_tag, file.blake3))
+            Source::Origin(format!("{origin}/{}/{}", self.release_tag, file.blake3()))
         }));
         out
     }
@@ -566,16 +634,16 @@ impl PluginFileSources for ResolverSources {
     async fn get(
         &self,
         source: &Source,
-        file: &ScreenFile,
+        file: &dyn ReleaseFile,
         on_bytes: OnBytes<'_>,
     ) -> Result<Vec<u8>, String> {
-        let max = usize::try_from(file.size).map_err(|e| e.to_string())?;
+        let max = usize::try_from(file.size()).map_err(|e| e.to_string())?;
         match source {
-            Source::Disk(path) => crate::plugins::registry::read_file_with_limit(path, file.size),
+            Source::Disk(path) => crate::plugins::registry::read_file_with_limit(path, file.size()),
             Source::Peers => {
                 let resolver = self.resolver.as_ref().ok_or("no content resolver")?;
                 resolver
-                    .resolve_preview_bounded(&file.blake3, max)
+                    .resolve_preview_bounded(file.blake3(), max)
                     .await
                     .map(|r| r.bytes)
                     .map_err(|e| e.to_string())
@@ -716,13 +784,13 @@ mod tests {
         }
     }
 
-    impl PluginFileSources for Fake {
-        fn candidates(&self, file: &ScreenFile) -> Vec<Source> {
+    impl ReleaseFileSources for Fake {
+        fn candidates(&self, file: &dyn ReleaseFile) -> Vec<Source> {
             let mut out = vec![Source::Peers];
             out.extend(
                 self.origins
                     .iter()
-                    .map(|(origin, _)| Source::Origin(format!("{origin}/{}", file.blake3))),
+                    .map(|(origin, _)| Source::Origin(format!("{origin}/{}", file.blake3()))),
             );
             out
         }
@@ -730,20 +798,20 @@ mod tests {
         async fn get(
             &self,
             source: &Source,
-            file: &ScreenFile,
+            file: &dyn ReleaseFile,
             _on_bytes: OnBytes<'_>,
         ) -> Result<Vec<u8>, String> {
             self.tried
                 .lock()
                 .unwrap()
-                .push((file.path.clone(), source.clone()));
+                .push((file.name().to_string(), source.clone()));
             let held = match source {
-                Source::Peers => self.peers.get(&file.blake3),
+                Source::Peers => self.peers.get(file.blake3()),
                 Source::Origin(url) => self
                     .origins
                     .iter()
                     .find(|(origin, _)| url.starts_with(origin.as_str()))
-                    .and_then(|(_, files)| files.get(&file.blake3)),
+                    .and_then(|(_, files)| files.get(file.blake3())),
                 Source::Disk(_) => None,
             };
             held.cloned().ok_or_else(|| "not held".into())
@@ -985,15 +1053,15 @@ mod tests {
         most_active: std::sync::atomic::AtomicUsize,
     }
 
-    impl PluginFileSources for SlowPeers {
-        fn candidates(&self, file: &ScreenFile) -> Vec<Source> {
-            vec![Source::Peers, Source::Origin(file.blake3.clone())]
+    impl ReleaseFileSources for SlowPeers {
+        fn candidates(&self, file: &dyn ReleaseFile) -> Vec<Source> {
+            vec![Source::Peers, Source::Origin(file.blake3().to_string())]
         }
 
         async fn get(
             &self,
             source: &Source,
-            file: &ScreenFile,
+            file: &dyn ReleaseFile,
             on_bytes: OnBytes<'_>,
         ) -> Result<Vec<u8>, String> {
             if *source == Source::Peers {
@@ -1001,11 +1069,11 @@ mod tests {
             }
             let active = self.active.fetch_add(1, Ordering::SeqCst) + 1;
             self.most_active.fetch_max(active, Ordering::SeqCst);
-            on_bytes(file.size / 2);
+            on_bytes(file.size() / 2);
             tokio::time::sleep(self.origin_delay).await;
             self.active.fetch_sub(1, Ordering::SeqCst);
             self.origin
-                .get(&file.blake3)
+                .get(file.blake3())
                 .cloned()
                 .ok_or_else(|| "not held".into())
         }
@@ -1162,7 +1230,7 @@ mod tests {
         }
         let origins = &crate::network_profile::embedded_preprod()
             .unwrap()
-            .plugin_file_origins;
+            .release_file_origins;
         assert_eq!(
             candidates.last(),
             Some(&Source::Origin(format!(

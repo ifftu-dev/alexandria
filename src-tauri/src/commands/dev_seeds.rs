@@ -761,23 +761,25 @@ pub async fn dev_seed_run(
             } else {
                 None
             };
-            // Repair an evicted blob even when its pin row is still present.
+            // Repair an evicted blob even when its pin row is still present. A
+            // build without the source tree has no clip to store; opening the
+            // lesson fetches it.
             let bytes = if let Some(media_id) = id.strip_prefix("media:") {
-                Some(super::demo_resources::media_bytes(media_id)?)
+                crate::demo_videos::source_bytes(crate::demo_videos::by_id(media_id)?)
             } else if let Some(thumbnail_id) = id.strip_prefix("thumbnail:") {
-                Some(super::demo_resources::thumbnail_bytes(thumbnail_id)?)
+                Some(super::demo_resources::thumbnail_bytes(thumbnail_id)?.to_vec())
             } else {
                 None
             };
             if let Some(bytes) = bytes {
-                let cid = blake3::hash(bytes).to_hex().to_string();
+                let cid = blake3::hash(&bytes).to_hex().to_string();
                 if !crate::content_store::content::has(&state.content_node, &cid)
                     .await
                     .map_err(|e| e.to_string())?
                 {
                     crate::content_store::content::add_bytes_unencrypted(
                         &state.content_node,
-                        bytes,
+                        &bytes,
                     )
                     .await
                     .map_err(|e| e.to_string())?;

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useSetting } from '@/composables/useSettings'
 import { AppSpinner } from '@/components/ui'
+import VideoDownloadState, { type VideoDownload } from './VideoDownloadState.vue'
+import { parseDownloadError } from '@/utils/pluginDownload'
 import {
   disposeVideoThumbnails,
   getCachedVideoThumbnail,
@@ -58,6 +61,8 @@ const scrubberRef = ref<HTMLElement | null>(null)
 const videoUrl = ref<string | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
+/** Set while this lesson's clip downloads, or could not. */
+const download = ref<VideoDownload | null>(null)
 
 const currentTime = ref(0)
 const duration = ref(0)
@@ -689,14 +694,23 @@ async function loadMetadataExtras() {
 async function loadVideo() {
   const cid = props.contentCid
   hoverThumbUrl.value = null
+  download.value = null
   if (!cid) {
     if (videoUrl.value?.startsWith('blob:')) URL.revokeObjectURL(videoUrl.value)
     videoUrl.value = null
+    loading.value = false
     return
   }
 
   loading.value = true
   error.value = null
+  const unlisten = await listen<{ hash: string; done: number; total: number }>(
+    'video-download-progress',
+    ({ payload }) => {
+      if (payload.hash !== cid || props.contentCid !== cid) return
+      download.value = { state: 'downloading', done: payload.done, total: payload.total }
+    },
+  ).catch(() => null)
   try {
     const filePath = await invoke<string>('content_cache_file', { identifier: cid })
     if (props.contentCid !== cid) return
@@ -717,11 +731,22 @@ async function loadVideo() {
     if (props.initialTimestamp != null && props.initialTimestamp > 0) {
       pendingInitialSeek = props.initialTimestamp
     }
-  } catch {
-    error.value = t('courses.video.loadFailed')
+    download.value = null
+  } catch (e) {
+    if (props.contentCid !== cid) return
+    const failure = parseDownloadError(e)
+    if (failure?.kind === 'need-space') {
+      download.value = { state: 'space', needed: failure.needed }
+    } else if (failure?.kind === 'unavailable') {
+      download.value = { state: 'connection' }
+    } else {
+      download.value = null
+      error.value = t('courses.video.loadFailed')
+    }
     videoUrl.value = null
   } finally {
-    loading.value = false
+    unlisten?.()
+    if (props.contentCid === cid) loading.value = false
   }
 }
 
@@ -920,7 +945,9 @@ onUnmounted(() => {
     class="video-player"
     :class="fitContainer ? 'flex h-full min-h-0 w-full flex-col overflow-hidden bg-black' : 'w-full'"
   >
-    <div v-if="loading" class="flex flex-1 min-h-[220px] items-center justify-center bg-black/90">
+    <VideoDownloadState v-if="download" :download="download" @retry="loadVideo" />
+
+    <div v-else-if="loading" class="flex flex-1 min-h-[220px] items-center justify-center bg-black/90">
       <AppSpinner :label="t('courses.video.loading')" />
     </div>
 

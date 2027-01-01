@@ -201,7 +201,8 @@
     "editDetails": "Edit details",
     "notFoundTitle": "Not found",
     "notFoundDesc": "This course or tutorial doesn't exist on this device.",
-    "blockerUnattachedPackages": "none | {count} package element still needs a package | {count} package elements still need a package"
+    "blockerUnattachedPackages": "none | {count} package element still needs a package | {count} package elements still need a package",
+    "publishNeedsVideos": "This course's example videos aren't on this device yet and couldn't be downloaded. Check your connection and free space, then publish again."
   },
   "outline": {
     "elementTitlePlaceholder": "Element title",

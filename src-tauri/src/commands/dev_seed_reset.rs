@@ -295,15 +295,16 @@ fn mutations(conn: &Connection, item: &SeedResource) -> Result<Vec<Mutation>, St
             None,
         ),
         "media" | "thumbnail" => {
-            let bytes = if kind == "media" {
-                super::demo_resources::media_bytes(key)?
+            let cid = if kind == "media" {
+                super::demo_resources::media_cid(key)?
             } else {
-                super::demo_resources::thumbnail_bytes(key)?
+                let bytes = super::demo_resources::thumbnail_bytes(key)?;
+                blake3::hash(bytes).to_hex().to_string()
             };
             add(
                 "pins",
                 "cid=?1",
-                blake3::hash(bytes).to_hex().as_ref(),
+                &cid,
                 "Media pin (cached bytes retained)",
                 None,
             );
