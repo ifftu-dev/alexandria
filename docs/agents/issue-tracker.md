@@ -34,6 +34,17 @@ Assignee: <who>                                (optional, once claimed)
 - **Close**: set `Triage: done` (or `wontfix`), set `Status: implemented` (or `retired`), and add a dated closing note. Never delete the file. An implemented spec is frozen: later changes start a new spec.
 - **Sub-tickets**: `docs/<feature>/NN-<slug>.md`, each with `Part of:` pointing at the parent.
 
+## Questions every feature answers
+
+A spec for a substantial app feature answers these, in whatever section fits ([ADR 0011](../adr/0011-workspaces-are-views.md)):
+
+- Which workspace owns it, or is it core?
+- What can an invited person do without adding that workspace?
+- What does it download, and what runs in the background when nobody uses it?
+- How does it behave offline?
+- What happens to its data and its pending work when the workspace is removed?
+- Which app store rules apply on each of the five platforms?
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if external PRs should be treated as feature requests; `/triage` reads this flag.)_
