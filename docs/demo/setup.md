@@ -330,7 +330,7 @@ The same five people sit on all three.
 |---|---|
 | Amara Okafor | Seat 1; signs each result |
 | Mateo Álvarez, Mei Lin, Priya Raghavan, Ravi Kumar | Seats 2 to 5 |
-| Leo Fischer, Sana Malik | Course authors, off the council |
+| Leo Fischer, Sana Malik | Course authors, off the council, with one course draft each |
 
 To carry a proposal through:
 
@@ -347,6 +347,35 @@ own councils from the start; anyone else chooses **Follow council**, and can sto
 at any time, which removes the added skills and restores the original pass marks.
 A new pass mark applies to a learner's own new attempts, and earned credentials
 keep their result.
+
+To take a copying report through, on councils with short waiting times:
+
+1. As Leo, publish "Sorting for Beginners". As Sana, publish "Algorithms, Step
+   by Step". Both are under **Instructor → My courses**, and both lessons in
+   each share a sentence with the other course.
+2. As Sana, open Leo's course, choose **Report copying**, add the matching
+   passages and send the report. Only the two authors can see it.
+3. As Leo, open the report from the notification or **Community**, and reply.
+4. As Sana, choose **Ask the council to decide**.
+5. Open **Community** as each council member. The three who were drawn see "Your
+   review is needed". Sign as all three, then open each of those profiles once
+   more so their reviews open. Two that agree make the ruling.
+6. Look for the course from a profile that follows the council. After "Copied
+   without credit" it is gone from search, and its page says why and links to
+   the ruling.
+7. As Leo, either appeal, which goes to the two members who did not review the
+   report, or credit the source, publish again and choose **Send the new version
+   for checking**. Once a reviewer signs "It is fixed", the course returns.
+
+| Step | Short waiting times | Otherwise |
+|---|---|---|
+| Time to reply | 1 hour | 14 days |
+| Time to review | 1 day | 3 days |
+| Time to appeal | 1 day | 14 days |
+
+With short waiting times, **Move on now** ends a wait early. A reviewer who
+misses the deadline, or steps aside, is replaced by another member with no link
+to either course. If nobody is left, there is no ruling.
 
 Every proposal, comment, vote and result is a signed record. Profiles on one
 device share them through a folder; devices swap them when they connect. Each

@@ -70,6 +70,9 @@ screenshots, and traces for 14 days. The suite checks:
   activation tracker, instructor screens, the guided tour, Home's header and
   pinned sidebar graph, and Discussions with the test councils, at phone 360
   and desktop widths in both themes.
+- Copying reports (`copying.spec.ts`): the report form, every stage of a report
+  as the person who acts on it, and the course page after a ruling. Every screen
+  is checked at phone 360 and desktop 1280 widths in both themes.
 - Guardian safety (`guardian-safety.spec.ts`): a child's help requests empty
   and filled, classroom names on the child page, and Safety contacts with and
   without an organisation. Learner names (`learner-names.spec.ts`): plugin and
@@ -89,9 +92,11 @@ in fixture data (the last one applies to other screens):
   renders at realistic density.
 - `community=filled` or `community=empty`: a Discussions feed, or none. Test
   councils answer with or without it.
-- `council=member` (default), `signer`, `author` or `none`: look at the test
-  councils as seat 5, as seat 1, as someone off the council, or on a device
-  that has none.
+- `council=member` (default), `signer`, `author`, `reporter` or `none`: look at
+  the test councils as seat 5, as seat 1, as the author of a reported course, as
+  the author who reported it, or on a device that has none.
+- `reports=1`, with `council=`: adds a copying report in every stage to the test
+  councils, at `/community/reports/<id>` (ids in `councilReports.ts`).
 - `tour`: run the guided tour; `tourSeen=learner` (a comma list) marks guides
   already seen. `mode=guardian` opens guardian mode.
 - Shell routes include `/safety/contacts` (the Safety contacts page). In

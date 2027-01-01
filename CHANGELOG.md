@@ -15,6 +15,16 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
   "for" votes pass. A passed skill or pass mark applies to everyone who follows
   that council, until they stop. Profiles on one device share the records, and
   devices swap them when they connect.
+- **Copying reports** (migration 95 `council_cases`). The author of a published
+  course can report passages of another course that match theirs. The other
+  author replies in private first. If they don't settle it, three council
+  members with no link to either course review it, each sealed until all three
+  have signed, and two that agree make a ruling. A course ruled "Copied without
+  credit" leaves search and takes no new learners for people who follow that
+  council, until a reviewer accepts a fixed version. Current learners keep the
+  course, their progress and credentials. The author can appeal once. Setting
+  up test councils now also gives each of the two course authors a draft to
+  try this with.
 
 ### Removed
 
