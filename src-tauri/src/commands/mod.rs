@@ -17,6 +17,7 @@ pub mod application_portal;
 pub mod applications;
 pub mod assessment;
 pub mod attestation;
+pub(crate) mod authorship;
 pub mod automation;
 pub mod catalog;
 pub mod chapters;

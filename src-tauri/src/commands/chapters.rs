@@ -3,6 +3,7 @@
 //! Chapters belong to courses and contain elements. Ordered by
 //! `position` (0-indexed).
 
+use super::authorship::{require_author, CourseRow};
 use crate::profile::scope::ProfileState as State;
 use rusqlite::params;
 
@@ -79,6 +80,7 @@ fn create_chapter_db(
     course_id: String,
     req: CreateChapterRequest,
 ) -> Result<Chapter, String> {
+    require_author(db.conn(), CourseRow::Course(&course_id))?;
     // Get the next position
     let next_pos: i64 = db
         .conn()
@@ -139,6 +141,7 @@ fn update_chapter_db(
     chapter_id: &str,
     req: UpdateChapterRequest,
 ) -> Result<Chapter, String> {
+    require_author(db.conn(), CourseRow::Chapter(chapter_id))?;
     let mut set_clauses = Vec::new();
     let mut values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
 
@@ -203,6 +206,7 @@ pub(crate) fn reorder_chapters_impl(
     course_id: &str,
     ordered_ids: &[String],
 ) -> Result<(), String> {
+    require_author(conn, CourseRow::Course(course_id))?;
     let existing: Vec<String> = conn
         .prepare("SELECT id FROM course_chapters WHERE course_id = ?1")
         .map_err(|e| e.to_string())?
@@ -516,6 +520,39 @@ mod tests {
     }
 
     #[test]
+    fn only_the_author_changes_the_chapters_of_a_course() {
+        let db = test_db();
+        setup_course(&db);
+        db.conn()
+            .execute_batch(
+                "INSERT INTO courses (id, title, author_address) VALUES ('other', 'Theirs', 'stake_test1other');
+                 INSERT INTO course_chapters (id, course_id, title, position) VALUES ('ch', 'other', 'Intro', 0);",
+            )
+            .unwrap();
+        let create = CreateChapterRequest {
+            title: "Extra".into(),
+            description: None,
+        };
+        let rename = UpdateChapterRequest {
+            title: Some("Mine now".into()),
+            description: None,
+            position: None,
+        };
+        let refused = [
+            create_chapter_db(&db, "other".into(), create).map(|_| ()),
+            update_chapter_db(&db, "ch", rename).map(|_| ()),
+            reorder_chapters_impl(db.conn(), "other", &["ch".into()]),
+            delete_chapter_db(&db, "ch"),
+        ];
+        for result in refused {
+            assert!(result.unwrap_err().contains("not its author"));
+        }
+        let chapters = list_chapters_db(&db, "other").unwrap();
+        assert_eq!(chapters.len(), 1);
+        assert_eq!(chapters[0].title, "Intro");
+    }
+
+    #[test]
     fn reorder_chapters_rewrites_positions_and_validates() {
         let db = test_db();
         setup_course(&db);
@@ -570,6 +607,7 @@ pub async fn delete_chapter(state: State<'_, AppState>, chapter_id: String) -> R
 }
 
 fn delete_chapter_db(db: &crate::db::Database, chapter_id: &str) -> Result<(), String> {
+    require_author(db.conn(), CourseRow::Chapter(chapter_id))?;
     let rows = db
         .conn()
         .execute(

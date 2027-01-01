@@ -3,6 +3,7 @@
 //! Elements are the atomic learning items within chapters: videos,
 //! text lessons, quizzes, assessments, etc. Ordered by `position`.
 
+use super::authorship::{require_author, CourseRow};
 use crate::profile::scope::ProfileState as State;
 use rusqlite::{params, OptionalExtension};
 
@@ -111,6 +112,7 @@ fn create_element_db(
     chapter_id: String,
     req: CreateElementRequest,
 ) -> Result<Element, String> {
+    require_author(db.conn(), CourseRow::Chapter(&chapter_id))?;
     if req.element_type == PACKAGE_ELEMENT_TYPE {
         if let Some(hash) = req.content_hash.as_deref() {
             require_imported_package(db, hash)?;
@@ -198,6 +200,7 @@ fn update_element_db(
     element_id: &str,
     req: UpdateElementRequest,
 ) -> Result<Element, String> {
+    require_author(db.conn(), CourseRow::Element(element_id))?;
     let current: Option<(String, Option<String>)> = db
         .conn()
         .query_row(
@@ -405,6 +408,46 @@ mod tests {
     }
 
     #[test]
+    fn only_the_author_changes_the_lessons_of_a_course() {
+        let db = test_db();
+        setup_chapter(&db);
+        insert_el(&db, "a", "ch1", 0);
+        insert_el(&db, "b", "ch1", 1);
+        db.conn()
+            .execute(
+                "UPDATE courses SET author_address = 'stake_test1uother'",
+                [],
+            )
+            .unwrap();
+        let before = positions(&db, "ch1");
+
+        let mut rename = change(None, None);
+        rename.title = Some("Mine now".into());
+        let create = CreateElementRequest {
+            title: "Extra".into(),
+            element_type: "text".into(),
+            content_hash: None,
+            duration_seconds: None,
+            content_inline: None,
+            plugin_id: None,
+            plugin_min_version: None,
+            plugin_config_cid: None,
+        };
+        let refused = [
+            create_element_db(&db, "ch1".into(), create).map(|_| ()),
+            update_element_db(&db, "a", rename).map(|_| ()),
+            delete_element_db(&db, "a"),
+            set_video_chapters_db(&db, "a", &[]),
+            reorder_elements_impl(db.conn(), "ch1", &["b".into(), "a".into()]),
+            move_element_impl(db.conn(), "a", "ch1", 1),
+        ];
+        for result in refused {
+            assert!(result.unwrap_err().contains("not its author"));
+        }
+        assert_eq!(positions(&db, "ch1"), before);
+    }
+
+    #[test]
     fn reorder_elements_rejects_foreign_and_partial_lists() {
         let db = test_db();
         setup_chapter(&db);
@@ -594,6 +637,7 @@ pub(crate) fn reorder_elements_impl(
     chapter_id: &str,
     ordered_ids: &[String],
 ) -> Result<(), String> {
+    require_author(conn, CourseRow::Chapter(chapter_id))?;
     let existing: Vec<String> = conn
         .prepare("SELECT id FROM course_elements WHERE chapter_id = ?1")
         .map_err(|e| e.to_string())?
@@ -647,6 +691,7 @@ pub(crate) fn move_element_impl(
     target_chapter_id: &str,
     position: i64,
 ) -> Result<(), String> {
+    require_author(conn, CourseRow::Element(element_id))?;
     let (source_chapter, source_course): (String, String) = conn
         .query_row(
             "SELECT e.chapter_id, c.course_id FROM course_elements e \
@@ -752,18 +797,8 @@ fn set_video_chapters_db(
     element_id: &str,
     chapters: &[crate::domain::course::VideoChapterInput],
 ) -> Result<(), String> {
+    require_author(db.conn(), CourseRow::Element(element_id))?;
     let conn = db.conn();
-    let exists: bool = conn
-        .query_row(
-            "SELECT COUNT(*) > 0 FROM course_elements WHERE id = ?1",
-            params![element_id],
-            |row| row.get(0),
-        )
-        .map_err(|e| e.to_string())?;
-    if !exists {
-        return Err("element not found".into());
-    }
-
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     tx.execute(
         "DELETE FROM video_chapters WHERE element_id = ?1",
@@ -851,6 +886,7 @@ pub async fn delete_element(state: State<'_, AppState>, element_id: String) -> R
 }
 
 fn delete_element_db(db: &crate::db::Database, element_id: &str) -> Result<(), String> {
+    require_author(db.conn(), CourseRow::Element(element_id))?;
     let rows = db
         .conn()
         .execute(
