@@ -1,0 +1,24 @@
+{
+  "android-aarch64": {
+    "APK": 182534687,
+    "AAB": 104516179
+  },
+  "ios": {
+    "IPA": 98519863
+  },
+  "linux-arm64": {
+    "AppImage": 177482248,
+    "Deb": 104072970
+  },
+  "linux-x86_64": {
+    "AppImage": 182147576,
+    "Deb": 106846762
+  },
+  "macos-arm64": {
+    "DMG": 107420222,
+    "Updater archive": 108733232
+  },
+  "windows-x86_64": {
+    "NSIS installer": 134038220
+  }
+}

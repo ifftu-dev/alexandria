@@ -454,6 +454,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      - name: Check size limits
+        shell: bash
+        env:
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+        run: |
+          python3 ci-tools/scripts/ci/size_limits.py --platform macos-arm64 --profile "$RELEASE_PROFILE" \
+            --artifact "DMG=alexandria/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg" \
+            --artifact "Updater archive=alexandria/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz" \
+            --contents "DMG=alexandria/target/aarch64-apple-darwin/release/bundle/macos/Alexandria.app" \
+            --optional "Updater archive"
+
       - name: Rename macOS release assets
         if: inputs.mode == 'release'
         env:
@@ -731,6 +742,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      - name: Check size limits
+        shell: bash
+        env:
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+        run: |
+          python3 ci-tools/scripts/ci/size_limits.py --platform linux-x86_64 --profile "$RELEASE_PROFILE" \
+            --artifact "AppImage=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage" \
+            --artifact "Deb=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb" \
+            --contents "AppImage=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppDir"
+
       - name: Rename Linux x64 release assets
         if: inputs.mode == 'release'
         env:
@@ -979,6 +1000,16 @@ jobs:
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
+
+      - name: Check size limits
+        shell: bash
+        env:
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+        run: |
+          python3 ci-tools/scripts/ci/size_limits.py --platform linux-arm64 --profile "$RELEASE_PROFILE" \
+            --artifact "AppImage=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*.AppImage" \
+            --artifact "Deb=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/deb/*.deb" \
+            --contents "AppImage=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*.AppDir"
 
       - name: Rename Linux ARM64 release assets
         if: inputs.mode == 'release'
@@ -1302,6 +1333,14 @@ jobs:
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
+
+      - name: Check size limits
+        shell: bash
+        env:
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+        run: |
+          python ci-tools/scripts/ci/size_limits.py --platform windows-x86_64 --profile "$RELEASE_PROFILE" \
+            --artifact "NSIS installer=alexandria/target/release/bundle/nsis/*-setup.exe"
 
       - name: Smoke-test packaged Windows startup
         working-directory: alexandria

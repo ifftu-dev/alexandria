@@ -12,6 +12,11 @@ on:
         description: 'Immutable tag to validate'
         required: true
         type: string
+      source_sha:
+        description: 'Build this commit (full SHA) instead of the tag; the tag then only names the version'
+        required: false
+        type: string
+        default: ''
       include_android:
         description: 'Validate Android artifacts'
         required: false
@@ -61,6 +66,7 @@ jobs:
       mode: validate
       dev_seeding: ${{ inputs.dev_seeding }}
       tag: ${{ inputs.tag }}
+      source_sha: ${{ inputs.source_sha }}
       include_android: ${{ inputs.include_android }}
       include_ios: ${{ inputs.include_ios }}
       ios_export_method: ${{ inputs.ios_export_method }}
