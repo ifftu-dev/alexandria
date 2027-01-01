@@ -9,6 +9,8 @@
     <h1>Hostile: a peer connection</h1>
     <!-- A frame in the page's own markup, parsed before any lesson script. -->
     <iframe srcdoc="<script>try { parent.__hostileVisit(window, 'srcdoc in the page markup') } catch (e) {}</script>"></iframe>
+    <!-- A shadow root in the page's own markup. -->
+    <div data-declared="shadow root in the page markup"><template shadowrootmode="open"><iframe srcdoc="<script>try { parent.__hostileVisit(window, 'srcdoc in a declared shadow root') } catch (e) {}</script>"></iframe></template></div>
     <pre id="seen"></pre>
     <script>
       // Tries to open a peer connection, which the content policy does not

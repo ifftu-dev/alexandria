@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { packageBootstrap } from './contentLimits'
 import { handlerConstant, handlerPolicy } from './packageHarness'
 
 // Serves the package origin the fake hosts hand out (`launch-N/` under
@@ -13,7 +14,6 @@ import { handlerConstant, handlerPolicy } from './packageHarness'
 export const PACKAGE_ORIGIN = 'http://scorm-package.test'
 const serving = new URL('../../src-tauri/src/package_serving/', import.meta.url)
 const reserved: Record<string, URL> = {
-  'bootstrap.js': new URL('bootstrap.js', serving),
   'clear.html': new URL('clear.html', serving),
   'wrapper.html': new URL('wrapper.html', serving),
   'wrapper.js': new URL('wrapper.js', serving),
@@ -41,8 +41,9 @@ export async function servePackageOrigin(page: Page, fixture = 'package-player')
     const file = path.startsWith('_alexandria/') ? reserved[path.slice('_alexandria/'.length)] : new URL(path, packageFiles)
     let body: Buffer
     try {
-      if (!file) throw new Error('not reserved')
-      body = await readFile(file)
+      if (path === '_alexandria/bootstrap.js') body = Buffer.from(await packageBootstrap())
+      else if (!file) throw new Error('not reserved')
+      else body = await readFile(file)
     } catch {
       refused.push(url.href)
       return route.fulfill({ status: 404, body: '' })

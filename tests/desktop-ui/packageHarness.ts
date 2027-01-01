@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, type Frame, type FrameLocator, type Page } from '@playwright/test'
 import type { PackageCommit, PackageSequencingState } from '@/types'
+import { inertMarkup, packageBootstrap } from './contentLimits'
 import type { PackageFixtureName } from './packageBackend'
 
 // The player seam for the isolation and conformance checks: the real course
@@ -10,8 +11,9 @@ import type { PackageFixtureName } from './packageBackend'
 // the handler adds is mirrored from its source so a change there fails here:
 //
 // - every response carries `CONTENT_POLICY` and `PERMISSIONS_POLICY`, and
-//   pages also `DOCUMENT_POLICY_SUFFIX`, read out of `handler.rs`;
-// - every page gets the bootstrap linked after `<head>`;
+//   pages also `DOCUMENT_POLICY_EXTRA`, read out of `handler.rs`;
+// - every page gets the bootstrap linked after `<head>`, and loses the
+//   attributes no page may use (`inertMarkup`);
 // - only launches the host has open are served (anything else is a 404);
 // - `Range` requests get 206 slices no longer than `range_chunk`, and a file
 //   above `whole_file` is served only by range (`ServeLimits::DEFAULT`).
@@ -29,7 +31,6 @@ import type { PackageFixtureName } from './packageBackend'
 export const PACKAGE_ORIGIN = 'http://scorm-package.test'
 const serving = new URL('../../src-tauri/src/package_serving/', import.meta.url)
 const reserved: Record<string, URL> = {
-  'bootstrap.js': new URL('bootstrap.js', serving),
   'clear.html': new URL('clear.html', serving),
   'wrapper.html': new URL('wrapper.html', serving),
   'wrapper.js': new URL('wrapper.js', serving),
@@ -268,6 +269,7 @@ export async function openPlayer(page: Page, options: OpenOptions): Promise<Serv
         const standIn = options.reservedFiles?.[name]
         const file = reserved[name]
         if (standIn !== undefined) body = Buffer.from(standIn)
+        else if (name === 'bootstrap.js') body = Buffer.from(await packageBootstrap())
         else if (!file) return notFound()
         else body = await readFile(file)
       } else if (options.extraFiles?.[path]) {
@@ -283,9 +285,7 @@ export async function openPlayer(page: Page, options: OpenOptions): Promise<Serv
     }
     const headers: Record<string, string> = { 'Content-Security-Policy': policy, 'Permissions-Policy': permissions }
     if (isPage(path)) {
-      // The handler's `without_fetch_preloads`, mirrored (its own tests pin it).
-      body = Buffer.from(body.toString('utf8').replace(
-        /(<link\b[^>]*?[\s/])as(\s*=\s*(?:"\s*fetch\s*"|'\s*fetch\s*'|fetch(?=[\s/>])))/gi, '$1data-alexandria-as$2'))
+      body = Buffer.from(await inertMarkup(body.toString('utf8')))
       if (options.bootstrap !== false) {
         const tag = `<script src="/${prefix}/_alexandria/bootstrap.js"></script>`
         const html = body.toString('utf8')

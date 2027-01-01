@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type FrameLocator, type Page } from '@playwright/test'
+import { packageBootstrap } from './contentLimits'
 import { handlerConstant, handlerPolicy } from './packageHarness'
 
 // cmi5 at the player seam: the real course player and wrapper page, the
@@ -16,7 +17,6 @@ const ENDPOINT_PORT = '47125'
 const serving = new URL('../../src-tauri/src/package_serving/', import.meta.url)
 const packageFiles = new URL('./package-player/cmi5/package/', import.meta.url)
 const reserved: Record<string, URL> = {
-  'bootstrap.js': new URL('bootstrap.js', serving),
   'clear.html': new URL('clear.html', serving),
   'wrapper.html': new URL('wrapper.html', serving),
   'wrapper.js': new URL('wrapper.js', serving),
@@ -76,8 +76,9 @@ async function open(page: Page, screen = 'cmi5-player') {
     const file = path.startsWith('_alexandria/') ? reserved[path.slice('_alexandria/'.length)] : new URL(path, packageFiles)
     let body: Buffer
     try {
-      if (!file) throw new Error('not reserved')
-      body = await readFile(file)
+      if (path === '_alexandria/bootstrap.js') body = Buffer.from(await packageBootstrap())
+      else if (!file) throw new Error('not reserved')
+      else body = await readFile(file)
     } catch {
       refused.push(url.href)
       return route.fulfill({ status: 404, body: '' })

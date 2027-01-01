@@ -595,30 +595,88 @@ async fn a_service_worker_script_is_never_served() {
 }
 
 #[tokio::test]
-async fn documents_that_cannot_carry_the_bootstrap_are_sandboxed() {
-    let package = files(&[
-        (
-            "logo.svg",
-            b"<svg xmlns=\"http://www.w3.org/2000/svg\"><script>1</script></svg>",
-        ),
-        (
-            "page.xhtml",
-            b"<html xmlns=\"http://www.w3.org/1999/xhtml\"></html>",
-        ),
-        ("data.xml", b"<data/>"),
-    ]);
+async fn every_document_without_the_bootstrap_is_sandboxed() {
+    let paths = [
+        "logo.svg",
+        "page.xhtml",
+        "data.xml",
+        "notes.txt",
+        "data.json",
+        "picture.png",
+        "style.css",
+        "unknown.type",
+        "noextension",
+    ];
+    let package = files(&paths.map(|path| (path, &b"<script>1</script>"[..])));
     let launches = Launches::new();
     let prefix = open(&launches, HASH_A, package.path());
 
-    for path in ["logo.svg", "page.xhtml", "data.xml"] {
+    for path in paths.into_iter().chain(["missing.html", "missing.txt"]) {
         let response = send(&launches, get(&url(&prefix, path))).await;
-        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        let expected = if path.starts_with("missing") {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::OK
+        };
+        assert_eq!(response.status(), expected, "{path}");
         assert_eq!(
             directive(&policy(&response), "sandbox"),
             "sandbox",
             "{path}"
         );
     }
+}
+
+#[tokio::test]
+async fn script_and_pdf_files_are_not_sandboxed() {
+    // A worker runs under its script's policy, and Chromium shows no PDF in
+    // a sandboxed frame.
+    let package = files(&[("worker.js", b"1"), ("handout.pdf", b"%PDF-1.7")]);
+    let launches = Launches::new();
+    let prefix = open(&launches, HASH_A, package.path());
+
+    for path in ["worker.js", "handout.pdf"] {
+        let response = send(&launches, get(&url(&prefix, path))).await;
+        assert!(!policy(&response).contains("sandbox"), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_served_shadow_root_template_stays_a_template() {
+    let package = files(&[(
+        "index.html",
+        b"<div><template shadowrootmode=\"open\"><iframe srcdoc=\"x\"></iframe></template></div>",
+    )]);
+    let launches = Launches::new();
+    let prefix = open(&launches, HASH_A, package.path());
+
+    let html = body(&send(&launches, get(&url(&prefix, "index.html"))).await);
+
+    assert!(
+        html.contains("<div><template data-alexandria-shadowrootmode=\"open\"><iframe"),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn a_page_in_an_encoding_that_is_not_ascii_compatible_is_served_as_utf_8() {
+    let utf_16: Vec<u8> = "\u{feff}<!doctype html><p>caf\u{e9}</p>"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let package = files(&[("index.html", &utf_16)]);
+    let launches = Launches::new();
+    let prefix = open(&launches, HASH_A, package.path());
+
+    let response = send(&launches, get(&url(&prefix, "index.html"))).await;
+
+    assert_eq!(
+        header(&response, "Content-Type"),
+        Some("text/html; charset=utf-8")
+    );
+    let html = body(&response);
+    let tag = format!("<script src=\"/{prefix}/_alexandria/bootstrap.js\"></script>");
+    assert_eq!(html, format!("<!doctype html>{tag}<p>caf\u{e9}</p>"));
 }
 
 #[tokio::test]
@@ -669,7 +727,7 @@ async fn a_fetch_preload_in_served_markup_is_left_inert() {
         "{html}"
     );
     assert!(
-        html.contains("<LINK REL=preload data-alexandria-as='Fetch' HREF=https://away.example/b>"),
+        html.contains("<LINK REL=preload data-alexandria-AS='Fetch' HREF=https://away.example/b>"),
         "{html}"
     );
     // Other preloads and text that only looks like the attribute are kept.

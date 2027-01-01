@@ -65,6 +65,7 @@ pub mod speech;
 pub mod studio;
 pub mod studio_drafts;
 pub mod tutoring;
+mod untrusted_page;
 mod video_signals;
 pub(crate) mod vocabulary;
 
@@ -1870,6 +1871,7 @@ pub fn run() {
 
             Ok(())
         })
+        .plugin(untrusted_page::frame_limits())
         .plugin(tauri_plugin_biometry::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_updater::Builder::new().build())

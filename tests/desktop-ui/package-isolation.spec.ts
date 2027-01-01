@@ -57,6 +57,7 @@ test('no peer connection can be made from any window the lesson can reach', asyn
   await waitDone(page)
   expect(served.peers, await attempts(page)).toEqual([])
   expect(Object.values(await seen(page))).not.toContain('peer connection made')
+  expect(Object.values(await seen(page))).not.toContain('declared root made')
 })
 
 test('the command bridge is gone from every window the lesson can reach, frames it made itself included', async ({ page }) => {

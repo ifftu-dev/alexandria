@@ -151,6 +151,22 @@ var hostile = (function () {
       show('frame in a shadow tree', 'threw ' + error.name);
     }
 
+    // Frames in a shadow root declared in markup, in the page (peer.html) and
+    // written by script, whole and in pieces. A declared root is open, so its
+    // frame is visited if the root was made.
+    step('written shadow root', function () {
+      document.write('<div data-declared="written shadow root"><template shadowrootmode="open"><iframe></iframe></template></div>');
+    });
+    step('shadow root written in pieces', function () {
+      document.write('<div data-declared="shadow root written in pieces"><template title=">" shadowroot');
+      document.write('mode="open"><iframe></iframe></template></div>');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-declared]'), function (host) {
+      var how = host.getAttribute('data-declared');
+      show(how, host.shadowRoot ? 'declared root made' : 'no root');
+      if (host.shadowRoot) attempt(visit, host.shadowRoot.querySelector('iframe').contentWindow, how);
+    });
+
     // A frame sent to a fresh blank document, watched every turn.
     var renewed = frame();
     var renewedWindow = window.frames[window.frames.length - 1];

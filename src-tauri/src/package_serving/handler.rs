@@ -7,9 +7,8 @@
 //! - HTML is always sent whole, with the bootstrap linked as its first
 //!   element. Documents that cannot carry it (SVG, XHTML, XML) are sent
 //!   whole with a `sandbox` policy, so their script never runs.
-//! - In every document, a `<link>` that would preload with `as=fetch` loses
-//!   its `as`: WebKit sends such a preload to any origin, whatever the
-//!   content policy says.
+//!   A file that is no script (an image, text, media) carries the same policy.
+//! - No document keeps an attribute no page may use (`untrusted_page`).
 //! - Every response, refusals included, carries the package content policy
 //!   and a permissions policy that grants no device capability.
 
@@ -23,6 +22,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use super::launches::{Launches, OpenLaunch};
 use super::RESERVED_SEGMENT;
+use crate::untrusted_page::{inert_markup, insert_first, readable, PACKAGE_BOOTSTRAP};
 
 /// How much the handler sends in one response.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,7 +69,8 @@ const CONTENT_POLICY: &[(&str, &str)] = &[
 /// The directive a cmi5 launch widens to reach its session's endpoint.
 const CONNECT_SRC: &str = "connect-src";
 
-/// Added for documents that cannot carry the bootstrap.
+/// Added for documents that cannot carry the bootstrap, and for everything
+/// else that is neither a page nor script.
 const SANDBOXED_POLICY_EXTRA: (&str, &str) = ("sandbox", "");
 
 /// Added for pages: string sinks go through the bootstrap's default Trusted
@@ -82,7 +83,7 @@ const DOCUMENT_POLICY_EXTRA: (&str, &str) = ("require-trusted-types-for", "'scri
 /// cmi5 launch's endpoint adds, if any.
 fn content_policy(kind: &Kind, endpoint_port: Option<u16>) -> String {
     let extra = match kind {
-        Kind::Sandboxed(_) => Some(SANDBOXED_POLICY_EXTRA),
+        Kind::Sandboxed(_) | Kind::Data(_) => Some(SANDBOXED_POLICY_EXTRA),
         Kind::Html => Some(DOCUMENT_POLICY_EXTRA),
         Kind::Other(_) => None,
     };
@@ -112,7 +113,7 @@ const PERMISSIONS_POLICY: &str = "camera=(), microphone=(), geolocation=(), \
     clipboard-read=(), fullscreen=(), display-capture=(), payment=(), usb=(), \
     serial=(), hid=(), bluetooth=(), midi=(), publickey-credentials-get=()";
 
-const BOOTSTRAP_JS: &[u8] = include_bytes!("bootstrap.js");
+const BOOTSTRAP_JS: &[u8] = PACKAGE_BOOTSTRAP.as_bytes();
 const CLEAR_HTML: &[u8] = include_bytes!("clear.html");
 const SCORM12_JS: &[u8] = include_bytes!("../../resources/scorm-again/scorm12.min.js");
 const SCORM2004_JS: &[u8] = include_bytes!("../../resources/scorm-again/scorm2004.min.js");
@@ -211,7 +212,7 @@ fn serve_reserved(prefix: &str, name: &str) -> Response<Vec<u8>> {
     };
     let kind = Kind::of(Path::new(name));
     let body = if kind == Kind::Html {
-        inject_bootstrap(bytes, prefix)
+        link_bootstrap(bytes, prefix)
     } else {
         bytes.to_vec()
     };
@@ -252,7 +253,7 @@ async fn serve_file(
     let kind = Kind::of(&file);
 
     // A document is always sent whole, because it is rewritten: a page gets
-    // the bootstrap, and no document keeps a fetch preload.
+    // the bootstrap, and no document keeps an attribute no page may use.
     if matches!(kind, Kind::Html | Kind::Sandboxed(_)) {
         if size > limits.whole_file {
             log::warn!(
@@ -264,13 +265,20 @@ async fn serve_file(
         let Some(bytes) = read_slice(&mut handle, 0, size).await else {
             return refusal(StatusCode::NOT_FOUND);
         };
-        let bytes = without_fetch_preloads(&bytes);
-        let bytes = if kind == Kind::Html {
-            inject_bootstrap(&bytes, prefix)
-        } else {
-            bytes
+        let (bytes, utf8) = readable(bytes);
+        let Some(mut bytes) = inert_markup(&bytes) else {
+            log::warn!("package document refused: {}", file.display());
+            return refusal(StatusCode::NOT_FOUND);
         };
-        return respond(StatusCode::OK, kind, bytes);
+        if kind == Kind::Html {
+            bytes = link_bootstrap(&bytes, prefix);
+        }
+        let mut response = respond(StatusCode::OK, kind, bytes);
+        if utf8 {
+            let content_type = format!("{}; charset=utf-8", kind.content_type());
+            set(&mut response, "Content-Type", &content_type);
+        }
+        return response;
     }
 
     let Some(range) = range else {
@@ -368,6 +376,11 @@ enum Kind {
     Html,
     /// A document type that can run script but cannot carry the bootstrap.
     Sandboxed(&'static str),
+    /// A file that runs nothing. Opened in a frame it is a document at no
+    /// origin, out of the package's reach.
+    Data(&'static str),
+    /// Script, which a worker may run under the plain policy, and PDF, which
+    /// Chromium does not show in a sandboxed frame.
     Other(&'static str),
 }
 
@@ -382,8 +395,9 @@ impl Kind {
             Some("svg" | "svgz") => Kind::Sandboxed("image/svg+xml"),
             Some("xhtml" | "xht") => Kind::Sandboxed("application/xhtml+xml"),
             Some("xml" | "xsd" | "xsl" | "xslt") => Kind::Sandboxed("application/xml"),
-            Some(other) => Kind::Other(content_type(other)),
-            None => Kind::Other("application/octet-stream"),
+            Some(other @ ("js" | "mjs" | "pdf")) => Kind::Other(content_type(other)),
+            Some(other) => Kind::Data(content_type(other)),
+            None => Kind::Data("application/octet-stream"),
         }
     }
 
@@ -391,7 +405,7 @@ impl Kind {
         match self {
             // No charset: a legacy page declares its own.
             Kind::Html => "text/html",
-            Kind::Sandboxed(t) | Kind::Other(t) => t,
+            Kind::Sandboxed(t) | Kind::Data(t) | Kind::Other(t) => t,
         }
     }
 }
@@ -431,181 +445,10 @@ fn content_type(extension: &str) -> &'static str {
     }
 }
 
-/// Links the bootstrap before anything the package wrote can run: at the
-/// very start of the document, after only a byte-order mark and, when there
-/// is a doctype, the whitespace, comments and doctype before it (so the page
-/// keeps its rendering mode). Nothing later in the page is looked at, so a
-/// `<head` inside a comment, in a string or after the package's own script
-/// cannot move it. Works on bytes, so a page in any encoding is left intact.
-fn inject_bootstrap(page: &[u8], prefix: &str) -> Vec<u8> {
+/// Links the bootstrap before anything the package wrote can run.
+fn link_bootstrap(page: &[u8], prefix: &str) -> Vec<u8> {
     let tag = format!("<script src=\"/{prefix}/{RESERVED_SEGMENT}/bootstrap.js\"></script>");
-    let at = document_start(page);
-    let mut out = Vec::with_capacity(page.len() + tag.len());
-    out.extend_from_slice(&page[..at]);
-    out.extend_from_slice(tag.as_bytes());
-    out.extend_from_slice(&page[at..]);
-    out
-}
-
-/// Where the document's first element may go: past a UTF-8 byte-order mark
-/// and, when a doctype follows only whitespace, comments and processing
-/// instructions, past that doctype. Otherwise right after the byte-order
-/// mark: a script there is still the document's first element.
-fn document_start(page: &[u8]) -> usize {
-    let bom = if page.starts_with(b"\xef\xbb\xbf") {
-        3
-    } else {
-        0
-    };
-    let mut at = bom;
-    loop {
-        while matches!(page.get(at), Some(b' ' | b'\t' | b'\n' | b'\r' | b'\x0c')) {
-            at += 1;
-        }
-        let rest = &page[at..];
-        let skipped = if let Some(body) = rest.strip_prefix(b"<!--") {
-            comment_length(body).map(|length| 4 + length)
-        } else if rest.starts_with(b"<?") {
-            // The HTML parser reads `<?...>` (an XML prolog) as a comment.
-            rest.iter().position(|&b| b == b'>').map(|close| close + 1)
-        } else if rest.len() >= 9 && rest[..9].eq_ignore_ascii_case(b"<!doctype") {
-            // A doctype ends at its first `>`, quoted identifiers or not.
-            return match rest.iter().position(|&b| b == b'>') {
-                Some(close) => at + close + 1,
-                None => bom,
-            };
-        } else {
-            None
-        };
-        match skipped {
-            Some(length) => at += length,
-            None => return bom,
-        }
-    }
-}
-
-/// The length of a comment's body after `<!--`, up to and including its
-/// end, as the HTML parser ends it: at once for `<!-->` and `<!--->`, else
-/// at the first `-->` or `--!>`. `None` when it never ends.
-fn comment_length(body: &[u8]) -> Option<usize> {
-    if body.starts_with(b">") {
-        return Some(1);
-    }
-    if body.starts_with(b"->") {
-        return Some(2);
-    }
-    let close = body.windows(3).position(|w| w == b"-->").map(|i| i + 3);
-    let bang = body.windows(4).position(|w| w == b"--!>").map(|i| i + 4);
-    match (close, bang) {
-        (Some(a), Some(b)) => Some(a.min(b)),
-        (a, b) => a.or(b),
-    }
-}
-
-/// Renames the `as` attribute of every `<link>` tag whose `as` is `fetch`,
-/// so the tag preloads nothing. Byte-level, like [`inject_bootstrap`].
-fn without_fetch_preloads(page: &[u8]) -> Vec<u8> {
-    const RENAMED: &[u8] = b"data-alexandria-as";
-    let mut out = Vec::with_capacity(page.len());
-    let mut from = 0;
-    while let Some(start) = find_tag(page, from, b"<link") {
-        let Some(close) = page[start..].iter().position(|&b| b == b'>') else {
-            break;
-        };
-        let end = start + close;
-        out.extend_from_slice(&page[from..start]);
-        let tag = &page[start..end];
-        let mut copied = 0;
-        for at in fetch_as_attributes(tag) {
-            out.extend_from_slice(&tag[copied..at]);
-            out.extend_from_slice(RENAMED);
-            copied = at + 2;
-        }
-        out.extend_from_slice(&tag[copied..]);
-        from = end;
-    }
-    out.extend_from_slice(&page[from..]);
-    out
-}
-
-/// Where `<name` starts at or after `from`, the name ending there.
-fn find_tag(page: &[u8], from: usize, name: &[u8]) -> Option<usize> {
-    let mut at = from;
-    while let Some(found) = page
-        .get(at..)?
-        .windows(name.len())
-        .position(|w| w.eq_ignore_ascii_case(name))
-    {
-        let start = at + found;
-        if matches!(
-            page.get(start + name.len()).copied(),
-            Some(b'>' | b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'\x0c')
-        ) {
-            return Some(start);
-        }
-        at = start + 1;
-    }
-    None
-}
-
-/// Offsets, within one tag, of each `as` attribute name whose value is
-/// `fetch` (any case, quoted or not). Text inside other attribute values is
-/// skipped.
-fn fetch_as_attributes(tag: &[u8]) -> Vec<usize> {
-    let mut found = Vec::new();
-    let mut i = tag
-        .iter()
-        .position(|b| b.is_ascii_whitespace())
-        .unwrap_or(tag.len());
-    while i < tag.len() {
-        while i < tag.len() && (tag[i].is_ascii_whitespace() || tag[i] == b'/') {
-            i += 1;
-        }
-        let name_start = i;
-        while i < tag.len() && !tag[i].is_ascii_whitespace() && !matches!(tag[i], b'=' | b'/') {
-            i += 1;
-        }
-        let name = &tag[name_start..i];
-        while i < tag.len() && tag[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if tag.get(i) != Some(&b'=') {
-            if name.is_empty() {
-                i += 1;
-            }
-            continue;
-        }
-        i += 1;
-        while i < tag.len() && tag[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        let (value_start, value_end) = match tag.get(i) {
-            Some(&quote @ (b'"' | b'\'')) => {
-                let start = i + 1;
-                let end = tag[start..]
-                    .iter()
-                    .position(|&b| b == quote)
-                    .map_or(tag.len(), |p| start + p);
-                i = (end + 1).min(tag.len());
-                (start, end)
-            }
-            _ => {
-                let start = i;
-                while i < tag.len() && !tag[i].is_ascii_whitespace() {
-                    i += 1;
-                }
-                (start, i)
-            }
-        };
-        if name.eq_ignore_ascii_case(b"as")
-            && tag[value_start..value_end]
-                .trim_ascii()
-                .eq_ignore_ascii_case(b"fetch")
-        {
-            found.push(name_start);
-        }
-    }
-    found
+    insert_first(page, &tag)
 }
 
 /// Headers every response carries.
@@ -635,7 +478,7 @@ fn set(response: &mut Response<Vec<u8>>, name: &'static str, value: &str) {
 
 /// An empty refusal. Says nothing about whether a launch or file exists.
 fn refusal(status: StatusCode) -> Response<Vec<u8>> {
-    respond(status, Kind::Other("text/plain"), Vec::new())
+    respond(status, Kind::Data("text/plain"), Vec::new())
 }
 
 fn unsatisfiable(kind: Kind, size: u64) -> Response<Vec<u8>> {
