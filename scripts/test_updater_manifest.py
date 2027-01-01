@@ -1,18 +1,22 @@
 """The finalize job of the desktop release, run step by step on local files."""
 
+import io
 import json
 import os
 import pathlib
+import plistlib
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 
 from test_release_inputs import ROOT, workflow
 
 
-# Makes a minisign key pair and signs files the way Tauri does.
+# Makes a minisign key pair and signs files the way Tauri does. An argument is
+# a file, or FILE=NAME to sign it under another name.
 SIGN_JS = """
 const c = require('crypto'), fs = require('fs');
 const [config, ...files] = process.argv.slice(1);
@@ -21,11 +25,13 @@ const { publicKey, privateKey } = c.generateKeyPairSync('ed25519');
 const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32);
 const pubkey = b64('untrusted comment: key', Buffer.concat([Buffer.from('Ed12345678'), raw]).toString('base64'));
 fs.writeFileSync(config, JSON.stringify({ plugins: { updater: { pubkey } } }));
-for (const file of files) {
+for (const argument of files) {
+  const [file, name = require('path').basename(file)] = argument.split('=');
+  const comment = `timestamp:1\\tfile:${name}`;
   const s = c.sign(null, c.createHash('blake2b512').update(fs.readFileSync(file)).digest(), privateKey);
   fs.writeFileSync(file + '.sig', b64('untrusted comment: sig',
-    Buffer.concat([Buffer.from('ED12345678'), s]).toString('base64'), 'trusted comment: t',
-    c.sign(null, Buffer.concat([s, Buffer.from('t')]), privateKey).toString('base64')));
+    Buffer.concat([Buffer.from('ED12345678'), s]).toString('base64'), 'trusted comment: ' + comment,
+    c.sign(null, Buffer.concat([s, Buffer.from(comment)]), privateKey).toString('base64')));
 }
 """
 # Stands in for alexandria-update-sign: a signature names the file's digest.
@@ -65,10 +71,21 @@ ARTIFACTS = {
     ARM: ('release-linux-arm64', ['Alexandria-1.2.3-Linux-ARM64.AppImage', 'Alexandria-1.2.3-Linux-ARM64.deb'], []),
 }
 ALL = tuple(ARTIFACTS)
+INFO = 'Alexandria.app/Contents/Info.plist'
 
 
 def installer(platform):
     return ARTIFACTS[platform][1][0]
+
+
+def mac_archive(path, version='1.2.3', members=None):
+    """Write an updater archive whose app says it is `version`."""
+    plist = plistlib.dumps({'CFBundleShortVersionString': version})
+    with tarfile.open(path, 'w:gz') as files:
+        for name, data in members or [('Alexandria.app/Contents/MacOS/app', b'app'), (INFO, plist)]:
+            member = tarfile.TarInfo(name)
+            member.size = len(data)
+            files.addfile(member, io.BytesIO(data))
 
 
 @unittest.skipUnless(shutil.which('node'), 'needs node')
@@ -99,9 +116,12 @@ class FinalizeTests(unittest.TestCase):
         names = [name for _, signed, unsigned in ARTIFACTS.values() for name in signed + unsigned]
         for name in names:
             (self.files / name).write_text(name)
+        mac_archive(self.files / installer(MAC))
         self.sign(*[name for _, signed, _ in ARTIFACTS.values() for name in signed])
 
     def sign(self, *names):
+        """Sign files with a new pinned key, the macOS archive as Tauri names it."""
+        names = [f'{n}=Alexandria.app.tar.gz' if n == installer(MAC) else n for n in names]
         config = self.work / 'alexandria/src-tauri/tauri.conf.json'
         subprocess.run(['node', '-e', SIGN_JS, str(config), *[str(self.files / n) for n in names]], check=True)
 
@@ -216,6 +236,8 @@ class FinalizeTests(unittest.TestCase):
             'changed SLH-DSA signature': (lambda: (self.release / f'{exe}.slhdsa.sig').write_text('x'),
                                           'SLH-DSA signature does not verify'),
             'changed minisign signature': (set_entry(signature='x'), 'the signature is not valid base64'),
+            'whitespace around the signature': (set_entry(signature=self.entry(WINDOWS)['signature'] + '\n'),
+                                                'the signature is not valid base64'),
             'not an entry': (lambda: manifest(lambda m: m['platforms'].update({WINDOWS: 'x'})),
                              'it is not a signature and a url'),
         }
@@ -231,6 +253,69 @@ class FinalizeTests(unittest.TestCase):
                 self.assertEqual(result['platforms'][MAC], self.entry(MAC))
                 self.assertEqual(LINUX in result['platforms'], name != 'another version')
 
+    def test_a_partial_run_keeps_only_installers_of_this_version(self):
+        """The earlier run published, and both keys signed, the files below."""
+        plist = plistlib.dumps({'CFBundleShortVersionString': '1.2.3'})
+        archives = {
+            'holds version 1.2.2, not 1.2.3': {'version': '1.2.2'},
+            'holds version 1.2.3-alpha, not 1.2.3': {'version': '1.2.3-alpha'},
+            'has 0 Contents/Info.plist files': {'members': [(f'Alexandria.app/Contents/Resources/{INFO}', plist)]},
+            'has 2 Contents/Info.plist files': {'members': [(INFO, plist), (f'./{INFO.lower()}', plist)]},
+            'has no usable Info.plist': {'members': [(INFO, plist + b' ' * 65536)]},
+            'has no readable version': {'members': [(INFO, b'not a plist')]},
+        }
+        for platform in (WINDOWS, LINUX, ARM):
+            archives[f'it was signed as file:{installer(platform).replace("1.2.3", "1.2.2")}'] = platform
+        for reason, change in archives.items():
+            platform = MAC if isinstance(change, dict) else change
+            name = installer(platform)
+            with self.subTest(platform=platform, reason=reason):
+                built = WINDOWS if platform != WINDOWS else LINUX
+                shutil.rmtree(self.release)
+                self.release.mkdir()
+                self.sign_all(platform, change)
+                self.publish(ALL)
+                self.build(built)
+                log, manifest = self.finalize(built)
+                self.assertRegex(log, rf'dropping the earlier {platform} entry: .*{re.escape(reason)}')
+                self.assertEqual(set(manifest['platforms']), set(ALL) - {platform})
+                self.assertIn(name, {p.name for p in self.release.iterdir()})
+
+    def sign_all(self, platform, change):
+        """Sign every installer, `platform`'s as an installer of another version."""
+        mac_archive(self.files / installer(MAC), **(change if isinstance(change, dict) else {}))
+        self.sign(*[f'{name}={name.replace("1.2.3", "1.2.2")}' if p == platform != MAC else name
+                    for p, (_, signed, _) in ARTIFACTS.items() for name in signed])
+
+    def publish(self, platforms):
+        """Put installers, both signatures and latest.json on the release."""
+        signer = self.work / 'alexandria/target/release/alexandria-update-sign'
+        for name in map(installer, platforms):
+            shutil.copy(self.files / name, self.release)
+            subprocess.run([signer, 'sign', self.files / name, '--out', self.release / f'{name}.slhdsa.sig'], check=True)
+        (self.release / 'latest.json').write_text(json.dumps(
+            {'version': '1.2.3', 'platforms': {p: self.entry(p) for p in platforms}}))
+
+    def test_refuses_an_installer_of_another_version(self):
+        for platform, change, message in ((MAC, {'version': '1.2.2'}, 'holds version 1.2.2, not 1.2.3'),
+                                          (WINDOWS, None, 'it was signed as file:Alexandria-1.2.2-Windows')):
+            with self.subTest(platform=platform):
+                self.sign_all(platform, change)
+                self.build(platform)
+                self.assert_refused(message, platform)
+
+    def test_a_prerelease_tag(self):
+        self.env['RELEASE_TAG'] = 'v1.2.3-alpha.1'
+        mac_archive(self.files / installer(MAC), '1.2.3-alpha.1')
+        self.sign(installer(MAC))
+        self.build(MAC)
+        self.assertEqual(self.finalize(MAC)[1]['version'], '1.2.3-alpha.1')
+
+    def test_runs_only_when_a_platform_was_asked_for(self):
+        condition = ' '.join(workflow('desktop-shared.yml')['jobs']['finalize']['if'].split())
+        self.assertIn('&& (inputs.include_macos == true || inputs.include_linux == true || '
+                      'inputs.include_windows == true) &&', condition)
+
     def test_only_listed_platform_keys_are_kept(self):
         self.build(MAC, WINDOWS)
         self.finalize(MAC, WINDOWS)
@@ -245,10 +330,12 @@ class FinalizeTests(unittest.TestCase):
 
     def test_an_unreadable_earlier_manifest_stops_the_run(self):
         self.build(MAC)
-        for text, message in (('{', 'latest.json on v1.2.3 is not valid JSON'), ('[]', 'has no "platforms" object'),
-                              ('{"version": "1.2.3", "platforms": []}', 'has no "platforms" object')):
+        for text, message in ((b'{', 'latest.json on v1.2.3 is not valid JSON'),
+                              (b'{"version": "\xff"}', 'latest.json on v1.2.3 is not valid JSON'),
+                              (b'[]', 'has no "platforms" object'),
+                              (b'{"version": "1.2.3", "platforms": []}', 'has no "platforms" object')):
             with self.subTest(text=text):
-                (self.release / 'latest.json').write_text(text)
+                (self.release / 'latest.json').write_bytes(text)
                 self.assert_refused(message, MAC)
 
     def test_refuses_a_platform_without_a_signed_installer(self):
@@ -258,7 +345,7 @@ class FinalizeTests(unittest.TestCase):
         self.assert_refused('no signed installer for darwin-aarch64', MAC)
 
     def test_refuses_a_file_its_signature_does_not_match(self):
-        (self.files / installer(MAC)).write_text('another file')
+        mac_archive(self.files / installer(MAC), members=[(INFO, b'another app')])
         self.build(MAC)
         self.assert_refused('the signature does not match the file', MAC)
 

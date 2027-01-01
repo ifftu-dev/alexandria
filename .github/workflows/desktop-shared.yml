@@ -1460,6 +1460,7 @@ jobs:
     if: |
       inputs.mode == 'release' &&
       inputs.sign_updater == true &&
+      (inputs.include_macos == true || inputs.include_linux == true || inputs.include_windows == true) &&
       !cancelled() &&
       needs.plugin-screens.result == 'success' &&
       (inputs.include_macos != true || needs.build-macos.result == 'success') &&
@@ -1510,7 +1511,8 @@ jobs:
       # the release must serve the same bytes, because latest.json points at its
       # assets. ARM64 Linux counts when its job succeeded; its failure does not
       # hold back the release. A run for some platforms keeps the others as an
-      # earlier run published them, if both their signatures still verify.
+      # earlier run published them, if they are of this version and both their
+      # signatures still verify.
       - name: Verify installers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

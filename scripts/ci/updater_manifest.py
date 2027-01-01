@@ -19,8 +19,11 @@ import hashlib
 import json
 import os
 import pathlib
+import plistlib
+import posixpath
 import re
 import subprocess
+import tarfile
 import tempfile
 
 ROOT = pathlib.Path.cwd()
@@ -39,10 +42,13 @@ PLATFORMS = {
     'linux-aarch64': r'Alexandria-{version}-Linux-ARM64\.AppImage',
 }
 SLHDSA_SUFFIX = '.slhdsa.sig'
+MAC_ARCHIVE = '.app.tar.gz'
+# Ours is about 2 KB.
+MAX_INFO_PLIST = 64 * 1024
 
 
 class Refused(Exception):
-    """A file whose signatures do not verify."""
+    """A file whose signatures do not verify, or that is not of this release."""
 
 
 def tag():
@@ -71,8 +77,39 @@ def check(*command):
         raise Refused(done.stderr.strip() or f'{command[0]} failed')
 
 
+def bundle_version(archive):
+    """CFBundleShortVersionString of the app in an updater archive, read in memory."""
+    try:
+        with tarfile.open(archive, 'r:gz') as files:
+            found = [(parts, member) for member in files
+                     if (parts := posixpath.normpath(member.name).split('/'))[1:] and
+                     [part.lower() for part in parts[1:]] == ['contents', 'info.plist']]
+            if len(found) != 1:
+                raise Refused(f'{archive.name} has {len(found)} Contents/Info.plist files')
+            ((top, *_), member), = found
+            if not top.endswith('.app') or not member.isreg() or member.size > MAX_INFO_PLIST:
+                raise Refused(f'{archive.name} has no usable Info.plist')
+            return plistlib.loads(files.extractfile(member).read())['CFBundleShortVersionString']
+    except Refused:
+        raise
+    except Exception as error:  # tarfile, zlib and plistlib share no base class
+        raise Refused(f'{archive.name} has no readable version: {error}') from error
+
+
 def verify_minisign(path):
-    check('node', VERIFY_MINISIGN, CONFIG, path)
+    """Check FILE.sig, and that what was signed is this release's file.
+
+    Linux and Windows installers are signed under their final name, which holds
+    the version. Tauri signs the macOS archive under a name without one, so its
+    app has to say it.
+    """
+    if path.name.endswith(MAC_ARCHIVE):
+        check('node', VERIFY_MINISIGN, CONFIG, path)
+        found = bundle_version(path)
+        if found != version():
+            raise Refused(f'{path.name} holds version {found}, not {version()}')
+    else:
+        check('node', VERIFY_MINISIGN, '--signed-name', CONFIG, path)
 
 
 def built_installers():
@@ -103,10 +140,10 @@ def download(asset, path):
     path.write_bytes(gh_api(f'assets/{asset["id"]}', '-H', 'Accept: application/octet-stream'))
 
 
-def read_manifest(text):
-    """The version and platform entries of a latest.json, or a clear failure."""
+def read_manifest(data):
+    """The version and platform entries of the bytes of a latest.json, or a clear failure."""
     try:
-        manifest = json.loads(text)
+        manifest = json.loads(data)
     except ValueError as error:
         raise SystemExit(f'latest.json on {tag()} is not valid JSON: {error}') from error
     if not isinstance(manifest, dict) or not isinstance(manifest.get('platforms'), dict):
@@ -142,7 +179,7 @@ def earlier_entries(assets, built):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         download(assets['latest.json'], tmp / 'latest.json')
-        listed, entries = read_manifest((tmp / 'latest.json').read_text())
+        listed, entries = read_manifest((tmp / 'latest.json').read_bytes())
         kept = {}
         for platform, entry in sorted(entries.items()):
             if platform in built:

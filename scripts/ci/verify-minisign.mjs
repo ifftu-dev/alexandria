@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 // Check Tauri updater signatures against the public key the app pins.
 //
-//   verify-minisign.mjs TAURI_CONF FILE...
+//   verify-minisign.mjs [--signed-name] TAURI_CONF FILE...
 //
 // For each FILE, FILE.sig must hold a minisign signature of FILE's bytes made
-// with the key in TAURI_CONF's plugins.updater.pubkey. Exits non-zero at the
-// first file that does not verify. Uses only Node's own crypto.
+// with the key in TAURI_CONF's plugins.updater.pubkey. With --signed-name, the
+// name Tauri signed along with the bytes must be FILE's own. Exits non-zero at
+// the first file that does not verify. Uses only Node's own crypto.
 
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { createReadStream, readFileSync, realpathSync } from "node:fs";
+import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 
@@ -23,9 +25,10 @@ function base64(text, what) {
   return Buffer.from(text, "base64");
 }
 
-// Tauri wraps whole minisign text files in one line of base64.
+// Tauri wraps whole minisign text files in one line of base64. Like the updater,
+// this takes no whitespace around it.
 function unwrap(encoded, what) {
-  const text = base64(encoded.trim(), what).toString("utf8");
+  const text = base64(encoded, what).toString("utf8");
   if (!text.startsWith("untrusted comment: ")) throw new Error(`${what} is not a minisign file`);
   return text.trimEnd().split(/\r?\n/);
 }
@@ -81,12 +84,25 @@ export async function verifyFile(path, encodedSignature, publicKey) {
   return signed.comment;
 }
 
-async function main([config, ...files]) {
-  if (!config || files.length === 0) throw new Error("usage: verify-minisign.mjs TAURI_CONF FILE...");
+// Tauri's trusted comment is tab-separated: `timestamp:<seconds>`, `file:<name>`.
+function checkSignedName(comment, name) {
+  const files = comment.split("\t").filter((field) => field.startsWith("file:"));
+  if (files.length !== 1 || files[0] !== `file:${name}`) {
+    throw new Error(`it was signed as ${files.join(" and ") || "no file"}`);
+  }
+}
+
+async function main(args) {
+  const signedName = args[0] === "--signed-name";
+  const [config, ...files] = signedName ? args.slice(1) : args;
+  if (!config || files.length === 0) {
+    throw new Error("usage: verify-minisign.mjs [--signed-name] TAURI_CONF FILE...");
+  }
   const publicKey = parsePublicKey(JSON.parse(readFileSync(config, "utf8")).plugins.updater.pubkey);
   for (const file of files) {
     try {
       const comment = await verifyFile(file, readFileSync(`${file}.sig`, "utf8"), publicKey);
+      if (signedName) checkSignedName(comment, basename(file));
       console.log(`verified ${file} (${comment.replace("\t", ", ")})`);
     } catch (error) {
       throw new Error(`${file}: ${error.message}`);
