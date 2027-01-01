@@ -24,11 +24,12 @@ let package = Package(
     // registration token on iOS as well as Android, so one sender on the
     // server reaches both. FirebaseMessaging trades the APNs token for it.
     // Only the Messaging product is linked; SwiftPM still resolves the whole
-    // firebase-ios-sdk graph on first build (slow, once).
+    // firebase-ios-sdk graph on first build (slow, once). An exact version, so
+    // every build of a commit links the same Firebase.
     .package(
       name: "Firebase",
       url: "https://github.com/firebase/firebase-ios-sdk.git",
-      .upToNextMajor(from: "13.0.0")),
+      .exact("13.3.0")),
   ],
   targets: [
     .target(
