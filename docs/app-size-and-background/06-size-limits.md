@@ -16,10 +16,10 @@ Spec: Decision 6.
 
 ## Acceptance criteria
 
-- [ ] Test: the check passes at the limit and fails one byte above it.
-- [ ] Test: an artifact with no limit fails, so a new platform cannot be forgotten.
+- [x] Test: the check passes at the limit and fails one byte above it.
+- [x] Test: an artifact with no limit fails, so a new platform cannot be forgotten.
 - [ ] The owner has approved the first numbers in the pull request.
-- [ ] [releasing.md](../releasing.md) says how to raise a limit.
+- [x] [releasing.md](../releasing.md) says how to raise a limit.
 
 ## Pointers
 
