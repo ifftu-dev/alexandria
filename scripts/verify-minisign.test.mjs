@@ -46,6 +46,13 @@ test("accepts a file signed by the pinned key", (t) => {
   assert.match(result.stdout, /^verified .*app\.tar\.gz \(timestamp:1, file:app\)/);
 });
 
+test("accepts Windows line endings", (t) => {
+  const key = keyPair();
+  const sig = Buffer.from(`${signature(key, "installer").join("\r\n")}\r\n`).toString("base64");
+  const result = run(t, key, "installer", `${sig}\r\n`);
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test("runs the check when started through a symlink", (t) => {
   const key = keyPair();
   const directory = mkdtempSync(join(tmpdir(), "minisign-link-"));
@@ -65,7 +72,10 @@ test("refuses anything else", (t) => {
     ["another key with the same id", "installer", wrap(...signature(keyPair(), "installer")), /does not match the file/],
     ["changed trusted comment", "installer", wrap(lines[0], lines[1], `${lines[2]}x`, lines[3]), /trusted comment/],
     ["no trusted comment", "installer", wrap(lines[0], lines[1]), /trusted comment/],
-    ["text that is not a signature", "installer", "not a signature", /not a minisign file/],
+    ["text that is not a signature", "installer", "not a signature", /not valid base64/],
+    ["base64 of other text", "installer", wrap("hello"), /not a minisign file/],
+    ["a stray character", "installer", `!${wrap(...lines)}`, /not valid base64/],
+    ["a stray character inside", "installer", wrap(lines[0], `*${lines[1]}`, lines[2], lines[3]), /not valid base64/],
     ["an empty signature", "installer", " ", /not a minisign file/],
     ["no signature file", "installer", null, /ENOENT/],
   ];

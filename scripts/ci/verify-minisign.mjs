@@ -15,15 +15,23 @@ import { pathToFileURL } from "node:url";
 // SubjectPublicKeyInfo header of a raw Ed25519 public key.
 const ED25519_SPKI = Buffer.from("302a300506032b6570032100", "hex");
 
+// Buffer.from skips characters that are not base64; the updater does not.
+function base64(text, what) {
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text)) {
+    throw new Error(`${what} is not valid base64`);
+  }
+  return Buffer.from(text, "base64");
+}
+
 // Tauri wraps whole minisign text files in one line of base64.
 function unwrap(encoded, what) {
-  const text = Buffer.from(encoded.trim(), "base64").toString("utf8");
+  const text = base64(encoded.trim(), what).toString("utf8");
   if (!text.startsWith("untrusted comment: ")) throw new Error(`${what} is not a minisign file`);
-  return text.trimEnd().split("\n");
+  return text.trimEnd().split(/\r?\n/);
 }
 
 function decode(line, length, what) {
-  const bytes = Buffer.from(line ?? "", "base64");
+  const bytes = base64(line ?? "", what);
   if (bytes.length !== length) throw new Error(`${what} has the wrong length`);
   return bytes;
 }
