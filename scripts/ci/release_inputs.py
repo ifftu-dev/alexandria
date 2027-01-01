@@ -42,17 +42,15 @@ FFMPEG_VERSION = 'n9.1-70-g8012bd6348'
 FFMPEG_BUILD = 'autobuild-2026-12-31-12-43'
 FFMPEG_SHA256 = '0f20e09e8488cb414206742534610d12b863a365a85ed654026f1056a3912ca9'
 
-# libsodium-sys-stable links this prebuilt library on Windows, and checks the
-# .minisig against the libsodium author's key. It looks for its own file names
-# (see extract_libsodium_precompiled_msvc in its build.rs), so the release files
-# are saved under those. Check them when Cargo.lock moves that crate.
+# setup_libsodium.py hands this to libsodium-sys-stable. Check its use of
+# SODIUM_LIB_DIR, and the libsodium version it expects, when Cargo.lock moves
+# that crate. Releases also carry a .minisig by the libsodium author.
 LIBSODIUM_VERSION = '1.0.23'
 LIBSODIUM_CRATE = '1.24.0'
-LIBSODIUM_CRATE_FILE = 'libsodium-1.0.22-stable-msvc.zip'
 
 _ffmpeg = f'ffmpeg-{FFMPEG_VERSION}-win64-gpl-shared-{FFMPEG_VERSION[1:].split("-")[0]}'
 _libsodium = (f'https://github.com/jedisct1/libsodium/releases/download/{LIBSODIUM_VERSION}-RELEASE/'
-              f'libsodium-{LIBSODIUM_VERSION}-msvc.zip')
+              f'libsodium-{LIBSODIUM_VERSION}')
 _tauri_tools = 'https://github.com/tauri-apps/binary-releases/releases/download'
 _appimage_plugin = ('https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/'
                     '1-alpha-20250213-1')
@@ -75,11 +73,13 @@ INPUTS = {
             f'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/{FFMPEG_BUILD}/{_ffmpeg}.zip',
             FFMPEG_SHA256),
     },
+    'libsodium-source': {
+        'libsodium.tar.gz': (
+            f'{_libsodium}.tar.gz', '7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4'),
+    },
     'libsodium-windows': {
-        LIBSODIUM_CRATE_FILE: (
-            _libsodium, '99500269599821142ec2391ee5b455c3b2a376b22a8230a5ba7e0da5443e5669'),
-        f'{LIBSODIUM_CRATE_FILE}.minisig': (
-            f'{_libsodium}.minisig', '525fdf1b612c0e5738c97bd7de189058f5210079d0c516488b23401c47c00730'),
+        'libsodium-msvc.zip': (
+            f'{_libsodium}-msvc.zip', '99500269599821142ec2391ee5b455c3b2a376b22a8230a5ba7e0da5443e5669'),
     },
     # The tools Tauri packs AppImages with, under the names its bundler looks
     # for, and the runtime that starts the finished AppImage.
