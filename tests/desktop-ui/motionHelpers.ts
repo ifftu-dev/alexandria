@@ -6,8 +6,8 @@ import { expect, type Locator, type Page } from '@playwright/test'
 export type Mode = 'System' | 'Reduced' | 'Off'
 export const MODES = ['System', 'Reduced', 'Off'] as const
 
-export async function open(page: Page, path = '/home') {
-  await page.goto(`/tests/desktop-ui/?screen=motion-surfaces&path=${encodeURIComponent(path)}`)
+export async function open(page: Page, path = '/home', workspaces: string[] = []) {
+  await page.goto(`/tests/desktop-ui/?screen=motion-surfaces&workspaces=${workspaces.join(',')}&path=${encodeURIComponent(path)}`)
   await expect(page.locator('output')).toHaveText(path)
 }
 

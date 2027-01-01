@@ -22,6 +22,10 @@ import {
 } from '@/composables/useBiometricVault'
 import { AppButton, AppInput, AppTextarea, AppModal, AppAlert, AppSwitch } from '@/components/ui'
 import AutomationPanel from '@/components/settings/AutomationPanel.vue'
+import WorkspaceCustomize from '@/components/settings/WorkspaceCustomize.vue'
+import WorkspacesSection from '@/components/settings/WorkspacesSection.vue'
+import { ADD_WORKSPACE_ICON, isWorkspaceId, WORKSPACE_IDS, WORKSPACES, type WorkspaceId } from '@/workspaces/registry'
+import { useWorkspace } from '@/composables/useWorkspace'
 import PersonalizationSection from '@/components/settings/PersonalizationSection.vue'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import ProfilePictureEditor from '@/components/profile/ProfilePictureEditor.vue'
@@ -60,6 +64,7 @@ const {
   toggleFavorite: toggleHubFavorite,
   filterEntries: filterHubEntries,
 } = useSettingsHub()
+const { isAdded } = useWorkspace()
 const router = useRouter()
 const route = useRoute()
 
@@ -98,6 +103,7 @@ async function setLocalDecisionsOnly(enabled: boolean) {
 // Heroicons outline paths (24px, stroke), one per settings section.
 const SECTION_ICONS: Record<SettingsSectionId, string> = {
   account: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14c-4.418 0-8 2.239-8 5v1h16v-1c0-2.761-3.582-5-8-5z',
+  workspaces: ADD_WORKSPACE_ICON,
   security: 'M12 11c-1.105 0-2 .895-2 2 0 .738.4 1.38 1 1.723V17h2v-2.277c.6-.343 1-.985 1-1.723 0-1.105-.895-2-2-2zM6 10V8a6 6 0 1112 0v2M5 10h14v10H5V10z',
   personalization: 'M7 21a4 4 0 01-4-4 4 4 0 014-4h1m11-7l-7 7m0 0l-3-3m3 3v6a4 4 0 11-4-4',
   system: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
@@ -110,7 +116,7 @@ const SECTION_ICONS: Record<SettingsSectionId, string> = {
   developer: 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4',
 }
 const SECTION_IDS: SettingsSectionId[] = [
-  'account', 'security', 'personalization', 'system', 'plugins', 'guardian', 'integrity',
+  'account', 'workspaces', 'security', 'personalization', 'system', 'plugins', 'guardian', 'integrity',
   'organisations', 'assistants', 'advanced', 'developer',
 ]
 function isSettingsSectionId(id: string): id is SettingsSectionId {
@@ -120,6 +126,8 @@ const SECTIONS = computed<SectionMeta[]>(() => [
   ...(developerEnabled.value ? [{ id: 'developer' as const, label: 'Developer', desc: 'Test data and selective seeding', keywords: ['seed', 'test', 'demo', 'resources', ...(developerTools.value ? ['Jev', t('settings.developer.localDecisions')] : [])] }] : []),
   { id: 'account', label: t('settings.nav.sections.account.label'), desc: t('settings.nav.sections.account.desc'),
     keywords: ['display name', 'bio', 'stake address', 'payment address', 'peer id', 'profile hash', 'publish', 'did'] },
+  { id: 'workspaces', label: t('settings.nav.sections.workspaces.label'), desc: t('settings.nav.sections.workspaces.desc'),
+    keywords: [...WORKSPACE_IDS.map((id) => t(WORKSPACES[id].nameKey)), 'workspace', 'role', 'instructor', 'parent', 'hiring', 'accent', 'highlight', 'color', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'pin', 'landing page', 'start page'] },
   { id: 'security', label: t('settings.nav.sections.security.label'), desc: t('settings.nav.sections.security.desc'),
     keywords: ['recovery phrase', 'mnemonic', 'export', 'seed', 'lock wallet', 'vault', 'biometric', 'touch id', 'face id', 'password',
                'search history', 'recent searches', 'clear', 'privacy', 'credential sharing', 'disclosure', 'disclosure history', 'selective disclosure', 'stop sharing', 'public profile'],
@@ -127,10 +135,9 @@ const SECTIONS = computed<SectionMeta[]>(() => [
     groups: [{ id: 'search-history', keywords: ['search history', 'recent searches', 'clear search'] },
              { id: 'privacy', keywords: ['privacy', 'search history', 'recent searches', 'clear', 'credential sharing', 'disclosure', 'disclosure history', 'selective disclosure', 'stop sharing', 'public profile'] }] },
   { id: 'personalization', label: t('settings.nav.sections.personalization.label'), desc: t('settings.nav.sections.personalization.desc'),
-    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'accent', 'density', 'contrast', 'font', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'landing page', 'home', 'widgets', 'dashboard', 'keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap', 'learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook', 'notifications', 'quiet hours', 'availability', 'do not disturb', 'dnd', 'urgent alerts'],
+    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'density', 'contrast', 'font', 'home', 'widgets', 'dashboard', 'keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap', 'learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook', 'notifications', 'quiet hours', 'availability', 'do not disturb', 'dnd', 'urgent alerts'],
     groups: [
-      { id: 'appearance', keywords: ['theme', 'accent', 'density', 'contrast', 'font', 'motion', 'haptics', 'appearance', 'progress bar', 'ask', 'chat'] },
-      { id: 'navigation', keywords: ['navigation', 'tabs', 'mobile', 'sidebar', 'top bar', 'pin', 'landing'] },
+      { id: 'appearance', keywords: ['theme', 'density', 'contrast', 'font', 'motion', 'haptics', 'appearance', 'progress bar', 'ask', 'chat'] },
       { id: 'dashboard', keywords: ['home', 'widgets', 'dashboard', 'reorder'] },
       { id: 'learning', keywords: ['learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook'] },
       { id: 'input', keywords: ['keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap'] },
@@ -161,6 +168,7 @@ const SECTIONS = computed<SectionMeta[]>(() => [
 
 const ESSENTIAL_SECTION_IDS = new Set<SettingsSectionId>([
   'account',
+  'workspaces',
   'security',
   'personalization',
   'guardian',
@@ -267,7 +275,7 @@ const activeSection = computed<SettingsSectionId>(() => {
 })
 
 function setSection(id: SettingsSectionId, group?: string) {
-  if (route.params.section === id && !activePluginCid.value && route.query.group === group) return
+  if (route.params.section === id && !parentList.value && route.query.group === group) return
   void router.push({ path: `/settings/${id}`, query: group ? { group } : {} })
 }
 
@@ -278,11 +286,22 @@ const activePluginCid = computed<string | null>(() =>
     : null,
 )
 
+/** `/settings/workspaces/:id`: one workspace's own page. */
+const activeWorkspace = computed<WorkspaceId | null>(() =>
+  activeSection.value === 'workspaces' && isWorkspaceId(route.params.cid) && isAdded(route.params.cid) ? route.params.cid : null)
+
+/** The list a sub-page belongs to. */
+const parentList = computed(() => activePluginCid.value
+  ? { to: '/settings/plugins', label: t('plugins.settingsPage.back') }
+  : activeWorkspace.value ? { to: '/settings/workspaces', label: t('workspaces.settings.back') } : null)
+
 const showingSection = computed(() => typeof route.params.section === 'string' && SECTION_IDS.includes(route.params.section as SettingsSectionId))
-const sectionTitle = computed(() => SECTIONS.value.find(s => s.id === activeSection.value)?.label ?? t('settings.nav.heading'))
+const sectionTitle = computed(() => activeWorkspace.value
+  ? t(WORKSPACES[activeWorkspace.value].nameKey)
+  : SECTIONS.value.find(s => s.id === activeSection.value)?.label ?? t('settings.nav.heading'))
 usePhoneTopBar(() => ({
   title: showingSection.value ? sectionTitle.value : t('settings.nav.heading'),
-  backTo: showingSection.value ? (activePluginCid.value ? '/settings/plugins' : '/settings') : undefined,
+  backTo: showingSection.value ? (parentList.value?.to ?? '/settings') : undefined,
 }))
 
 const contentScroll = ref<HTMLElement | null>(null)
@@ -867,9 +886,9 @@ function onSectionClick(s: SectionMeta) {
             <!-- Content panel -->
             <section class="settings-content flex-1 flex flex-col min-w-0 min-h-0">
               <header class="settings-section-header hidden md:block shrink-0 border-b border-border px-4 py-3 md:px-6 md:py-4">
-                <router-link v-if="activePluginCid" to="/settings/plugins" class="mb-1 inline-flex min-h-11 md:min-h-0 items-center gap-1 text-sm font-medium text-primary">
+                <router-link v-if="parentList" :to="parentList.to" class="mb-1 inline-flex min-h-11 md:min-h-0 items-center gap-1 text-sm font-medium text-primary">
                   <svg class="h-5 w-5 md:h-4 md:w-4 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
-                  {{ $t('plugins.settingsPage.back') }}
+                  {{ parentList.label }}
                 </router-link>
                 <h3 ref="sectionHeading" tabindex="-1" class="text-xl md:text-base font-semibold text-foreground outline-none">
                   {{ sectionTitle }}
@@ -1099,6 +1118,12 @@ function onSectionClick(s: SectionMeta) {
                       <SearchHistoryPrivacy />
                     </div>
                   </div>
+                </template>
+
+                <!-- ──────────── Workspaces ──────────── -->
+                <template v-else-if="activeSection === 'workspaces'">
+                  <WorkspaceCustomize v-if="activeWorkspace" :id="activeWorkspace" :key="activeWorkspace" />
+                  <WorkspacesSection v-else />
                 </template>
 
                 <!-- ──────────── Personalization ──────────── -->

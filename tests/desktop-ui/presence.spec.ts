@@ -97,7 +97,7 @@ const savedChild = (page: Page, linkId: string) => page.evaluate(id =>
 /** Accepts the offered tour and walks it to the online status stop. */
 async function tourTo(page: Page, stop: RegExp | string): Promise<Locator> {
   await expect(page.getByTestId('tour-layer')).toHaveCount(0)
-  await page.getByTestId(/^(tour-offer-start|tour-start-learner)$/).click()
+  await page.getByTestId(/^(tour-offer-start|tour-start-learn)$/).click()
   const card = page.getByTestId('tour-card')
   await expect(card).toBeVisible()
   for (let i = 0; i < 10 && !(await card.getByTestId('presence-tour-panel').isVisible()); i++) await page.getByTestId('tour-next').click()
@@ -152,7 +152,7 @@ test('turning the tour down keeps the recommended online status, which Settings 
 
 test('the guardian tour sets one child’s online status', async ({ page }) => {
   await page.setViewportSize(DESKTOP)
-  await page.goto('/tests/desktop-ui/?screen=app-layout&call=off&tour=1&tourSeen=learner&mode=guardian&theme=light&path=/guardian')
+  await page.goto('/tests/desktop-ui/?screen=app-layout&call=off&tour=1&tourSeen=learn&workspace=family&theme=light&path=/guardian')
   const card = await tourTo(page, 'Your children’s online dot')
   const panel = card.getByTestId('presence-tour-panel')
   await expect(panel).toContainText('Who sees Asha’s dot')
@@ -171,7 +171,7 @@ test('the guardian tour sets one child’s online status', async ({ page }) => {
 for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
   test(`the guardian tour sets several children together, or each on their own (${size})`, async ({ page }) => {
     await page.setViewportSize(viewport)
-    await page.goto('/tests/desktop-ui/?screen=app-layout&call=off&tour=1&tourSeen=learner&mode=guardian&kids2&theme=dark&path=/guardian')
+    await page.goto('/tests/desktop-ui/?screen=app-layout&call=off&tour=1&tourSeen=learn&workspace=family&kids2&theme=dark&path=/guardian')
     const card = await tourTo(page, 'Your children’s online dot')
     const panel = card.getByTestId('presence-tour-panel')
     const same = panel.getByTestId('tour-same-for-all').getByRole('switch')

@@ -5,7 +5,6 @@ import type { SettingEntry } from '../useSettings'
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>(),
   listen: vi.fn<(event: string, callback: () => Promise<void>) => Promise<() => void>>(),
-  isInstructorMode: { value: false },
   isInstructor: { value: false },
   isParent: { value: false },
   openings: { value: true },
@@ -15,11 +14,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../usePlatform', () => ({ customizationPlatform: () => mocks.platform }))
 vi.mock('../useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
-vi.mock('../useMode', () => ({
-  useMode: () => ({
-    isInstructorMode: ref(mocks.isInstructorMode.value),
-  }),
-}))
 vi.mock('../useAccountStatus', () => ({
   useAccountStatus: () => ({
     isInstructor: ref(mocks.isInstructor.value),
@@ -56,15 +50,18 @@ function buildRegistry(): SettingEntry[] {
     makeEntry({ key: 'settings.view_tier', scope: 'device', category: 'Settings', default_value: 'essentials', current_value: 'essentials' }),
     makeEntry({ key: 'nav.mobile_tabs', kind: 'json', category: 'Navigation', default_value: '{}', current_value: '{}' }),
     makeEntry({ key: 'nav.desktop_layout', kind: 'json', category: 'Navigation', default_value: '{}', current_value: '{}' }),
-    makeEntry({ key: 'nav.topbar_pinned', kind: 'json', category: 'Navigation', default_value: '[]', current_value: '[]' }),
-    makeEntry({ key: 'nav.landing_page_desktop', default_value: 'auto', current_value: 'auto' }),
-    makeEntry({ key: 'nav.landing_page_mobile', default_value: 'auto', current_value: 'auto' }),
+    makeEntry({ key: 'nav.topbar_pinned', kind: 'json', category: 'Navigation', default_value: '{}', current_value: '{}' }),
+    makeEntry({ key: 'nav.start_pages_desktop', kind: 'json', default_value: '{}', current_value: '{}' }),
+    makeEntry({ key: 'nav.start_pages_mobile', kind: 'json', default_value: '{}', current_value: '{}' }),
+    makeEntry({ key: 'workspace.added', scope: 'device', kind: 'json', default_value: '[]', current_value: '[]' }),
+    makeEntry({ key: 'workspace.current', scope: 'device', default_value: 'learn', current_value: 'learn' }),
+    makeEntry({ key: 'workspace.offers_declined', scope: 'device', kind: 'json', default_value: '[]', current_value: '[]' }),
+    makeEntry({ key: 'workspace.accents', kind: 'json', default_value: '{}', current_value: '{}' }),
     makeEntry({ key: 'ui.home_card_layout', default_value: 'row', current_value: 'row' }),
     makeEntry({ key: 'ui.home_card_layout_desktop', default_value: 'row', current_value: 'row' }),
     makeEntry({ key: 'ui.home_card_layout_mobile', default_value: 'row', current_value: 'row' }),
     makeEntry({ key: 'dashboard.widget_config_desktop', kind: 'json', default_value: '{}', current_value: '{}' }),
     makeEntry({ key: 'dashboard.widget_config_mobile', kind: 'json', default_value: '{}', current_value: '{}' }),
-    makeEntry({ key: 'nav.landing_page', scope: 'device', category: 'Navigation', default_value: 'auto', current_value: 'auto' }),
     makeEntry({
       key: 'dashboard.widget_config',
       kind: 'json',
@@ -93,10 +90,9 @@ beforeEach(() => {
   document.documentElement.removeAttribute('data-font-scale')
   document.documentElement.removeAttribute('data-contrast')
   document.documentElement.removeAttribute('data-reduce-transparency')
-  mocks.isInstructorMode.value = false
   mocks.isInstructor.value = false
   mocks.isParent.value = false
-    mocks.openings.value = true
+  mocks.openings.value = true
   mocks.platform = 'desktop'
 
   store = buildRegistry()
@@ -229,137 +225,101 @@ describe('Area 01: Settings hub (tiers, roles, favorites, changed, source, reset
   })
 })
 
-describe('Areas 02 & 03: Role-aware Mobile & Desktop Navigation invariants', () => {
-  it('enforces role defaults, 3-5 mobile tabs with More always last, optional Home, and permissions', async () => {
-    const {
-      defaultMobileTabsForRole,
-      normalizeMobileTabs,
-      isLandingPermitted,
-    } = await import('../useNavigationLayout')
+describe('Areas 02 & 03: each workspace keeps its own phone tabs and desktop menu', () => {
+  it('holds 3-5 phone tabs with More last, and Learn first outside Learn', async () => {
+    const { defaultMobileTabs, normalizeMobileTabs, isStartPage } = await import('../useNavigationLayout')
 
-    expect(defaultMobileTabsForRole('learner', false)).toEqual(['home', 'learn', 'goals', 'live', 'more'])
-    expect(defaultMobileTabsForRole('instructor', true)).toEqual(['instructor-dashboard', 'instructor-courses', 'instructor-inbox', 'more'])
-    expect(defaultMobileTabsForRole('guardian', false)).toEqual(['guardian-family', 'guardian-children', 'guardian-progress', 'guardian-alerts', 'more'])
+    expect(defaultMobileTabs('learn')).toEqual(['home', 'learn', 'goals', 'live', 'more'])
+    expect(defaultMobileTabs('teach')).toEqual(['ws:learn', 'instructor-dashboard', 'instructor-courses', 'instructor-inbox', 'more'])
+    expect(defaultMobileTabs('family')).toEqual(['ws:learn', 'guardian-children', 'guardian-family', 'guardian-alerts', 'more'])
+    expect(defaultMobileTabs('hiring')).toEqual(['ws:learn', 'interviews', 'more'])
+    // The first workspace added takes Live's place, with and without Ask.
+    expect(defaultMobileTabs('learn', { extras: ['family', 'teach'] })).toEqual(['home', 'learn', 'goals', 'ws:family', 'more'])
+    expect(defaultMobileTabs('learn', { extras: ['teach'], askTab: true })).toEqual(['home', 'learn', 'ws:teach', 'more'])
 
     // Home is optional; More is always forced last even if placed first or omitted.
-    const withoutHome = normalizeMobileTabs(['more', 'goals', 'classrooms', 'discussions'], 'learner', false)
-    expect(withoutHome).toEqual(['goals', 'classrooms', 'discussions', 'more'])
-    expect(withoutHome.includes('home')).toBe(false)
+    expect(normalizeMobileTabs(['more', 'goals', 'classrooms', 'discussions'], 'learn')).toEqual(['goals', 'classrooms', 'discussions', 'more'])
+    // A bar somebody chose stays as it is when a workspace is added.
+    const own = ['home', 'goals', 'live', 'more'] as const
+    expect(normalizeMobileTabs(own, 'learn', { extras: ['teach'] })).toEqual(own)
+    // Learn leads the other bars wherever it was put.
+    expect(normalizeMobileTabs(['instructor-inbox', 'ws:learn', 'instructor-team'], 'teach')).toEqual(['ws:learn', 'instructor-inbox', 'instructor-team', 'more'])
 
-    // Min 3 tabs (backfills from defaults) & max 5 tabs.
-    const tooFew = normalizeMobileTabs(['goals'], 'learner', false)
-    expect(tooFew.length).toBe(3)
-    expect(tooFew[tooFew.length - 1]).toBe('more')
-
-    const tooMany = normalizeMobileTabs(['home', 'goals', 'classrooms', 'tutoring', 'discussions', 'community'], 'learner', false)
-    expect(tooMany.length).toBe(5)
+    // At least three tabs (filled from the defaults) and at most five.
+    const tooFew = normalizeMobileTabs(['goals'], 'learn')
+    expect(tooFew).toEqual(['goals', 'home', 'more'])
+    const tooMany = normalizeMobileTabs(['home', 'goals', 'classrooms', 'tutoring', 'discussions', 'community'], 'learn')
+    expect(tooMany).toHaveLength(5)
     expect(tooMany[4]).toBe('more')
+    expect(normalizeMobileTabs(tooMany, 'learn', { askTab: true })).toHaveLength(4)
 
-    // Permissions: learner cannot add instructor or guardian destinations.
-    const stripped = normalizeMobileTabs(['instructor-dashboard', 'guardian-children', 'goals', 'tutoring'], 'learner', false)
-    expect(stripped).toEqual(['goals', 'tutoring', 'more'])
-    expect(isLandingPermitted('/instructor', 'learner', false)).toBe(false)
-    expect(isLandingPermitted('/instructor', 'instructor', true)).toBe(true)
+    // Only what belongs here: not another workspace's screens, nor one this device lacks.
+    expect(normalizeMobileTabs(['instructor-dashboard', 'guardian-children', 'ws:family', 'goals', 'tutoring'], 'learn')).toEqual(['goals', 'tutoring', 'more'])
+    expect(isStartPage('/instructor', 'learn')).toBe(false)
+    expect(isStartPage('/instructor', 'teach')).toBe(true)
   })
 
-  it('keeps sidebar order, visibility, sections and legacy pins across role edits and reload', async () => {
-    mocks.isInstructor.value = true
+  it('keeps each workspace\'s menu and pins across edits and reload', async () => {
+    store.find(e => e.key === 'workspace.added')!.current_value = '["teach"]'
     const { useSettings, clearSettingsCache } = await import('../useSettings')
     const { useNavigationLayout } = await import('../useNavigationLayout')
-    const pins = store.find(e => e.key === 'nav.topbar_pinned')!
-    pins.current_value = '["goals"]'
-    pins.is_default = false
     await useSettings().initialize()
     const nav = useNavigationLayout()
-    await nav.resetTopBarPinnedForRole('instructor')
-    expect(nav.topBarPinnedIds.value).toEqual(['goals'])
-    await nav.saveTopBarPinnedForRole('instructor', ['instructor-inbox'])
-    await nav.saveDesktopLayoutForRole('learner', {
-      order: ['goals', 'discussions', 'community', 'home', 'skills'],
-      hidden: ['community'],
-      sections: ['skill_graph', 'classrooms', 'tutoring'],
-      hiddenSections: ['classrooms'],
-    })
-    await nav.saveDesktopLayoutForRole('instructor', {
-      ...nav.getDesktopLayoutForRole('instructor'), hidden: ['community'],
-    })
+    await nav.saveTopBarPinned('learn', ['goals'])
+    await nav.saveTopBarPinned('teach', ['instructor-inbox'])
+    await nav.saveDesktopLayout('learn', { order: ['goals', 'discussions', 'community', 'home', 'skills'], hidden: ['skills'], hideGraph: true })
+    await nav.saveDesktopLayout('teach', { ...nav.getDesktopLayout('teach'), hidden: ['instructor-ai'] })
     clearSettingsCache()
-    await expect(nav.saveDesktopLayoutForRole('learner', nav.desktopLayout.value)).rejects.toThrow('nav.desktop_layout')
+    await expect(nav.saveDesktopLayout('learn', nav.desktopLayout.value)).rejects.toThrow('nav.desktop_layout')
     await useSettings().initialize()
     const reloaded = useNavigationLayout()
-    expect(reloaded.topBarPinnedIds.value).toEqual(['goals'])
-    expect(reloaded.getTopBarPinnedForRole('instructor')).toEqual(['instructor-inbox'])
-    expect(reloaded.desktopLayout.value.sections).toEqual(['skill_graph', 'classrooms', 'tutoring'])
-    expect(reloaded.desktopLayout.value.hiddenSections).toEqual(['classrooms'])
-    expect(reloaded.desktopPrimaryNav.value.map(d => d.id)).toEqual(['goals', 'discussions', 'home', 'skills', 'opportunities'])
-    expect(reloaded.getDesktopLayoutForRole('instructor').hidden).toEqual(['community'])
+    expect(reloaded.topBarPinned.value.map(d => d.id)).toEqual(['goals'])
+    expect(reloaded.getTopBarPinned('teach')).toEqual(['instructor-inbox'])
+    expect(reloaded.desktopLayout.value.hideGraph).toBe(true)
+    // The saved order wins; the rest of the menu follows in its own order.
+    expect(reloaded.menuFor('learn').map(d => d.id)).toEqual(['goals', 'discussions', 'community', 'home', 'learn', 'live', 'credentials'])
+    expect(reloaded.menuFor('teach').map(d => d.id)).toEqual(['instructor-dashboard', 'instructor-courses', 'instructor-inbox', 'classrooms', 'tutoring', 'instructor-team', 'instructor-workflows'])
   })
 
-  it('has no Opportunities in the sidebar or More when the profile has none', async () => {
+  it('has no Opportunities in any menu, tab or pin when the profile has none', async () => {
     const { useSettings } = await import('../useSettings')
-    const { useNavigationLayout } = await import('../useNavigationLayout')
+    const { normalizeMobileTabs, useNavigationLayout } = await import('../useNavigationLayout')
     await useSettings().initialize()
-    const nav = useNavigationLayout()
-    const listed = () => [...nav.desktopPrimaryNav.value, ...nav.moreDestinations.value].map(d => d.id)
-    expect(listed()).toContain('opportunities')
+    const tabs = ['home', 'opportunities', 'goals'] as const
+    expect(useNavigationLayout().moreDestinations.value.map(d => d.id)).toContain('opportunities')
+    expect(useNavigationLayout().getDesktopLayout('learn').order).toContain('opportunities')
+    expect(normalizeMobileTabs(tabs, 'learn')).toContain('opportunities')
     mocks.openings.value = false
-    const child = useNavigationLayout()
-    expect([...child.desktopPrimaryNav.value, ...child.moreDestinations.value].map(d => d.id)).not.toContain('opportunities')
-    expect(child.getDesktopLayoutForRole('learner').order).not.toContain('opportunities')
+    expect(useNavigationLayout().moreDestinations.value.map(d => d.id)).not.toContain('opportunities')
+    expect(useNavigationLayout().getDesktopLayout('learn').order).not.toContain('opportunities')
+    expect(normalizeMobileTabs(tabs, 'learn')).not.toContain('opportunities')
   })
 
-  it('persists independent device-local mobile and desktop layouts and keeps More populated', async () => {
+  it('changes the phone bar without the desktop menu, and More holds the rest', async () => {
     const { useSettings } = await import('../useSettings')
     const { useNavigationLayout } = await import('../useNavigationLayout')
     await useSettings().initialize()
 
     const nav = useNavigationLayout()
+    const more = () => nav.moreDestinations.value.map((d) => d.id)
     // The raised Ask tab takes a place by default, so Goals waits in More.
     expect(nav.mobileTabIds.value).toEqual(['home', 'learn', 'live', 'more'])
-    // What the Learn and Live tabs hold is not repeated in More.
-    for (const held of ['courses', 'classrooms', 'tutoring']) {
-      expect(nav.moreDestinations.value.map((d) => d.id)).not.toContain(held)
-    }
-    expect(nav.moreDestinations.value.map((d) => d.id)).toContain('goals')
-    // Discussions and Community are in More by default.
-    expect(nav.moreDestinations.value.map((d) => d.id)).toContain('discussions')
-    expect(nav.moreDestinations.value.map((d) => d.id)).toContain('community')
+    expect(more()).toEqual(expect.arrayContaining(['goals', 'discussions', 'community', 'opportunities']))
+    // What the Live tab holds is not repeated in More.
+    expect(more()).not.toContain('classrooms')
+    expect(more()).not.toContain('tutoring')
 
-    // Customize mobile without affecting desktop sidebar order.
-    await nav.saveMobileTabsForRole('learner', ['goals', 'discussions', 'community', 'more'])
+    await nav.saveMobileTabs('learn', ['goals', 'discussions', 'community', 'more'])
     expect(nav.mobileTabIds.value).toEqual(['goals', 'discussions', 'community', 'more'])
-    // Without the hubs pinned, everything they hold is back in More.
-    expect(nav.moreDestinations.value.map((d) => d.id)).toEqual(expect.arrayContaining(['learn', 'live', 'courses', 'classrooms', 'tutoring']))
-    expect(nav.moreDestinations.value.map((d) => d.id)).toContain('home')
-    expect(nav.desktopPrimaryNav.value.map((d) => d.id)).toEqual(['home', 'goals', 'discussions', 'opportunities', 'skills', 'community'])
+    expect(more()).toEqual(expect.arrayContaining(['home', 'learn', 'live', 'classrooms', 'tutoring']))
+    const menu = ['home', 'learn', 'live', 'goals', 'skills', 'discussions', 'credentials']
+    expect(nav.menuFor('learn').map((d) => d.id)).toEqual(menu)
 
-    // Pin desktop top bar shortcuts and hide a sidebar item.
-    await nav.saveTopBarPinned(['goals', 'tutoring'])
-    expect(nav.topBarPinnedIds.value).toEqual(['goals', 'tutoring'])
-    await nav.saveDesktopLayoutForRole('learner', {
-      ...nav.desktopLayout.value,
-      hidden: ['community'],
-    })
-    expect(nav.desktopHiddenNav.value.map((d) => d.id)).toEqual(['community'])
-    expect(nav.desktopPrimaryNav.value.map((d) => d.id)).not.toContain('community')
-  })
-
-  it('orders the learner sidebar Home, Goals, Discussions, Opportunities, Skills, Community until a saved layout says otherwise', async () => {
-    const { useSettings } = await import('../useSettings')
-    const { useNavigationLayout, defaultDesktopSidebarOrderForRole } = await import('../useNavigationLayout')
-    await useSettings().initialize()
-    const nav = useNavigationLayout()
-    const learnerDefault = ['home', 'goals', 'discussions', 'opportunities', 'skills', 'community']
-    expect(nav.desktopPrimaryNav.value.map(d => d.id)).toEqual(learnerDefault)
-    // Other roles keep their own defaults.
-    expect(defaultDesktopSidebarOrderForRole('guardian', false)).toEqual(['guardian-children', 'home', 'discussions', 'community', 'skills', 'goals'])
-    expect(defaultDesktopSidebarOrderForRole('instructor', false)).toEqual(['instructor-courses', 'instructor-inbox', 'instructor-team'])
-
-    // A saved order wins; items it leaves out follow in default order.
-    await nav.saveDesktopLayoutForRole('learner', { ...nav.desktopLayout.value, order: ['community', 'skills', 'home', 'discussions'] })
-    expect(nav.desktopPrimaryNav.value.map(d => d.id)).toEqual(['community', 'skills', 'home', 'discussions', 'goals', 'opportunities'])
-    await nav.resetDesktopLayoutForRole('learner')
-    expect(nav.desktopPrimaryNav.value.map(d => d.id)).toEqual(learnerDefault)
+    await nav.saveDesktopLayout('learn', { ...nav.desktopLayout.value, hidden: [...nav.desktopLayout.value.hidden, 'discussions'] })
+    expect(nav.hasHiddenMenu.value).toBe(true)
+    expect(nav.menuFor('learn').map((d) => d.id)).not.toContain('discussions')
+    await nav.saveDesktopLayout('learn')
+    expect(nav.menuFor('learn').map((d) => d.id)).toEqual(menu)
   })
 })
 
@@ -391,6 +351,18 @@ describe('Area 04: Appearance & Accessibility', () => {
     expect(document.documentElement.dataset.accent).toBeUndefined()
     expect(document.documentElement.dataset.contrast).toBeUndefined()
     expect(document.documentElement.dataset.depth).toBeUndefined()
+  })
+
+  it('gives each workspace its own colour', async () => {
+    const { useSettings } = await import('../useSettings')
+    const { accentFor, setAccentFor } = await import('../useAppearance')
+    await useSettings().initialize()
+    expect([accentFor('learn'), accentFor('teach')]).toEqual(['indigo', 'amber'])
+    await setAccentFor('teach', 'rose')
+    expect([accentFor('learn'), accentFor('teach'), accentFor('hiring')]).toEqual(['indigo', 'rose', 'sky'])
+    await setAccentFor('learn', 'emerald')
+    await setAccentFor('teach', null)
+    expect([accentFor('learn'), accentFor('teach')]).toEqual(['emerald', 'amber'])
   })
 })
 
@@ -424,7 +396,7 @@ describe('Area 05: Home Dashboard Widgets', () => {
     const { useNavigationLayout } = await import('../useNavigationLayout')
     store.find(entry => entry.key === 'dashboard.widget_config')!.current_value =
       '{"continue_learning":{"enabled":false}}'
-    store.find(entry => entry.key === 'nav.landing_page')!.current_value = '/goals'
+    store.find(entry => entry.key === 'nav.start_pages_desktop')!.current_value = '{"learn":"/goals"}'
     await useSettings().initialize()
     const desktop = useWidgetConfig()
     const desktopNav = useNavigationLayout()
@@ -436,15 +408,16 @@ describe('Area 05: Home Dashboard Widgets', () => {
 
     expect(desktop.isWidgetEnabled('continue_learning')).toBe(false)
     expect(mobile.isWidgetEnabled('continue_learning')).toBe(false)
-    expect(mobileNav.landingPage.value).toBe('/goals')
+    expect(mobileNav.startPath('learn')).toBe('/home')
     mobileCards.value = 'stacked'
     await mobile.resetAll()
-    await mobileNav.saveLandingPage('/home')
+    await mobileNav.saveStartPage('learn', '/skills')
     expect(mobile.isWidgetEnabled('continue_learning')).toBe(true)
 
     mocks.platform = 'desktop'
     expect(desktop.isWidgetEnabled('continue_learning')).toBe(false)
-    expect(desktopNav.landingPage.value).toBe('/goals')
+    expect(mobileNav.startPath('learn')).toBe('/skills')
+    expect(desktopNav.startPath('learn')).toBe('/goals')
     expect(desktopCards.value).toBe('row')
     expect(mobileCards.value).toBe('stacked')
 

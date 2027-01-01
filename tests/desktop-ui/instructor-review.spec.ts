@@ -12,17 +12,18 @@ async function openShell(page: Page, width: number, actor: string, theme: string
     return route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="app"></div><script type="module" src="/tests/desktop-ui/main.ts"></script>' })
   })
   if (actor === 'learner') return
-  await page.goto('/home')
-  if (width < 640) await page.getByRole('button', { name: /account menu/i }).click()
-  await page.getByRole('radio', { name: /Instructor/i }).click()
+  await page.goto('/instructor/courses')
 }
 
 for (const [width, theme] of [[320, 'dark'], [430, 'light'], [1280, 'light']] as const) {
   test(`a course TA inspects evidence and recovers the review at ${width}px in ${theme} mode`, async ({ page }) => {
     await openShell(page, width, 'ta', theme)
     await expect(page).toHaveURL(/instructor\/courses/)
-    const nav = width < 640 ? page.locator('nav').filter({ has: page.getByRole('button', { name: 'Team', exact: true }) }) : page.locator('aside')
-    await nav.getByText('Team', { exact: true }).click()
+    const nav = width < 640 ? page.locator('nav').filter({ has: page.getByTestId('mobile-tab-more') }) : page.locator('aside')
+    if (width < 640) {
+      await page.getByTestId('mobile-tab-more').click()
+      await page.getByTestId('more-card-instructor-team').click()
+    } else await nav.getByText('Team', { exact: true }).click()
     // On a phone the top bar names the page, so the page heading is not repeated.
     if (width < 640) await expect(page.getByRole('banner').getByRole('heading', { level: 1, name: 'Team', exact: true })).toBeVisible()
     else await expect(page.getByRole('heading', { level: 1, name: 'Teaching team' })).toBeVisible()

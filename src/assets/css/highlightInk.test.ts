@@ -110,6 +110,23 @@ describe('solid highlight panel', () => {
   }
 })
 
+// A workspace's icon keeps its own colour while another workspace is open, so
+// it cannot read `data-accent`: each highlight's ink has a token of its own.
+describe('workspace icon tints', () => {
+  const root = [...css.matchAll(/(:root|\.dark) \{([^}]*--tint-indigo[^}]*)\}/g)]
+  const tints = Object.fromEntries(root.map((m) => [m[1] === '.dark' ? 'dark' : 'light', m[2] ?? '']))
+  for (const mode of ['light', 'dark'] as const) {
+    for (const name of ['indigo', ...accents]) {
+      it(`${name} (${mode}) stands out from the sidebar, cards and hovered rows`, () => {
+        const ink = required(tints[mode] ?? '', `tint-${name}`)
+        for (const surface of ['app-background', 'app-card', 'app-muted']) {
+          expect(contrast(ink, required(modes[mode].base, surface)), surface).toBeGreaterThanOrEqual(3)
+        }
+      })
+    }
+  }
+})
+
 // Dark mode has two depths: Pitch (`.dark`) and Full black (`data-depth`).
 describe('dark surfaces', () => {
   const pitch = block('.dark')

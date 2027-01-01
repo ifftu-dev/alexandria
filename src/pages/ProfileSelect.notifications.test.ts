@@ -119,7 +119,11 @@ it.each(['password', 'biometric'])('opens the opted-in parent’s planner after 
   const fixture = mocks.invoke.getMockImplementation()!
   mocks.invoke.mockImplementation(async cmd => {
     if (cmd === 'get_account_status') return { roles: ['learner','parent'], activation_state: 'active' }
-    if (cmd === 'list_settings') return [{ key: 'guardian.start_screen', current_value: 'planner', kind: 'string' }]
+    if (cmd === 'list_settings') return [
+      { key: 'guardian.start_screen', current_value: 'planner', kind: 'string' },
+      { key: 'workspace.added', current_value: '["family"]', kind: 'json' },
+      { key: 'workspace.current', current_value: 'family', kind: 'string' },
+    ]
     return fixture(cmd)
   })
   const Picker = (await import('./ProfileSelect.vue')).default

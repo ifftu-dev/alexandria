@@ -4,7 +4,7 @@ import { navigateShell, openShell } from './appShellHelpers'
 for (const width of [360, 1600]) {
   for (const theme of ['light', 'dark'] as const) {
     test(`first guardian notebook at ${width}px in ${theme}`, async ({ page }) => {
-      await openShell(page, '/home', { viewport: { width, height: width === 360 ? 800 : 940 }, theme })
+      await openShell(page, '/home', { viewport: { width, height: width === 360 ? 800 : 940 }, theme, guardian: true })
       await page.evaluate(() => {
         const api = (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__
         const invoke = api.invoke

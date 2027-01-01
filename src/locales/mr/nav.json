@@ -4,7 +4,6 @@
     "opinions": "चर्चा",
     "community": "समुदाय",
     "skills": "कौशल्ये",
-    "skillsAndCredentials": "कौशल्ये आणि प्रमाणपत्रे",
     "goals": "ध्येये",
     "dashboard": "डॅशबोर्ड",
     "myCourses": "माझे अभ्यासक्रम",
@@ -22,11 +21,14 @@
     "opportunities": "संधी",
     "planner": "नियोजन",
     "learn": "शिका",
-    "live": "लाइव्ह"
+    "live": "लाइव्ह",
+    "courses": "अभ्यासक्रम",
+    "credentials": "प्रमाणपत्रे",
+    "skillsAndCredentials": "कौशल्ये आणि प्रमाणपत्रे"
   },
   "more": {
     "title": "अधिक",
-    "subtitle": "तुमच्या सध्याच्या भूमिकेसाठी उपलब्ध असलेली सर्व ठिकाणे आणि साधने.",
+    "subtitle": "इथून उघडता येणारे बाकी सर्व काही.",
     "featured": "शोधा आणि समुदाय",
     "destinations": "इतर ठिकाणे",
     "accountAndTools": "खाते आणि साधने",
@@ -83,13 +85,6 @@
     "ended": "संपले",
     "cancelled": "रद्द केले"
   },
-  "mode": {
-    "ariaLabel": "सक्रिय मोड",
-    "learner": "विद्यार्थी",
-    "instructor": "शिक्षक",
-    "learnerHint": "विद्यार्थी मोड — अभ्यासक्रम घ्या आणि प्रमाणपत्रे मिळवा",
-    "instructorHint": "शिक्षक मोड — अभ्यासक्रम तयार करा आणि कामाचे पुनरावलोकन करा"
-  },
   "topbar": {
     "expandSidebar": "साइडबार विस्तृत करा",
     "collapseSidebar": "साइडबार संकुचित करा",
@@ -99,10 +94,6 @@
     "openSearch": "शोध उघडा",
     "searchPlaceholder": "कौशल्ये, अभ्यासक्रम, समुदाय गट शोधा…",
     "alpha": "अल्फा",
-    "instructorMode": "शिक्षक मोड",
-    "instructorModeHint": "तुम्ही शिक्षक मोडमध्ये आहात — तयार करत आणि पुनरावलोकन करत, शिकत नाही",
-    "guardian": "पालक",
-    "guardianHint": "पालक खाते — तुमच्या मुलांच्या शिक्षणावर देखरेख",
     "searchOrAsk": "शोधा किंवा काहीही विचारा"
   },
   "prerelease": {

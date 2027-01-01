@@ -4,7 +4,6 @@
     "opinions": "আলোচনা",
     "community": "কমিউনিটি",
     "skills": "দক্ষতা",
-    "skillsAndCredentials": "দক্ষতা ও সনদ",
     "goals": "লক্ষ্য",
     "dashboard": "ড্যাশবোর্ড",
     "myCourses": "আমার কোর্স",
@@ -22,11 +21,14 @@
     "opportunities": "সুযোগ",
     "planner": "পরিকল্পনা",
     "learn": "শিখুন",
-    "live": "লাইভ"
+    "live": "লাইভ",
+    "courses": "কোর্স",
+    "credentials": "সনদ",
+    "skillsAndCredentials": "দক্ষতা ও সনদ"
   },
   "more": {
     "title": "আরও",
-    "subtitle": "আপনার বর্তমান ভূমিকার জন্য উপলব্ধ সব বিভাগ ও টুল।",
+    "subtitle": "এখান থেকে আর যা যা খুলতে পারেন।",
     "featured": "অন্বেষণ ও কমিউনিটি",
     "destinations": "অন্যান্য বিভাগ",
     "accountAndTools": "অ্যাকাউন্ট ও টুলস",
@@ -83,13 +85,6 @@
     "ended": "সমাপ্ত",
     "cancelled": "বাতিল"
   },
-  "mode": {
-    "ariaLabel": "সক্রিয় মোড",
-    "learner": "শিক্ষার্থী",
-    "instructor": "প্রশিক্ষক",
-    "learnerHint": "শিক্ষার্থী মোড — কোর্স করুন ও ক্রেডেনশিয়াল অর্জন করুন",
-    "instructorHint": "প্রশিক্ষক মোড — কোর্স তৈরি করুন ও কাজ পর্যালোচনা করুন"
-  },
   "topbar": {
     "expandSidebar": "সাইডবার প্রসারিত করুন",
     "collapseSidebar": "সাইডবার সংকুচিত করুন",
@@ -99,10 +94,6 @@
     "openSearch": "অনুসন্ধান খুলুন",
     "searchPlaceholder": "দক্ষতা, কোর্স, কমিউনিটি গোষ্ঠী খুঁজুন…",
     "alpha": "আলফা",
-    "instructorMode": "প্রশিক্ষক মোড",
-    "instructorModeHint": "আপনি প্রশিক্ষক মোডে আছেন — তৈরি ও পর্যালোচনা করছেন, শিখছেন না",
-    "guardian": "অভিভাবক",
-    "guardianHint": "অভিভাবক অ্যাকাউন্ট — আপনার সন্তানদের শেখা তত্ত্বাবধান করছেন",
     "searchOrAsk": "খুঁজুন বা যেকোনো কিছু জিজ্ঞাসা করুন"
   },
   "prerelease": {

@@ -29,7 +29,6 @@ const {
   tier,
   onlyFavorites,
   onlyChanged,
-  roleLabel,
   bulkResettableChangedEntries,
   changedCount,
   lastResetUndo,
@@ -195,7 +194,6 @@ function openDedicatedPanel(entry: SettingEntry) {
           >
             {{ t('settings.hub.filterChanged', { count: changedCount }) }}
           </button>
-          <AppBadge variant="secondary">{{ t('settings.hub.roleBadge', { role: roleLabel }) }}</AppBadge>
         </div>
       </div>
 
@@ -412,7 +410,7 @@ function openDedicatedPanel(entry: SettingEntry) {
       </p>
       <div class="flex justify-end gap-2">
         <AppButton variant="ghost" size="sm" @click="pendingProtectedReset = null">
-          {{ t('common.cancel') }}
+          {{ t('common.actions.cancel') }}
         </AppButton>
         <AppButton
           variant="primary"

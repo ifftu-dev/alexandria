@@ -6,7 +6,7 @@ import { createDefaultIrlReviewConfig, createDefaultIrlRubricCriterion } from '@
 import { motionBackend } from './motionBackend'
 
 export function reviewBackend(theme: 'light' | 'dark', actor: string) {
-  const shell = motionBackend({ theme })
+  const shell = motionBackend({ theme, workspace: actor === 'learner' ? 'learn' : 'teach' })
   const capabilities = { role: actor === 'ta' ? 'teaching_assistant' : 'owner', can_review: true,
     can_manage_staff: actor !== 'ta', can_release_grades: actor !== 'ta', can_edit_course: actor !== 'ta' }
   const membership = { course_id: 'botany', course_title: 'Botany', owner_did: 'author', capabilities }
@@ -29,12 +29,13 @@ export function reviewBackend(theme: 'light' | 'dark', actor: string) {
       case 'course_staff_get_list': return { payload: { entries: [{ staff_did: 'ta', role: 'teaching_assistant', can_release_grades: false }] } }
       case 'list_settings': {
         const settings = await shell.invoke(command, args) as SettingEntry[]
-        const mode = settings.find(s => s.key === 'ui.active_mode')!
-        mode.current_value = sessionStorage.getItem('review-mode') ?? mode.default_value
-        mode.is_default = mode.current_value === mode.default_value
+        for (const entry of settings) {
+          const saved = sessionStorage.getItem(`review-${entry.key}`)
+          if (saved !== null) Object.assign(entry, { current_value: saved, is_default: false })
+        }
         return settings
       }
-      case 'set_setting': if (args?.key === 'ui.active_mode') sessionStorage.setItem('review-mode', String(args.value)); break
+      case 'set_setting': if (String(args?.key).startsWith('workspace.')) sessionStorage.setItem(`review-${String(args?.key)}`, String(args?.value)); break
       case 'instructor_inbox': return [{ kind: 'irl_submission', id: 'one', target_id: 'one', review_course_id: 'botany',
         title: 'Root photograph', subtitle: 'IRL Review', reviewer_did: reviewer, created_at: at }]
       case 'irl_staff_review': {

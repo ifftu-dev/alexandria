@@ -258,11 +258,7 @@
     "heading": "À propos de vous",
     "name": "Votre nom",
     "nameHint": "C’est ce que voient les autres. Vous pouvez le modifier à tout moment.",
-    "usernamePublic": "Ce nom public permet de vous trouver. Utilisez 3 à 32 caractères (a–z, 0–9 ou _).",
-    "also": "Je veux aussi",
-    "teach": "Enseigner",
-    "guide": "Accompagner un enfant",
-    "alwaysLearn": "Vous pouvez toujours apprendre. Vous pourrez modifier ces choix dans les paramètres."
+    "usernamePublic": "Ce nom public permet de vous trouver. Utilisez 3 à 32 caractères (a–z, 0–9 ou _)."
   },
   "look": {
     "heading": "À votre image",
@@ -325,5 +321,10 @@
   "lock": {
     "show": "Afficher le mot de passe",
     "hide": "Masquer le mot de passe"
+  },
+  "extras": {
+    "heading": "Que ferez-vous d’autre ici ?",
+    "lead": "Apprendre est toujours là. Chaque choix ajoute son propre menu, et vous pouvez changer d’avis à tout moment.",
+    "skip": "Passer"
   }
 }

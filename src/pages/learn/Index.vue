@@ -24,7 +24,7 @@ const tabs = computed(() => [
 
 <template>
   <div class="mx-auto w-full max-w-[1480px] space-y-4">
-    <HubHeader :title="t('nav.primary.learn')">
+    <HubHeader :title="t('nav.primary.courses')">
       <AppButton variant="ghost" size="sm" class="min-h-11" data-testid="learn-goals" @click="router.push('/goals')">{{ t('nav.primary.goals') }}</AppButton>
     </HubHeader>
     <AppTabs :model-value="tab" :tabs="tabs" variant="underline" id-prefix="learn" @update:model-value="select" />

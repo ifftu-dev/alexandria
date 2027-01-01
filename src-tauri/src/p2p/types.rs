@@ -300,4 +300,9 @@ pub enum P2pEvent {
         session: crate::profile::scope::ProfileSession,
         keys: Vec<String>,
     },
+    /// Another device accepted a pairing code made here.
+    DevicePaired {
+        session: crate::profile::scope::ProfileSession,
+        device: super::device_sync::PairedDevice,
+    },
 }

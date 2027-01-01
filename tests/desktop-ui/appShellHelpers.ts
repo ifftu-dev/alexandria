@@ -13,8 +13,10 @@ export type Theme = typeof THEMES[number]
 export interface ShellOptions {
   locale?: AppLocale
   instructor?: boolean
-  /** Open as a parent, in guardian mode (default: learner). */
+  /** Open as a parent, in Family (default: Learn). */
   guardian?: boolean
+  /** Every workspace added on this device (default: the open one). */
+  workspaces?: string[]
   theme?: Theme
   viewport?: { width: number, height: number }
   /** Whether this device is in the fixture's live tutoring call (default: only on call routes). */
@@ -52,11 +54,11 @@ async function expectShellPath(page: Page, path: string) {
 }
 
 /** Open `path` in the shell at `viewport`, in `theme`, and wait for the route to render. */
-export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, guardian = false, motion, persistSettings = false, chatEntry, homeLayout, started = false, covers = false, community, opportunities, applications, extra = '', call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
+export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, guardian = false, workspaces, motion, persistSettings = false, chatEntry, homeLayout, started = false, covers = false, community, opportunities, applications, extra = '', call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
   if (viewport) await page.setViewportSize(viewport)
   // The shell's default theme follows the OS when the profile mounts.
   await page.emulateMedia({ colorScheme: theme })
-  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&mode=${instructor ? 'instructor' : guardian ? 'guardian' : 'learner'}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}${persistSettings ? '&persistSettings=1' : ''}${chatEntry ? `&chatEntry=${chatEntry}` : ''}${homeLayout ? `&homeLayout=${homeLayout}` : ''}${started ? '&started' : ''}${covers ? '&covers' : ''}${community ? `&community=${community}` : ''}${opportunities ? `&opportunities=${opportunities}` : ''}${applications ? `&applications=${applications}` : ''}${extra}&path=${encodeURIComponent(path)}`)
+  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&workspace=${instructor ? 'teach' : guardian ? 'family' : 'learn'}${workspaces ? `&workspaces=${workspaces.join(',')}` : ''}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}${persistSettings ? '&persistSettings=1' : ''}${chatEntry ? `&chatEntry=${chatEntry}` : ''}${homeLayout ? `&homeLayout=${homeLayout}` : ''}${started ? '&started' : ''}${covers ? '&covers' : ''}${community ? `&community=${community}` : ''}${opportunities ? `&opportunities=${opportunities}` : ''}${applications ? `&applications=${applications}` : ''}${extra}&path=${encodeURIComponent(path)}`)
   await expectShellPath(page, path)
   await expect(page.getByRole('main').first()).toBeVisible()
   await expect.poll(() => page.locator('html').evaluate(el => el.classList.contains('dark'))).toBe(theme === 'dark')
@@ -77,8 +79,8 @@ export async function pickOption(option: Locator) {
 /** The app top bar: the shell's banner landmark. */
 export const appTopBar = (page: Page) => page.getByRole('banner')
 
-/** The desktop sidebar: the aside landmark holding the primary nav. */
-export const desktopSidebar = (page: Page) => page.locator('aside').filter({ has: page.getByRole('button', { name: 'Home', exact: true }) })
+/** The desktop sidebar: the aside landmark holding the workspaces. */
+export const desktopSidebar = (page: Page) => page.locator('aside').filter({ has: page.getByRole('navigation') }).first()
 
 /** The phone tab bar: the navigation landmark that always ends with the More tab. */
 export const tabBar = (page: Page) => page.getByRole('navigation').filter({ has: page.getByRole('button', { name: 'More', exact: true }) })

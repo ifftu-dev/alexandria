@@ -6,7 +6,7 @@
 //! - Grants (organisation grants, MCP assistant grants, guardian links),
 //!   secrets (mnemonics, vault passwords, API keys, pairing keys), and device
 //!   layouts (`ui.window_geometry`, `ui.sidebar_collapsed`,
-//!   `ui.sidebar_sections`, `ui.active_mode`) are strictly excluded at both
+//!   `ui.sidebar_sections`, `workspace.added`) are strictly excluded at both
 //!   export and restore time.
 //! - Account recovery (24-word BIP-39 recovery phrase) is completely separate
 //!   and never mixed into preference backups.
@@ -1503,11 +1503,9 @@ mod tests {
         assert!(backup_category_for_key(keys::WINDOW_GEOMETRY.key).is_err());
         assert!(backup_category_for_key(keys::UI_SIDEBAR_COLLAPSED.key).is_err());
         assert!(backup_category_for_key(keys::UI_SIDEBAR_SECTIONS.key).is_err());
-        assert!(backup_category_for_key(keys::UI_ACTIVE_MODE.key).is_err());
         assert!(backup_category_for_key("nav.mobile_tabs").is_err());
         assert!(backup_category_for_key("nav.desktop_layout").is_err());
         assert!(backup_category_for_key("nav.topbar_pinned").is_err());
-        assert!(backup_category_for_key("nav.landing_page").is_err());
         assert!(backup_category_for_key("classrooms.member_panel_default").is_err());
         assert!(backup_category_for_key("settings.view_tier").is_err());
         assert!(backup_category_for_key("learning.focus_mode").is_err());

@@ -1,6 +1,6 @@
 # 08 Adding, offering and removing
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/workspaces-spec.md
@@ -17,10 +17,14 @@ Spec: Decisions 7, 9, 10.
 
 ## Acceptance criteria
 
-- [ ] Test: accepting a co-teaching, panel or guardian invitation adds nothing by itself.
-- [ ] Test: after removal, a new submission still notifies and opens.
-- [ ] Test: remove then add restores the same colour, order, tabs and start page.
+- [x] Test: accepting a co-teaching, panel or guardian invitation adds nothing by itself.
+- [x] Test: after removal, a new submission still notifies and opens.
+- [x] Test: remove then add restores the same colour, order, tabs and start page.
 
 ## Pointers
 
 `set_account_roles` in `src-tauri/src/commands/identity.rs`, `src/composables/useAccountStatus.ts`.
+
+## Notes
+
+Accepting an invitation changes what a person may do and never the list of workspaces. Notifications do not read a workspace setting, which a Rust test enforces.

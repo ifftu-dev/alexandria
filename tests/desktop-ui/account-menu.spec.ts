@@ -100,7 +100,6 @@ for (const viewport of PHONES) {
       const bounds = (await box(m))!
       expect(bounds.width).toBeLessThanOrEqual(330)
       expect(bounds.left).toBeGreaterThanOrEqual(8)
-      await expect(m.getByRole('radiogroup', { name: /mode/i })).toBeVisible()
       const themes = m.getByRole('group', { name: 'Theme' })
       for (const name of ['Light', 'Dark', 'System']) {
         const button = themes.getByRole('button', { name })

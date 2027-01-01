@@ -6,28 +6,29 @@ import en from '@/locales/en'
 import { useArrival } from '@/composables/useArrival'
 import GuidedTour from '../GuidedTour.vue'
 
-type Mode = 'learner' | 'instructor' | 'guardian'
+type Mode = 'learn' | 'teach' | 'family' | 'hiring'
 const status = ref({ activation_state: 'active', roles: ['learner'] })
 const activeProfile = ref({ id: 'one', local_child: false })
 const isLockBlocked = ref(false)
 const seen = ref<string[] | null>([])
-const mode = ref<Mode>('learner')
-const availableModes = ref<Mode[]>(['learner'])
+const mode = ref<Mode>('learn')
+const availableModes = ref<Mode[]>(['learn'])
 const set = vi.fn()
 const route = reactive({ path: '/home' })
 const push = vi.fn((path: string) => { route.path = path; return Promise.resolve() })
 vi.mock('@/composables/useAccountStatus', () => ({ useAccountStatus: () => ({ status }) }))
 vi.mock('@/composables/useProfiles', () => ({ useProfiles: () => ({ activeProfile, isLockBlocked }), onProfileReady: () => () => {}, onProfileLocked: () => () => {} }))
 vi.mock('@/composables/useSettings', () => ({ useSetting: () => ({ ref: seen, set }) }))
-vi.mock('@/composables/useMode', () => ({ useMode: () => ({ mode: computed(() => mode.value), availableModes: computed(() => availableModes.value) }) }))
+vi.mock('@/composables/useAppearance', () => ({ accentFor: () => 'indigo' }))
+vi.mock('@/composables/useWorkspace', () => ({ useWorkspace: () => ({ current: computed(() => mode.value), isAdded: (id: Mode) => availableModes.value.includes(id), open: (id: Mode) => { mode.value = id } }) }))
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push }) }))
 
 // The controls each tour points at, as the shell renders them on desktop.
 const TARGETS = [
   ['data-testid', 'home-resume'], ['data-testid', 'home-widget-courses'], ['data-tour', 'nav-skills'],
-  ['data-tour', 'skill-graph'], ['data-tour', 'mode-switch'], ['data-tour', 'new'],
-  ['data-tour', 'nav-instructor-courses'], ['data-tour', 'nav-instructor-inbox'], ['data-tour', 'section-classrooms'],
-  ['data-tour', 'nav-guardian-children'], ['data-tab', 'planner'], ['data-tab', 'alerts'], ['class', 'topbar-search'],
+  ['data-tour', 'skill-graph'], ['data-tour', 'add-workspace'], ['data-tour', 'workspace-learn'], ['data-tour', 'new'],
+  ['data-tour', 'nav-instructor-courses'], ['data-tour', 'nav-instructor-inbox'], ['data-tour', 'nav-classrooms'],
+  ['data-tour', 'nav-guardian-children'], ['data-tour', 'nav-guardian-family'], ['data-tour', 'nav-guardian-alerts'], ['class', 'topbar-search'],
 ] as const
 function placeTargets(except: string[] = []) {
   document.querySelectorAll('[data-fixture-target]').forEach(el => el.remove())
@@ -82,8 +83,8 @@ beforeEach(() => {
   activeProfile.value = { id: 'one', local_child: false }
   isLockBlocked.value = false
   seen.value = []
-  mode.value = 'learner'
-  availableModes.value = ['learner']
+  mode.value = 'learn'
+  availableModes.value = ['learn']
   route.path = '/home'
   set.mockReset()
   set.mockResolvedValue(undefined)
@@ -103,9 +104,9 @@ it('waits for settings, then walks the learner through real controls and ends wi
   seen.value = []
   await settle()
   await accept()
-  expect(wrapper.text()).toContain('1 of 6')
+  expect(wrapper.text()).toContain('1 of 7')
   expect(title()).toBe('Pick up where you left off')
-  for (const next of ['Your courses', 'Skills and credentials', 'Your skill graph', 'Find anything']) {
+  for (const next of ['Your courses', 'Skills and credentials', 'Your skill graph', 'Do more here', 'Find anything']) {
     await click('Next')
     expect(title()).toBe(next)
   }
@@ -114,27 +115,27 @@ it('waits for settings, then walks the learner through real controls and ends wi
   expect(wrapper.text()).toContain('Nothing is backed up to a cloud')
   expect(wrapper.text()).not.toContain('Sentinel')
   await click('Got it')
-  expect(set).toHaveBeenCalledWith(['learner'])
+  expect(set).toHaveBeenCalledWith(['learn'])
   expect(wrapper.find('[data-testid="tour-concepts"]').exists()).toBe(false)
 })
 
-it('skips a stop whose control is not on screen and names the mode switch when there is one', async () => {
+it('skips a stop whose control is not on screen and points to adding a workspace', async () => {
   placeTargets(['home-resume'])
-  availableModes.value = ['learner', 'instructor']
+  availableModes.value = ['learn', 'teach']
   await render()
   await accept()
-  expect(wrapper.text()).toContain('1 of 5')
+  expect(wrapper.text()).toContain('1 of 6')
   expect(title()).toBe('Your courses')
   for (let i = 0; i < 3; i++) await click('Next')
-  expect(title()).toBe('Learning or teaching')
+  expect(title()).toBe('Do more here')
 })
 
-it('offers the instructor tour the first time Instructor mode opens, from its own home', async () => {
-  seen.value = ['learner']
-  availableModes.value = ['learner', 'instructor']
+it('offers Teach its tour the first time it opens, from its own home', async () => {
+  seen.value = ['learn']
+  availableModes.value = ['learn', 'teach']
   await render()
   expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
-  mode.value = 'instructor'
+  mode.value = 'teach'
   route.path = '/instructor'
   await settle()
   expect(offer().text()).toContain('courses, inbox and classes')
@@ -142,30 +143,30 @@ it('offers the instructor tour the first time Instructor mode opens, from its ow
   expect(title()).toBe('Start something new')
   expect(wrapper.text()).toContain('1 of 6')
   await click('Skip tour')
-  expect(set).toHaveBeenCalledWith(['learner', 'instructor'])
+  expect(set).toHaveBeenCalledWith(['learn', 'teach'])
 })
 
-it('starts immediately with missing controls and ends on a mode change', async () => {
-  seen.value = ['learner']
-  availableModes.value = ['learner', 'instructor']
-  placeTargets(['new', 'nav-instructor-courses', 'nav-instructor-inbox', 'section-classrooms'])
+it('starts immediately with missing controls and ends when another workspace opens', async () => {
+  seen.value = ['learn']
+  availableModes.value = ['learn', 'teach']
+  placeTargets(['new', 'nav-instructor-courses', 'nav-instructor-inbox', 'nav-classrooms'])
   await render()
-  mode.value = 'instructor'
+  mode.value = 'teach'
   route.path = '/instructor'
   await flushPromises()
   await wrapper.get('[data-testid="tour-offer-start"]').trigger('click')
   await flushPromises()
   expect(title()).toBe('Back to learning')
-  mode.value = 'learner'
+  mode.value = 'learn'
   route.path = '/home'
   await settle()
   expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
-  expect(set).toHaveBeenCalledWith(['learner', 'instructor'])
+  expect(set).toHaveBeenCalledWith(['learn', 'teach'])
 })
 
-it('runs the guardian tour with children, planner, alerts and the mode switch', async () => {
-  mode.value = 'guardian'
-  availableModes.value = ['learner', 'guardian']
+it('runs the Family tour with children, planner, alerts and the way back', async () => {
+  mode.value = 'family'
+  availableModes.value = ['learn', 'family']
   await render()
   await accept()
   await vi.advanceTimersToNextFrame()
@@ -176,7 +177,7 @@ it('runs the guardian tour with children, planner, alerts and the mode switch', 
     await click('Next')
     titles.push(title())
   }
-  expect(titles).toEqual(['My children', 'Family planner', 'Alerts', 'Your own learning'])
+  expect(titles).toEqual(['My children', 'Family planner', 'Alerts', 'Back to learning'])
 })
 
 it('moves with the arrow keys and closes on Escape', async () => {
@@ -191,11 +192,11 @@ it('moves with the arrow keys and closes on Escape', async () => {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
   await flushPromises()
   expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
-  expect(set).toHaveBeenCalledWith(['learner'])
+  expect(set).toHaveBeenCalledWith(['learn'])
 })
 
 it('replays from Help in the shell tour and does not rewrite a seen tour', async () => {
-  seen.value = ['learner']
+  seen.value = ['learn']
   await render()
   const help = mount(GuidedTour, {
     props: { manualOnly: true },
@@ -205,7 +206,7 @@ it('replays from Help in the shell tour and does not rewrite a seen tour', async
   await help.get('button').trigger('click')
   await settle()
   expect(help.find('[data-testid="tour-card"]').exists()).toBe(false)
-  expect(document.body.textContent).toContain('1 of 6')
+  expect(document.body.textContent).toContain('1 of 7')
   document.querySelector<HTMLElement>('[data-testid="tour-skip"]')!.click()
   await flushPromises()
   expect(document.querySelector('[data-testid="tour-card"]')).toBeNull()
@@ -235,7 +236,7 @@ it('closes on lock and blocks local children and pending profiles', async () => 
   status.value.activation_state = 'active'
   await settle()
   await accept()
-  expect(wrapper.text()).toContain('1 of 6')
+  expect(wrapper.text()).toContain('1 of 7')
   expect(set).not.toHaveBeenCalled()
 })
 
@@ -247,7 +248,7 @@ it('opens the first-login picker without navigating and remembers Skip', async (
   expect(set).not.toHaveBeenCalled()
   await wrapper.get('[data-testid="tour-dismiss"]').trigger('click')
   expect(wrapper.find('[data-testid="tour-chooser"]').exists()).toBe(false)
-  expect(set).toHaveBeenCalledWith(['learner'])
+  expect(set).toHaveBeenCalledWith(['learn'])
 })
 
 it('opens the tour chooser over the first Home without a second offer', async () => {
@@ -279,4 +280,14 @@ it('adds a late card without delaying or replacing the first visible stop', asyn
   expect(title()).toBe('Pick up where you left off')
   await click('Next')
   expect(title()).toBe('Skills and credentials')
+})
+
+it('has no tour to offer in Hiring', async () => {
+  seen.value = ['learn']
+  availableModes.value = ['learn', 'hiring']
+  await render()
+  mode.value = 'hiring'
+  route.path = '/interviews'
+  await settle()
+  expect(offer().exists()).toBe(false)
 })

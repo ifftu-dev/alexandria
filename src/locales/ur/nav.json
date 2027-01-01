@@ -4,7 +4,6 @@
     "opinions": "گفتگو",
     "community": "برادری",
     "skills": "مہارتیں",
-    "skillsAndCredentials": "مہارتیں اور اسناد",
     "goals": "اہداف",
     "dashboard": "ڈیش بورڈ",
     "myCourses": "میرے کورسز",
@@ -22,11 +21,14 @@
     "opportunities": "مواقع",
     "planner": "منصوبہ",
     "learn": "سیکھیں",
-    "live": "لائیو"
+    "live": "لائیو",
+    "courses": "کورسز",
+    "credentials": "اسناد",
+    "skillsAndCredentials": "مہارتیں اور اسناد"
   },
   "more": {
     "title": "مزید",
-    "subtitle": "آپ کے موجودہ کردار کے لیے دستیاب تمام حصے اور ٹولز۔",
+    "subtitle": "باقی سب جو آپ یہاں سے کھول سکتے ہیں۔",
     "featured": "دریافت اور برادری",
     "destinations": "دیگر حصے",
     "accountAndTools": "اکاؤنٹ اور ٹولز",
@@ -83,13 +85,6 @@
     "ended": "ختم",
     "cancelled": "منسوخ"
   },
-  "mode": {
-    "ariaLabel": "فعال موڈ",
-    "learner": "سیکھنے والا",
-    "instructor": "استاد",
-    "learnerHint": "سیکھنے والا موڈ — کورسز لیں اور اسناد کمائیں",
-    "instructorHint": "استاد موڈ — کورسز بنائیں اور کام کا جائزہ لیں"
-  },
   "topbar": {
     "expandSidebar": "سائیڈ بار پھیلائیں",
     "collapseSidebar": "سائیڈ بار سکیڑیں",
@@ -99,10 +94,6 @@
     "openSearch": "تلاش کھولیں",
     "searchPlaceholder": "مہارتیں، کورسز، برادری کے گروپ تلاش کریں…",
     "alpha": "الفا",
-    "instructorMode": "استاد موڈ",
-    "instructorModeHint": "آپ استاد موڈ میں ہیں — بنا رہے اور جائزہ لے رہے ہیں، سیکھ نہیں رہے",
-    "guardian": "سرپرست",
-    "guardianHint": "سرپرست اکاؤنٹ — اپنے بچوں کے سیکھنے کی نگرانی",
     "searchOrAsk": "تلاش کریں یا کچھ بھی پوچھیں"
   },
   "prerelease": {

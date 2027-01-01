@@ -528,8 +528,9 @@ pub(crate) fn keeps_synced_default(key: &str) -> bool {
                 | "home.section_order_mobile"
                 | "dashboard.widget_config_desktop"
                 | "dashboard.widget_config_mobile"
-                | "nav.landing_page_desktop"
-                | "nav.landing_page_mobile"
+                | "nav.start_pages_desktop"
+                | "nav.start_pages_mobile"
+                | "workspace.accents"
                 | "ui.home_card_layout_mobile"
                 | "ui.home_card_layout_desktop"
         )
@@ -673,13 +674,13 @@ mod tests {
         let layouts = [
             (
                 keys::NAV_DESKTOP_LAYOUT.key,
-                r#"{"learner":{"order":["goals","home"],"hidden":["skills"],"sections":["classrooms","tutoring","skill_graph"],"hiddenSections":["tutoring"]}}"#,
+                r#"{"learn":{"order":["goals","home"],"hidden":["skills"],"hideGraph":true}}"#,
             ),
             (
                 pins,
-                r#"{"learner":["goals","skills"],"instructor":["instructor-inbox"],"guardian":[]}"#,
+                r#"{"learn":["goals","skills"],"teach":["instructor-inbox"],"family":[]}"#,
             ),
-            (keys::NAV_LANDING_PAGE.key, "/goals"),
+            (keys::NAV_START_PAGES_DESKTOP.key, r#"{"learn":"/goals"}"#),
             (keys::UI_DENSITY.key, "compact"),
             (keys::UI_ACCENT.key, "violet"),
             (
@@ -687,18 +688,10 @@ mod tests {
                 r#"{"continue-learning":{"enabled":true,"order":1}}"#,
             ),
         ];
-        SettingsStore::set_raw_checked(conn, pins, r#"["goals"]"#, false, false).unwrap();
         for (key, value) in layouts {
             SettingsStore::set_raw_checked(conn, key, value, false, false).unwrap();
         }
-        for bad in [
-            r#"{"learner":"home"}"#,
-            r#"{"guardian":[null]}"#,
-            r#"{"invalid":[]}"#,
-            r#"{"learner":["a","b","c","d","e"]}"#,
-        ] {
-            assert!(SettingsStore::set_raw_checked(conn, pins, bad, false, false).is_err());
-        }
+        assert!(SettingsStore::set_raw_checked(conn, pins, r#"["goals"]"#, false, false).is_err());
         let entries = SettingsStore::list_all(conn).unwrap();
         for (key, value) in layouts {
             let row = entries.iter().find(|row| row.key == key).unwrap();

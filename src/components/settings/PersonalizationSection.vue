@@ -8,7 +8,9 @@ import { AppTabs } from '@/components/ui'
 import AppearancePanel from '@/components/settings/AppearancePanel.vue'
 import ChatEntryChoice from '@/components/settings/ChatEntryChoice.vue'
 import KeyboardGesturesSettingsPanel from '@/components/settings/KeyboardGesturesSettingsPanel.vue'
-import NavigationPersonalizationPanel from '@/components/settings/NavigationPersonalizationPanel.vue'
+import HubList from '@/components/hub/HubList.vue'
+import HubRow from '@/components/hub/HubRow.vue'
+import { ADD_WORKSPACE_ICON } from '@/workspaces/registry'
 import ProgressColorChoice from '@/components/settings/ProgressColorChoice.vue'
 import ReadingPanel from '@/components/settings/ReadingPanel.vue'
 import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
@@ -41,7 +43,9 @@ const tabs = computed(() => (['look', 'reading', 'home', 'navigation', 'shortcut
       </template>
       <template v-else-if="topic === 'navigation'">
         <ChatEntryChoice />
-        <NavigationPersonalizationPanel />
+        <HubList>
+          <HubRow to="/settings/workspaces" :title="t('settings.nav.sections.workspaces.label')" :detail="t('workspaces.settings.pointer')" :icon="ADD_WORKSPACE_ICON" data-testid="personalization-workspaces" />
+        </HubList>
       </template>
       <div v-else data-settings-group="input" class="scroll-mt-4"><KeyboardGesturesSettingsPanel /></div>
     </div>

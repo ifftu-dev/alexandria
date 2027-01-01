@@ -12,10 +12,12 @@ for (const width of [390, 1200]) {
           list_profiles: [profile], get_active_profile_id: profile.id, get_profile_session_token: 'session',
           get_profile: { ...profile, stake_address: 'stake-family' }, get_wallet_info: { stake_address: 'stake-family' },
           get_account_status: { roles: pending ? ['learner'] : ['learner','parent'], activation_state: pending ? 'pending_guardian' : 'active', is_minor: pending },
-          list_settings: [{ key: 'guardian.start_screen', current_value: 'planner', scope: 'sync', kind: 'string' }],
+          list_settings: [{ key: 'guardian.start_screen', current_value: 'planner', scope: 'sync', kind: 'string' },
+            { key: 'workspace.added', current_value: pending ? '[]' : '["family"]', scope: 'device', kind: 'json' },
+            { key: 'workspace.current', current_value: pending ? 'learn' : 'family', scope: 'device', kind: 'string' }],
           family_planner_week: week, get_profile_cleanup_required: false, 'plugin:event|listen': 1,
           p2p_status: { is_running: false, connected_peers: 0, listening_addresses: [] },
-          notifications_unread_count: 0, guardian_list_links: [], guardian_list_local_notebooks: [],
+          notifications_unread_count: 0, guardian_list_links: [], guardian_list_local_notebooks: [], guardian_list_requests: [], guardian_my_requests: [],
         }
         Object.assign(window, {
           __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },

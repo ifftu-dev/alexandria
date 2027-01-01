@@ -11,7 +11,7 @@ const presets = {
 
 for (const theme of THEMES) {
   test('selects and saves readable highlight colours in ' + theme + ' mode', async ({ page }) => {
-    await openShell(page, '/settings/personalization', {
+    await openShell(page, '/settings/workspaces/learn', {
       theme,
       viewport: theme === 'light' ? { width: 390, height: 844 } : { width: 1280, height: 800 },
       persistSettings: true,
@@ -28,6 +28,7 @@ for (const theme of THEMES) {
       await expect(swatchOf(option)).toHaveCSS('background-color', swatch)
       await pickOption(option)
       await expect(root).toHaveAttribute('data-accent', id)
+      await navigateShell(page, '/settings/personalization')
       for (const [name, filled] of [['Primary button', primary], ['Sample panel', panel]] as const) {
         await expect(filled).toHaveCSS(
           'background-color',
@@ -52,18 +53,19 @@ for (const theme of THEMES) {
         })
         expect(contrast, name + ' contrast for ' + id).toBeGreaterThanOrEqual(4.5)
       }
+      await navigateShell(page, '/settings/workspaces/learn')
     }
 
     await navigateShell(page, '/home')
     await expect(root).toHaveAttribute('data-accent', 'black')
-    await navigateShell(page, '/settings/personalization')
+    await navigateShell(page, '/settings/workspaces/learn')
     await pickOption(page.getByTestId('appearance-accent-lime'))
     await expect(root).toHaveAttribute('data-accent', 'lime')
 
     await page.reload()
     await expect(root).toHaveAttribute('data-accent', 'lime')
     await expect(page.getByTestId('appearance-accent-lime')).toBeChecked()
-    await page.getByTestId('appearance-reset-btn').click()
+    await page.getByTestId('nav-reset-btn').click()
     await expect(page.getByTestId('appearance-accent-indigo')).toBeChecked()
     await expect(root).not.toHaveAttribute('data-accent', /./)
   })

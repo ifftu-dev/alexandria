@@ -19,6 +19,7 @@ async function toGoals(page: Page, options: { year?: string, extras?: string[] }
   await page.getByRole('button', { name: 'Get started', exact: true }).click()
   await fillYou(page, options)
   await next(page)
+  await chooseWorkspaces(page, options.extras)
   await expect(page.getByRole('heading', { name: 'Make it yours' })).toBeVisible()
   await next(page)
   await expect(page.getByText("There's no automatic cloud backup.")).toBeVisible()
@@ -34,13 +35,20 @@ async function toGoals(page: Page, options: { year?: string, extras?: string[] }
 
 const next = (page: Page) => page.getByRole('button', { name: 'Continue', exact: true }).click()
 
-async function fillYou(page: Page, { year = '1994', extras = [], username = 'asha_rao' }: { year?: string, extras?: string[], username?: string } = {}) {
+/** Adds what was asked for beyond Learn, or skips. */
+async function chooseWorkspaces(page: Page, extras: string[] = []) {
+  await expect(page.getByRole('heading', { name: 'What else will you do here?' })).toBeVisible()
+  for (const extra of extras) await page.getByRole('checkbox', { name: extra }).click()
+  if (extras.length) await next(page)
+  else await page.getByRole('button', { name: 'Skip', exact: true }).click()
+}
+
+async function fillYou(page: Page, { year = '1994', username = 'asha_rao' }: { year?: string, username?: string } = {}) {
   await page.getByRole('textbox', { name: 'Your name' }).fill('Asha Rao')
   await page.getByRole('textbox', { name: 'Day', exact: true }).fill('08')
   await page.getByRole('textbox', { name: 'Month', exact: true }).fill('03')
   await page.getByRole('textbox', { name: 'Year', exact: true }).fill(year)
   await page.getByRole('textbox', { name: 'Username' }).fill(username)
-  for (const extra of extras) await page.getByRole('checkbox', { name: extra }).click()
 }
 
 async function fillPasswords(page: Page) {
@@ -307,12 +315,12 @@ test('stars arrive and twinkle, and hold still under reduced motion', async ({ p
   await expect(page.locator('.sf-peer').first()).toHaveCSS('animation-name', 'none')
 })
 
-test('setup has five steps and the goals step saves a suggested goal', async ({ page }) => {
+test('setup has six steps and the goals step saves a suggested goal', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 })
   await page.goto('/tests/desktop-ui/?screen=onboarding&theme=dark')
   await toGoals(page)
-  await expect(page.locator('.onb-progress i')).toHaveCount(5)
-  await expect(page.locator('.onb-progress')).toHaveText('Step 5 of 5')
+  await expect(page.locator('.onb-progress i')).toHaveCount(6)
+  await expect(page.locator('.onb-progress')).toHaveText('Step 6 of 6')
   await expect(page.getByRole('heading', { name: 'Where are you headed, and what do you already know?' })).toBeVisible()
   // The sky belongs to the welcome screen: no star sits behind a form.
   await expect(page.locator('.sf-peer:visible')).toHaveCount(0)
@@ -394,9 +402,9 @@ for (const size of sizes) {
 test('somebody who teaches and guides a child links the child inside setup', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('/tests/desktop-ui/?screen=onboarding&theme=dark')
-  await toGoals(page, { extras: ['Teach', 'Guide a child'] })
+  await toGoals(page, { extras: ['Teach', 'Family'] })
   expect(await callsTo(page, 'create_profile')).toEqual([expect.objectContaining({ roles: ['learner', 'instructor', 'parent'] })])
-  await expect(page.locator('.onb-progress')).toHaveText('Step 5 of 6')
+  await expect(page.locator('.onb-progress')).toHaveText('Step 6 of 7')
   await page.getByRole('button', { name: 'Skip for now' }).click()
   await expect(page.getByRole('heading', { name: 'Link your child' })).toBeVisible()
   await expect(page.getByText("Your child's activation screen shows an invite code.")).toBeVisible()
@@ -416,6 +424,7 @@ for (const size of sizes) {
     await page.getByRole('button', { name: 'I have a recovery phrase', exact: true }).click()
     await fillYou(page)
     await next(page)
+    await chooseWorkspaces(page)
     await page.getByRole('button', { name: 'Skip for now' }).click()
     await expect(page.getByRole('heading', { name: 'Restore a wallet' })).toBeVisible()
     await expect(page.getByText("There's no automatic cloud backup.")).toBeVisible()
@@ -434,8 +443,8 @@ for (const size of sizes) {
     await expect(page.locator('.ogs')).toBeVisible()
     expect(await callsTo(page, 'restore_profile_with_mnemonic')).toEqual([expect.objectContaining({ username: 'asha_rao', displayName: 'Asha Rao', mnemonic: PHRASE, roles: ['learner'], birthdate: '1994-03-08' })])
     expect(await callsTo(page, 'create_profile')).toEqual([])
-    // Restoring shows no new words, so there are four steps.
-    await expect(page.locator('.onb-progress')).toHaveText('Step 4 of 4')
+    // Restoring shows no new words, so there are five steps.
+    await expect(page.locator('.onb-progress')).toHaveText('Step 5 of 5')
     await page.getByRole('button', { name: 'Skip for now' }).click()
     await expectLanding(page, '/home')
   })
@@ -470,6 +479,7 @@ test('a username is suggested from the first name, stays editable, and a taken o
   await name.fill('Someone Else')
   await expect(username).toHaveValue('asha_rao')
   await next(page)
+  await chooseWorkspaces(page)
   await expect(page.getByRole('heading', { name: 'Make it yours' })).toBeVisible()
 })
 
@@ -478,6 +488,7 @@ test('a username found taken after its step was left still stops setup', async (
   await page.getByRole('button', { name: 'Get started', exact: true }).click()
   await fillYou(page, { username: 'taken_name' })
   await next(page)
+  await chooseWorkspaces(page)
   await next(page)
   await fillPasswords(page)
   await expect.poll(async () => (await callsTo(page, 'check_username_availability')).map((args) => args.username)).toContain('taken_name')

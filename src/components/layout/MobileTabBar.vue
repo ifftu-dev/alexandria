@@ -6,19 +6,19 @@ import { useChatAvailability } from '@/composables/useChatAvailability'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
 import { useSetting } from '@/composables/useSettings'
-import { useNavigationLayout, type NavDestination } from '@/composables/useNavigationLayout'
+import { isDestinationActive, tabWorkspace, useNavigationLayout, type NavTab } from '@/composables/useNavigationLayout'
 
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const haptics = useHaptics()
-const { mobileTabs, askTab } = useNavigationLayout()
+const { mobileTabs, askTab, open } = useNavigationLayout()
 const chat = useChat()
 const { restricted: chatRestricted } = useChatAvailability()
 
 // The raised Ask tab sits in the middle of the bar (Home, Learn, Ask, Live,
 // More), so it is in reach of either thumb.
-type BarItem = { kind: 'tab', tab: NavDestination } | { kind: 'ask' }
+type BarItem = { kind: 'tab', tab: NavTab } | { kind: 'ask' }
 const items = computed<BarItem[]>(() => {
   const tabs: BarItem[] = mobileTabs.value.map((tab) => ({ kind: 'tab', tab }))
   if (!askTab.value) return tabs
@@ -33,42 +33,15 @@ function openAsk() {
 }
 const guardianStartScreen = useSetting<string>('guardian.start_screen')
 
-function effectiveGuardianTab(): string {
-  const q = route.query.tab
-  if (typeof q === 'string' && q) return q
-  return guardianStartScreen.ref.value === 'planner' ? 'planner' : 'notebooks'
-}
+const isActive = (tab: NavTab) => isDestinationActive(
+  tab, route, mobileTabs.value, guardianStartScreen.ref.value === 'planner' ? 'planner' : 'notebooks',
+)
 
-const under = (path: string) => route.path === path || route.path.startsWith(`${path}/`)
-
-function isActive(tab: NavDestination): boolean {
-  const [basePath, queryPart] = tab.path.split('?')
-  if (basePath === '/guardian') {
-    if (route.path === '/guardian') {
-      const expectedTab = queryPart ? new URLSearchParams(queryPart).get('tab') : 'notebooks'
-      return effectiveGuardianTab() === expectedTab
-    }
-    // Child detail pages highlight the Children tab.
-    if (route.path.startsWith('/guardian/child/')) {
-      return tab.id === 'guardian-children'
-    }
-    return false
-  }
-  if (queryPart) {
-    const expectedTab = new URLSearchParams(queryPart).get('tab')
-    return route.path === basePath && route.query.tab === expectedTab
-  }
-  // A tab also stands for the sections it includes, unless one has its own tab.
-  const included = tab.alsoActiveOn?.find((path) => under(path))
-  if (included) return !mobileTabs.value.some((item) => item.path === included)
-  if (tab.path === '/instructor/inbox' && route.path.startsWith('/instructor/review/')) return true
-  if (tab.path === '/instructor') return route.path === '/instructor'
-  return under(basePath!)
-}
-
-function navigate(path: string, tab: NavDestination) {
+function navigate(path: string, tab: NavTab) {
   // A selection tick only when the tab actually changes.
   if (!isActive(tab)) void haptics.tabChanged()
+  const workspace = tabWorkspace(tab.id)
+  if (workspace) open(workspace)
   void router.push(path)
 }
 </script>

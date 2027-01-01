@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useLocalApi } from '@/composables/useLocalApi'
-import { useMode } from '@/composables/useMode'
+import { useAccountStatus } from '@/composables/useAccountStatus'
+import { useWorkspace } from '@/composables/useWorkspace'
 import { AppBadge, AppButton, EmptyState } from '@/components/ui'
 import type { FullReputationAssertion, ReputationQuery } from '@/types'
 
@@ -9,8 +10,8 @@ const { invoke } = useLocalApi()
 
 const assertions = ref<FullReputationAssertion[]>([])
 const loading = ref(true)
-const { isInstructorMode } = useMode()
-const activeTab = ref<'instructor' | 'learner'>(isInstructorMode.value ? 'instructor' : 'learner')
+const { isInstructor } = useAccountStatus()
+const activeTab = ref<'instructor' | 'learner'>(useWorkspace().current.value === 'teach' ? 'instructor' : 'learner')
 
 const loadFailed = ref(false)
 onMounted(load)
@@ -119,7 +120,7 @@ function formatConfidence(n: number): string {
         :description="activeTab === 'instructor' ? $t('dashboard.reputation.empty.instructorBody') : $t('dashboard.reputation.empty.learnerBody')"
       >
         <template #action>
-          <AppButton v-if="activeTab === 'instructor' && isInstructorMode" @click="$router.push('/instructor/courses')">
+          <AppButton v-if="activeTab === 'instructor' && isInstructor" @click="$router.push('/instructor/courses')">
             {{ $t('nav.primary.myCourses') }}
           </AppButton>
           <AppButton v-else @click="$router.push('/courses')">{{ $t('courses.dashboard.browseCourses') }}</AppButton>

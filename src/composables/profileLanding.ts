@@ -1,38 +1,21 @@
 import { getProfileSessionToken } from './profileSession'
 import { useAccountStatus } from './useAccountStatus'
-import { useMode } from './useMode'
+import { useNavigationLayout } from './useNavigationLayout'
 import { useSettings } from './useSettings'
-import { configuredLandingPage, isLandingPermitted, type NavSurfaceRole } from './useNavigationLayout'
 
+/** Where a profile opens: the start page of the workspace it was last in. */
 export async function profileLanding(): Promise<string | null> {
   const session = getProfileSessionToken()
   const account = useAccountStatus()
-  const modeApi = useMode()
-  const status = account.status.value ?? await account.refreshAccountStatus()
   const settings = useSettings()
 
   let path = '/home'
   try {
+    const status = account.status.value ?? await account.refreshAccountStatus()
     if (!settings.ready.value) await settings.refresh()
-    const role: NavSurfaceRole = modeApi.mode?.value
-      ?? (modeApi.isInstructorMode.value
-        ? 'instructor'
-        : account.isParent.value
-          ? 'guardian'
-          : 'learner')
-
-    const configured = configuredLandingPage()
-    if (configured !== 'auto' && isLandingPermitted(configured, role, account.isInstructor.value)) {
-      path = configured
-    } else if (role === 'instructor') {
-      path = account.isInstructor.value ? '/instructor' : '/instructor/courses'
-    } else if (
-      role === 'guardian'
-      && status?.activation_state === 'active'
-      && !status.reopen_after_activation
-      && account.isParent.value
-    ) {
-      path = '/guardian'
+    if (status?.activation_state === 'active' && !status.reopen_after_activation) {
+      const { current, startPath } = useNavigationLayout()
+      path = startPath(current.value)
     }
   } catch {
     /* An unavailable preference falls back to the normal home. */

@@ -4,7 +4,7 @@ import type { SettingEntry } from '@/composables/useSettings'
 // Keep OS-level UI out of the walkthrough. All course, attempt, staff and
 // grading responses come from the profile associated with this webview.
 export function reviewNativeBackend(dispatch: (name: string, args: unknown) => Promise<unknown>) {
-  const shell = motionBackend()
+  const shell = motionBackend({ workspaces: ['teach'] })
   const native = new Set([
     'get_account_status', 'get_profile', 'get_wallet_info', 'get_course', 'list_courses', 'list_chapters', 'list_elements', 'get_course_completion_policy',
     'studio_get_course', 'studio_save_course', 'studio_list_drafts', 'studio_list_lesson_feedback',
@@ -22,12 +22,13 @@ export function reviewNativeBackend(dispatch: (name: string, args: unknown) => P
     if (name === 'plugin:fs|read_file') return Array.from(atob(sessionStorage.getItem('sample-png')!), char => char.charCodeAt(0))
     if (name === 'list_settings') {
       const settings = await shell.invoke(name, args) as SettingEntry[]
-      const mode = settings.find(entry => entry.key === 'ui.active_mode')!
-      mode.current_value = sessionStorage.getItem('review-mode') ?? mode.default_value
-      mode.is_default = mode.current_value === mode.default_value
+      for (const entry of settings) {
+        const saved = sessionStorage.getItem(`review-${entry.key}`)
+        if (saved !== null) Object.assign(entry, { current_value: saved, is_default: false })
+      }
       return settings
     }
-    if (name === 'set_setting' && args.key === 'ui.active_mode') sessionStorage.setItem('review-mode', String(args.value))
+    if (name === 'set_setting' && String(args.key).startsWith('workspace.')) sessionStorage.setItem(`review-${String(args.key)}`, String(args.value))
     // The bundle is installed before the walkthrough, so no native download dialog is needed.
     if (name === 'plugin_ensure_installed') return Boolean(await dispatch('plugin_resolve', args))
     return shell.invoke(name, args)

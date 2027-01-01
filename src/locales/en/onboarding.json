@@ -258,11 +258,7 @@
     "heading": "About you",
     "name": "Your name",
     "nameHint": "What others see. You can change it any time.",
-    "usernamePublic": "Public. This is how people find you. 3–32 lowercase letters, numbers or underscores.",
-    "also": "I also want to",
-    "teach": "Teach",
-    "guide": "Guide a child",
-    "alwaysLearn": "Learning is always on. You can change these later in Settings."
+    "usernamePublic": "Public. This is how people find you. 3–32 lowercase letters, numbers or underscores."
   },
   "look": {
     "heading": "Make it yours",
@@ -325,5 +321,10 @@
   "lock": {
     "show": "Show password",
     "hide": "Hide password"
+  },
+  "extras": {
+    "heading": "What else will you do here?",
+    "lead": "Learning is always here. Each of these adds its own menu, and you can change this any time.",
+    "skip": "Skip"
   }
 }

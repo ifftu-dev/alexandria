@@ -145,7 +145,7 @@ test('the floating phone bar clears the gesture area and preserves the selection
 test('the raised Ask tab is the default phone chat entry and Goals moves to More', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE })
   const bar = tabBar(page)
-  await expect(bar.getByRole('button')).toHaveText(['Home', 'Learn', 'Ask', 'Live', 'More'])
+  await expect(bar.getByRole('button')).toHaveText(['Home', 'Courses', 'Ask', 'Live', 'More'])
   await expect(page.getByTestId('chat-fab')).toHaveCount(0)
   const ask = page.getByTestId('mobile-tab-ask')
   expect((await box(ask))!.height).toBeGreaterThanOrEqual(44)
@@ -156,12 +156,12 @@ test('the raised Ask tab is the default phone chat entry and Goals moves to More
   await expect(page.getByTestId('more-card-goals')).toBeVisible()
 })
 
-test('the Ask tab is the learner bar only; an instructor bar keeps its places and gets the floating button', async ({ page }) => {
+test('the Ask tab is in the Learn bar only; the Teach bar starts with Learn and gets the floating button', async ({ page }) => {
   await openShell(page, '/instructor', { viewport: PHONE, instructor: true })
   await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
   await expect(tabBar(page).getByTestId('mobile-tab-more')).toBeVisible()
-  // The instructor default bar, as before the Ask tab: three places and More.
-  await expect(tabBar(page).getByRole('button')).toHaveCount(4)
+  // The way back to Learn comes first, then three places and More.
+  await expect(tabBar(page).getByRole('button')).toHaveText(['Learn', 'Dashboard', 'Courses', 'Inbox', 'More'])
   const fab = page.getByTestId('chat-fab')
   await expect(fab).toBeVisible()
   await fab.click()
@@ -171,7 +171,7 @@ test('the Ask tab is the learner bar only; an instructor bar keeps its places an
 test('chat inside search shows a search-or-ask field that can open chat', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE, chatEntry: 'search' })
   await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
-  await expect(tabBar(page).getByRole('button')).toHaveText(['Home', 'Learn', 'Goals', 'Live', 'More'])
+  await expect(tabBar(page).getByRole('button')).toHaveText(['Home', 'Courses', 'Goals', 'Live', 'More'])
   const field = page.getByTestId('phone-search-ask')
   await expect(field).toHaveText('Search or ask anything')
   await field.click()
@@ -235,7 +235,7 @@ for (const [platform, width] of [['ios', 390], ['android', 320]] as const) {
       await page.getByTestId(`home-open-${section}`).click()
       await expect(page.locator(`#learn-tab-${section}`)).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByTestId('mobile-tab-learn')).toHaveAttribute('aria-current', 'page')
-      await expect(appTopBar(page).getByRole('heading', { name: 'Learn', exact: true })).toBeVisible()
+      await expect(appTopBar(page).getByRole('heading', { name: 'Courses', exact: true })).toBeVisible()
       await page.getByTestId('mobile-tab-home').click()
     }
   })
@@ -248,8 +248,8 @@ for (const [platform, width, theme] of [['ios', 390, 'light'], ['android', 360, 
       extra: `&platform=${platform}&resume`,
     })
     const tab = (id: string) => page.getByTestId(`mobile-tab-${id}`)
-    const capture = async (id: string) => {
-      await expect(appTopBar(page).getByRole('heading', { level: 1 })).toHaveText(new RegExp(`^${id}$`, 'i'))
+    const capture = async (id: string, title = id) => {
+      await expect(appTopBar(page).getByRole('heading', { level: 1 })).toHaveText(new RegExp(`^${title}$`, 'i'))
       await expect(tab(id)).toHaveAttribute('aria-current', 'page')
       await expect(tabBar(page).locator('[aria-current="page"]')).toHaveCount(1)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
@@ -259,7 +259,7 @@ for (const [platform, width, theme] of [['ios', 390, 'light'], ['android', 360, 
     await capture('home')
     await tab('learn').click()
     await expect(page.getByTestId('learn-resume')).toBeVisible()
-    await capture('learn')
+    await capture('learn', 'courses')
     await page.locator('#learn-tab-tutorials').click()
     await tab('ask').click()
     const close = page.getByRole('button', { name: 'Close chat' })

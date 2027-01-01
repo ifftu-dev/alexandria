@@ -5,7 +5,7 @@
 //! connected peers, and publishing gossip messages.
 
 use crate::profile::scope::ProfileState as State;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::crypto::wallet;
 use crate::db::executor::DatabaseWorkload;
@@ -346,6 +346,11 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
                                     &session,
                                     &recorded,
                                 );
+                            }
+                            crate::p2p::types::P2pEvent::DevicePaired { session, device } => {
+                                if operations_for_sync.admit(&session).is_ok() {
+                                    let _ = app_for_guardian.emit("device-paired", &device);
+                                }
                             }
                             crate::p2p::types::P2pEvent::SettingsSynced { session, keys } => {
                                 // A paired device changed these settings here.

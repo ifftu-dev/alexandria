@@ -12,7 +12,7 @@ type Theme = typeof THEMES[number]
 async function open(page: Page, path: string, device: Device, theme: Theme) {
   await page.setViewportSize(DEVICES[device])
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=en&theme=${theme}&mode=instructor&call=off&instructorScreens&path=${encodeURIComponent(path)}`)
+  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=en&theme=${theme}&workspace=teach&call=off&instructorScreens&path=${encodeURIComponent(path)}`)
   await expect(page.getByRole('main').first()).toBeVisible({ timeout: 25_000 })
   await expect.poll(() => page.locator('html').evaluate(el => el.classList.contains('dark'))).toBe(theme === 'dark')
 }

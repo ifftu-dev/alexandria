@@ -176,7 +176,7 @@ function paintsOnTop(element: HTMLElement | SVGElement) {
 }
 
 test('onboarding: the "@" before the username field shows, below and under the strip', async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 360 })
+  await page.setViewportSize({ width: 900, height: 240 })
   await openUsernameStep(page)
   const at = page.getByText('@', { exact: true })
   const field = page.locator('input[maxlength="32"]')
@@ -220,6 +220,8 @@ test('onboarding: every later step keeps its controls above the strip, and the m
   await page.getByRole('textbox', { name: 'Day', exact: true }).focus()
   await page.keyboard.type('15031990')
   await page.getByRole('textbox', { name: 'Username' }).fill('asha_rao')
+  await next.click()
+  expect(await clear('What else will you do here?')).toBeGreaterThan(0)
   await next.click()
   expect(await clear('Make it yours')).toBeGreaterThan(0)
   await next.click()

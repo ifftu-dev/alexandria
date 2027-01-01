@@ -1,0 +1,65 @@
+{
+  "title": "工作区",
+  "menuLabel": "工作区和菜单",
+  "add": "添加工作区",
+  "addDesc": "教学、陪伴孩子或招聘",
+  "addNamed": "添加“{name}”",
+  "waiting": "没有待处理 | {count} 项待处理 | {count} 项待处理",
+  "changeFailed": "未能保存此更改，请重试。",
+  "learn": {
+    "name": "学习",
+    "desc": "课程、直播、目标、技能和凭证"
+  },
+  "teach": {
+    "name": "教学",
+    "desc": "制作课程、开设班级并批阅作业"
+  },
+  "family": {
+    "name": "家庭",
+    "desc": "关注孩子的学习并安排一周计划"
+  },
+  "hiring": {
+    "name": "招聘",
+    "desc": "进行面试并评估候选人"
+  },
+  "offer": {
+    "title": "将“{name}”保留在菜单中？",
+    "body": "此页面属于“{name}”。不添加也可以使用。",
+    "decline": "不用了"
+  },
+  "unavailable": {
+    "title": "此页面属于“{name}”",
+    "author": "添加“{name}”后即可在此制作课程和教程。",
+    "teach": "添加“{name}”后即可在此批阅作业和开设班级。",
+    "family": "添加“{name}”后即可在此关联孩子并关注其学习。"
+  },
+  "pending": {
+    "submissions": "没有待批阅的作业 | {count} 份作业待批阅 | {count} 份作业待批阅",
+    "joinRequests": "没有加入班级的申请 | {count} 个加入班级的申请 | {count} 个加入班级的申请",
+    "childRequests": "孩子没有发来请求 | 孩子发来 {count} 个请求 | 孩子发来 {count} 个请求",
+    "interviews": "没有进行中的面试 | {count} 场面试进行中 | {count} 场面试进行中"
+  },
+  "settings": {
+    "intro": "添加你需要的工作区。移除后，你的内容仍会保留。",
+    "note": "每台设备可以有不同的工作区。它们的颜色和菜单会同步到你的所有设备。",
+    "customize": "自定义",
+    "customizeNamed": "自定义“{name}”",
+    "alwaysOn": "始终开启",
+    "back": "所有工作区",
+    "pointer": "每个工作区的菜单、标签页和启动页",
+    "highlightPointer": "每个工作区都有自己的颜色，可在“工作区”中设置"
+  },
+  "remove": {
+    "title": "从此设备移除“{name}”？",
+    "confirm": "移除",
+    "open": "打开",
+    "teach": "你仍会收到新作业的通知。你的课程、班级和草稿都会保留，学员可以继续使用。",
+    "family": "孩子需要你时，你仍会收到通知。已关联的孩子和家庭计划都会保留。",
+    "hiring": "你仍会收到面试通知，并可从通知中打开。所有面试都会保留。"
+  },
+  "pairing": {
+    "title": "也在这里添加你的工作区？",
+    "body": "你的另一台设备有这些工作区。请选择要在此设备上使用的。以后的更改只影响进行更改的设备。",
+    "confirm": "完成"
+  }
+}

@@ -1,6 +1,6 @@
 # 07 Hiring becomes a workspace
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/workspaces-spec.md
@@ -15,9 +15,9 @@ Spec: Solution; decision 7.
 
 ## Acceptance criteria
 
-- [ ] Test: a person with Hiring and no instructor role can run an interview they are entitled to run.
-- [ ] Test: a candidate and a panelist complete their part with Learn alone.
-- [ ] Teach no longer shows interviews.
+- [x] Test: a person with Hiring and no instructor role can run an interview they are entitled to run.
+- [x] Test: a candidate and a panelist complete their part with Learn alone.
+- [x] Teach no longer shows interviews.
 
 ## Pointers
 
