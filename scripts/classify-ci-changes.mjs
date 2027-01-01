@@ -140,6 +140,13 @@ function isReleaseInput(path) {
       ".github/workflows/ci.yml",
       ".github/workflows/desktop-shared.yml",
       ".github/workflows/mobile-shared.yml",
+      ".github/workflows/plugin-screens.yml",
+      // Versions and digests that the release tests check.
+      "Cargo.lock",
+      "crates/tauri-plugin-mobile-push/ios/Package.swift",
+      "docs/deeplink/well-known/assetlinks.json",
+      "patches/ffmpeg-sys-next/build.rs",
+      "src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties",
       "package-lock.json",
       "package.json",
       "src-tauri/Cargo.toml",
