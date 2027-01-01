@@ -19,3 +19,4 @@ Status values:
 | [0008](0008-hosted-organisation-issued-credentials.md) | The hosted service issues organisation-signed credentials under the organisation's domain-listed key | implemented | 2026-11-16 |
 | [0009](0009-hosted-attempts-issuer-holds-answers.md) | For a hosted attempt the issuer holds the answers and computes the outcome; the device contributes integrity evidence only | implemented | 2026-11-20 |
 | [0010](0010-did-peer-4-four-key-identity.md) | Identities are immutable four-key DIF `did:peer:4` commitments; legacy `did:key` is rejected | implemented | 2026-12-12 |
+| [0011](0011-workspaces-are-views.md) | Workspaces change what people see, never what they may do | active | 2027-01-01 |

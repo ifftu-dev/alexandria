@@ -60,20 +60,25 @@ Open work, tracked as described in [agents/issue-tracker.md](agents/issue-tracke
 | Doc | What it covers |
 |---|---|
 | [ai-chat-spec.md](ai-chat-spec.md) | AI chat and tutoring |
+| [app-size-and-background-spec.md](app-size-and-background-spec.md) | Demo videos that download when played, features that rest when unused, and size limits in CI, with [tickets](app-size-and-background/) |
 | [assessment-hardening-spec.md](assessment-hardening-spec.md) | Answer custody, hosted item banks and attempts, the companion level, probes against a fixed clock, with [tickets](assessment-hardening/) |
+| [copying-checks-spec.md](copying-checks-spec.md) | Licences and sources for courses, matching passages in courses and submissions, and reports |
 | [course-access-spec.md](course-access-spec.md) | Private courses for organisations, co-instructors and teaching assistants, and sharing public courses within limits each learner sets |
 | [credential-trust-spec.md](credential-trust-spec.md) | Checkable attestation evidence, provenance-based scoring and organisation-issued credentials |
 | [interviews-visual-pass-spec.md](interviews-visual-pass-spec.md) | One call layout for interviewers, panelists, candidates and tutoring on desktop and phone, a lobby, the scorecard and the candidate's Interviews page |
 | [learning-standards-spec.md](learning-standards-spec.md) | Playing SCORM and cmi5 packages, xAPI learning records and the hosted record store, with [tickets](learning-standards/) |
 | [personhood-trust-proposal.md](personhood-trust-proposal.md) | Personhood issuer trust and account binding |
 | [phone-chrome-spec.md](phone-chrome-spec.md) | Smaller app bars on phones, a reading mode in lessons, resuming where you stopped |
+| [plugin-store-spec.md](plugin-store-spec.md) | A free store of reviewed community plugins |
 | [relay-transport-hint-spec.md](relay-transport-hint-spec.md) | Which transports each relay in the network profile serves, so the app, relays and monitoring dial only those, with [tickets](relay-transport-hint/) |
+| [research-and-peer-review-spec.md](research-and-peer-review-spec.md) | Publishing papers, named journals with public reviews, and reviewing papers hosted elsewhere, free for everyone |
 | [search-history-spec.md](search-history-spec.md) | Remembering past searches on this device, with removal one by one or all at once |
 | [sentinel-federation.md](sentinel-federation.md) | Federated Sentinel threat model and privacy budget |
 | [sentinel-trust-profiles-spec.md](sentinel-trust-profiles-spec.md) | Sentinel trust profiles, verification rungs and measured signals, with [tickets](sentinel-trust-profiles/) |
 | [talent-opportunities-spec.md](talent-opportunities-spec.md) | The candidate's side of hiring: opportunity links and goals, applying and sharing, messages and feedback, app-only interviews, the candidate's own transcript, replay and learning plan |
 | [small-models-spec.md](small-models-spec.md) | On-device search, cheaper job-description reading in Cloud, cached tutor replies and author-time drafts in Studio |
 | [window-drag-regions-spec.md](window-drag-regions-spec.md) | One strip at the top of the window is the only place it drags from, on every screen |
+| [workspaces-spec.md](workspaces-spec.md) | Learn for everyone, with Teach, Family and Hiring as built-in workspaces people add, with [tickets](workspaces/) |
 | [upstream/](upstream/) | Bug reports drafted for upstream crates, not yet filed |
 
 ## Research
