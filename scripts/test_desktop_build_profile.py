@@ -52,7 +52,7 @@ class DesktopBuildProfileTests(unittest.TestCase):
                 job = by_name[name]
                 self.assertIn(f'scripts/build-cli-sidecar.sh {triple}\n', job)
                 args = re.findall(r'^\s+args: (.*)$', job, flags=re.M)
-                self.assertEqual(len(args), 2)
+                self.assertEqual(len(args), 1)
                 for line in args:
                     self.assertIn(f'--target {triple} ', line)
                 bundles = re.findall(r'/mnt/target/(\S*)release/bundle/', job)
