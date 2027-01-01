@@ -531,7 +531,10 @@ impl AppState {
         // them first lets each record itself as cancelled.
         self.ai_chat.cancel_all();
         #[cfg(all(desktop, unix))]
-        commands::studio_mcp::remove_connection_files(&self.app_data_dir);
+        {
+            commands::studio_mcp::close(self).await;
+            commands::studio_mcp::remove_connection_files(&self.app_data_dir);
+        }
         // Revoke active-profile access immediately, but retain the path needed
         // to purge plaintext asset-protocol material after native media users
         // have stopped.
@@ -1730,8 +1733,10 @@ pub fn run() {
             // events. After `manage`: a tap handler reaches the profile's
             // database through the managed state.
             notifications::install(&app.handle().clone());
+            // Grants live only in memory, so earlier runs' connection files
+            // and sockets are unusable. Nothing listens until a grant.
             #[cfg(all(desktop, unix))]
-            commands::studio_mcp::start(app.handle().clone());
+            commands::studio_mcp::remove_connection_files(&app_dir);
             diag::log("app setup complete — webview should be loading");
 
             // macOS: WKWebView ships with WKPreferences' `fullScreenEnabled`
