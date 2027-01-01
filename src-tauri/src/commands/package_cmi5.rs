@@ -163,6 +163,21 @@ fn open_unit_window<D: PackageDb + Send + Sync + 'static>(
         })
         .build()
         .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    {
+        let dev_server = crate::webkit_network::dev_server(app);
+        window
+            .with_webview(move |webview| {
+                // SAFETY: the webview is live for the length of this callback,
+                // which runs on the main thread.
+                unsafe {
+                    let webview = &*(webview.inner() as *const objc2::runtime::AnyObject);
+                    crate::media_delegate::install(webview);
+                    crate::webkit_network::limit(webview, dev_server.as_ref());
+                }
+            })
+            .map_err(|e| e.to_string())?;
+    }
     let session_id = launched.session_id.clone();
     let handle = app.clone();
     let launches = state.package_launches.clone();

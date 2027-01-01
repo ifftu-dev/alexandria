@@ -71,6 +71,8 @@ pub(crate) mod vocabulary;
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod media_delegate;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod webkit_network;
 
 #[cfg(target_os = "macos")]
 mod macos_secure_input;
@@ -1751,6 +1753,9 @@ pub fn run() {
             commands::studio_mcp::remove_connection_files(&app_dir);
             diag::log("app setup complete — webview should be loading");
 
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            let dev_server = webkit_network::dev_server(app.handle());
+
             // macOS: WKWebView ships with WKPreferences' `fullScreenEnabled`
             // turned off by default, so HTML5 `Element.requestFullscreen()` is
             // a silent no-op (or throws). Flip the preference on at startup so
@@ -1759,7 +1764,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 if let Some(wv) = app.get_webview_window("main") {
-                    wv.with_webview(|platform_wv| {
+                    wv.with_webview(move |platform_wv| {
                         use objc2::class;
                         use objc2::rc::Retained;
                         use objc2::runtime::AnyObject;
@@ -1804,11 +1809,9 @@ pub fn run() {
                             };
 
                             set_pref(c"fullScreenEnabled", &yes);
-                            // Enable getUserMedia + RTCPeerConnection so plugin
-                            // iframes can capture audio/video locally for the
-                            // Music Reviews / future camera-based plugins.
+                            // Enable getUserMedia so plugin iframes can capture
+                            // audio/video locally, such as Music Reviews.
                             set_pref(c"mediaDevicesEnabled", &yes);
-                            set_pref(c"peerConnectionEnabled", &yes);
                             set_pref(c"mediaStreamEnabled", &yes);
                             set_pref(c"mediaCaptureRequiresSecureConnection", &no);
 
@@ -1816,6 +1819,7 @@ pub fn run() {
                             // prompt; plugin frames require the grants
                             // recorded by PermissionPrompt in PluginHost.
                             crate::media_delegate::install(wk);
+                            crate::webkit_network::limit(wk, dev_server.as_ref());
                         }
 
                         log::info!(
@@ -1837,7 +1841,7 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             {
                 if let Some(wv) = app.get_webview_window("main") {
-                    wv.with_webview(|platform_wv| {
+                    wv.with_webview(move |platform_wv| {
                         use objc2::rc::Retained;
                         use objc2::runtime::AnyObject;
 
@@ -1850,6 +1854,7 @@ pub fn run() {
                             let wk: &AnyObject = &*(wk_webview as *const AnyObject);
                             let _: () = objc2::msg_send![wk, setAllowsBackForwardNavigationGestures: true];
                             crate::media_delegate::install(wk);
+                            crate::webkit_network::limit(wk, dev_server.as_ref());
 
                             // UIScrollView *scrollView = [wkWebView scrollView];
                             let scroll_view: Retained<AnyObject> = objc2::msg_send![wk, scrollView];

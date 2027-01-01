@@ -19,20 +19,24 @@
  *    the sandbox origin but the layers below, which all hold with
  *    `allow-same-origin` present:
  *      · a strict per-plugin CSP (`asset_protocol.rs`): `connect-src 'none'`
- *        (no network of any kind), `default-src`/`script-src` limited to this
- *        plugin's own `plugin://<cid>` origin (no cross-plugin loads),
- *        `object-src`/`base-uri 'none'`, nonce'd bootstrap;
+ *        (no network of any kind), every other source limited to this
+ *        plugin's own files (no cross-plugin loads), no framed documents,
+ *        nonce'd bootstrap;
+ *      · the limits a policy cannot express (`content_limits.js`), and on
+ *        macOS and iOS WebKit's own request rules (`webkit_network.rs`);
  *      · backend commands answer the app's own page only: the command bridge
  *        and its key are never set up in a frame, and the backend checks the
  *        caller (`src-tauri/src/command_gate.rs`);
  *      · each plugin has a distinct `plugin://<cid>` origin, so same-origin
- *        policy still gives cross-plugin isolation.
+ *        policy still gives cross-plugin isolation (on Android and Windows
+ *        plugins share `http://plugin.localhost`, and the CSP confines each
+ *        to its own directory).
  *    Residual risk vs. an opaque origin: a plugin gets same-origin storage
  *    (localStorage/IndexedDB) scoped to its own CID — cross-session, not
  *    cleared on uninstall. Accepted so mic/camera/module/upload plugins work.
- *  - The `allow` (Permissions Policy) attribute is built from the plugin's
- *    manifest-declared capabilities (static, set once at mount); actual consent
- *    is gated by the host's capability-grant prompt.
+ *  - The `allow` (Permissions Policy) attribute is built from the capabilities
+ *    the user granted. On macOS and iOS the backend also answers each capture
+ *    request by the frame that asks (`media_delegate.rs`).
  *  - The host sends the MessagePort to the iframe via a one-shot
  *    `window.postMessage` with `{ __alex_init__: true }`. The bootstrap
  *    script injected by the asset protocol handler picks this up and
