@@ -781,7 +781,6 @@ mod tests {
             format!(" {good}"),
             good.replace('\n', "\r\n"),
             format!("{RELEASE_SIG_FORMAT_HEADER}\nAAAA\n"),
-            "A".repeat(MAX_SIG_FILE_BYTES + 1),
         ] {
             assert!(
                 matches!(
@@ -791,6 +790,18 @@ mod tests {
                 "{:?}",
                 bad.chars().take(60).collect::<String>()
             );
+        }
+
+        // Well formed apart from its length, one byte over and at the limit.
+        let framing = RELEASE_SIG_FORMAT_HEADER.len() + 2;
+        for (size, reason) in [
+            (MAX_SIG_FILE_BYTES + 1, "maximum size"),
+            (MAX_SIG_FILE_BYTES, "signature bytes"),
+        ] {
+            let payload = "A".repeat(size - framing);
+            let err = parse_release_signature(&format!("{RELEASE_SIG_FORMAT_HEADER}\n{payload}\n"))
+                .expect_err("too long");
+            assert!(err.to_string().contains(reason), "{size}: {err}");
         }
     }
 

@@ -179,8 +179,26 @@ fn cli_release_signature_roundtrip_and_refusals() {
         let (ok, out) = verify(named);
         assert!(!ok && out.contains(message), "{named:?}: {out}");
     }
+    let (_, out) = run(&["keygen", "--out", &format!("{key}.other")]);
+    let other_pubkey = out
+        .lines()
+        .find_map(|l| l.strip_prefix("PUBLIC_KEY"))
+        .expect("other PUBLIC_KEY line")
+        .trim();
+    let (ok, out) = run(&[
+        &["verify-release", artifact],
+        &named[..],
+        &["--pubkey", other_pubkey],
+    ]
+    .concat());
+    assert!(!ok && out.contains("not for version 1.2.3"), "{out}");
+
     let (ok, out) = run(&["verify", artifact, "--sig", &sig, "--pubkey", pubkey]);
     assert!(!ok && out.contains("unexpected header"), "{out}");
     let (ok, out) = run(&["sign", artifact, "--version", "1.2.3"]);
     assert!(!ok && out.contains("unexpected argument"), "{out}");
+
+    fs::write(artifact, b"another installer").expect("change artifact");
+    let (ok, out) = verify(&named);
+    assert!(!ok && out.contains("not for version 1.2.3"), "{out}");
 }
