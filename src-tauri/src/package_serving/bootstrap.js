@@ -8,8 +8,7 @@
 // - the app's command bridge (Tauri globals and the native message channels
 //   wry installs: `webkit.messageHandlers`, `chrome.webview`, `ipc`);
 // - device capabilities: camera, microphone, location, clipboard read,
-//   full screen, sharing and hardware access;
-// - service worker registration.
+//   full screen, sharing and hardware access.
 //
 // It also turns `window.open` and links aimed at another window into a
 // navigation of the frame that asked, and a full-screen request into a
@@ -30,13 +29,6 @@
   var MESSAGE_SOURCE = 'alexandria-package';
   var current = document.currentScript;
   var BOOTSTRAP_TAG = current && current.src ? '<script src="' + current.src + '"></script>' : '';
-
-  function refuse(name) {
-    return function () {
-      var error = new DOMException(name + ' is not available to package content', 'NotAllowedError');
-      return Promise.reject(error);
-    };
-  }
 
   function tellHost(win, type, what, detail) {
     var message = { source: MESSAGE_SOURCE, type: type };
@@ -110,18 +102,6 @@
       var clipboardProto = win.Clipboard && win.Clipboard.prototype;
       hide(clipboardProto, 'read');
       hide(clipboardProto, 'readText');
-    } catch (_) {}
-
-    // Service workers: registration always fails.
-    try {
-      var container = win.ServiceWorkerContainer && win.ServiceWorkerContainer.prototype;
-      if (container) {
-        Object.defineProperty(container, 'register', {
-          value: refuse('Service worker registration'),
-          writable: false,
-          configurable: false,
-        });
-      }
     } catch (_) {}
 
     // Full screen becomes a focus-mode request; the frame never gets it.

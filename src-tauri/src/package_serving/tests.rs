@@ -630,14 +630,18 @@ async fn every_document_without_the_bootstrap_is_sandboxed() {
 #[tokio::test]
 async fn script_and_pdf_files_are_not_sandboxed() {
     // A worker runs under its script's policy, and Chromium shows no PDF in
-    // a sandboxed frame.
+    // a sandboxed frame. A script is never a document; a PDF's is limited.
     let package = files(&[("worker.js", b"1"), ("handout.pdf", b"%PDF-1.7")]);
     let launches = Launches::new();
     let prefix = open(&launches, HASH_A, package.path());
 
     for path in ["worker.js", "handout.pdf"] {
         let response = send(&launches, get(&url(&prefix, path))).await;
-        assert!(!policy(&response).contains("sandbox"), "{path}");
+        let policy = policy(&response);
+        assert!(!policy.contains("sandbox"), "{path}");
+        let pdf = path == "handout.pdf";
+        assert_eq!(policy.contains("trusted-types default"), pdf, "{path}");
+        assert_eq!(policy.contains("frame-ancestors 'none'"), !pdf, "{path}");
     }
 }
 
@@ -695,6 +699,10 @@ async fn pages_route_string_sinks_through_trusted_types_and_nothing_else_does() 
         directive(&policy(&page), "require-trusted-types-for"),
         "require-trusted-types-for 'script'"
     );
+    assert_eq!(
+        directive(&policy(&page), "trusted-types"),
+        "trusted-types default"
+    );
     let wrapper = send(&launches, get(&url(&prefix, "_alexandria/wrapper.html"))).await;
     assert!(policy(&wrapper).contains("require-trusted-types-for 'script'"));
     let script = send(&launches, get(&url(&prefix, "worker.js"))).await;
@@ -703,8 +711,7 @@ async fn pages_route_string_sinks_through_trusted_types_and_nothing_else_does() 
 
 #[tokio::test]
 async fn a_fetch_preload_in_served_markup_is_left_inert() {
-    // WebKit sends `<link rel=preload as=fetch>` to any origin whatever
-    // `connect-src` says. Without its `as`, a preload sends nothing.
+    // Without its `as`, a preload sends nothing.
     let page: &[u8] =
         b"<html><head><link rel=\"preload\" as=\"fetch\" href=\"https://away.example/a\">\
         <LINK REL=preload AS='Fetch' HREF=https://away.example/b>\

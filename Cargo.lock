@@ -483,6 +483,7 @@ dependencies = [
  "wasmtime",
  "wat",
  "webbrowser",
+ "webkit2gtk",
  "windows 0.58.0",
  "x-wing",
  "x11rb",

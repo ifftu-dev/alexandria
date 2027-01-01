@@ -144,44 +144,21 @@ fn open_unit_window<D: PackageDb + Send + Sync + 'static>(
     owned: Arc<D>,
     sessions: Arc<Cmi5Sessions>,
 ) -> Result<(), String> {
-    use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+    use tauri::{Emitter, Manager};
 
-    let url = url::Url::parse(&launched.url).map_err(|e| e.to_string())?;
-    let label = window_label(&launched.session_id);
     let prefix = prefix.to_string();
-    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .title(launched.activity_id.as_str())
-        .inner_size(1024.0, 768.0)
-        // The unit stays under its own launch: anywhere else would leave
-        // the content policy and the bootstrap behind.
-        .on_navigation(move |target| cmi5::unit_window_may_navigate(&prefix, target))
-        .on_page_load(|window, payload| {
-            // The unit returned: its own window has done its job.
-            if payload.url().path().ends_with(cmi5::RETURN_PAGE) {
-                let _ = window.close();
-            }
-        })
-        .build()
+    let pages = crate::unit_window::UnitPages {
+        start: url::Url::parse(&launched.url).map_err(|e| e.to_string())?,
+        may_navigate: Box::new(move |target| cmi5::unit_window_may_navigate(&prefix, target)),
+        is_return: |page| page.path().ends_with(cmi5::RETURN_PAGE),
+    };
+    let label = window_label(&launched.session_id);
+    let unit = crate::unit_window::open(app, &label, &launched.activity_id, pages)
         .map_err(|e| e.to_string())?;
-    #[cfg(target_os = "macos")]
-    {
-        let dev_server = crate::webkit_network::dev_server(app);
-        window
-            .with_webview(move |webview| {
-                // SAFETY: the webview is live for the length of this callback,
-                // which runs on the main thread.
-                unsafe {
-                    let webview = &*(webview.inner() as *const objc2::runtime::AnyObject);
-                    crate::media_delegate::install(webview);
-                    crate::webkit_network::limit(webview, dev_server.as_ref());
-                }
-            })
-            .map_err(|e| e.to_string())?;
-    }
     let session_id = launched.session_id.clone();
     let handle = app.clone();
     let launches = state.package_launches.clone();
-    window.on_window_event(move |event| {
+    unit.window.on_window_event(move |event| {
         if !matches!(event, tauri::WindowEvent::Destroyed) {
             return;
         }
@@ -208,7 +185,7 @@ fn open_unit_window<D: PackageDb + Send + Sync + 'static>(
             }
         });
     });
-    Ok(())
+    unit.start().map_err(|e| e.to_string())
 }
 
 /// Ends a unit's session: its endpoint stops, a session the unit did not

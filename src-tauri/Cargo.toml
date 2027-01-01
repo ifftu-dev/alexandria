@@ -14,6 +14,11 @@ default-run = "alexandria-node"
 name = "instructor_submissions_e2e"
 required-features = ["review-acceptance"]
 
+# Needs the main thread, which the test harness does not give.
+[[test]]
+name = "webview_limits"
+harness = false
+
 [features]
 review-acceptance = []
 # Internal device-check builds only until ticket 08 passes.
@@ -298,6 +303,9 @@ windows = { version = "0.58", features = [
 
 # Linux (X11): _NET_ACTIVE_WINDOW → WM_CLASS. Wayland returns None.
 [target.'cfg(target_os = "linux")'.dependencies]
+# The webview's own request filter and settings (`webkit_network`), at the
+# version and feature level wry uses.
+webkit2gtk = { version = "2.0", features = ["v2_40"] }
 # `xinput`: Sentinel global-hotkey monitor reads XInput2 raw key events.
 x11rb = { version = "0.13", features = ["xinput"] }
 

@@ -7,7 +7,8 @@
 //! - HTML is always sent whole, with the bootstrap linked as its first
 //!   element. Documents that cannot carry it (SVG, XHTML, XML) are sent
 //!   whole with a `sandbox` policy, so their script never runs.
-//!   A file that is no script (an image, text, media) carries the same policy.
+//!   A file that is no script (an image, text, media) carries the same policy,
+//!   and no frame shows a script file.
 //! - No document keeps an attribute no page may use (`untrusted_page`).
 //! - Every response, refusals included, carries the package content policy
 //!   and a permissions policy that grants no device capability.
@@ -22,7 +23,9 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use super::launches::{Launches, OpenLaunch};
 use super::RESERVED_SEGMENT;
-use crate::untrusted_page::{inert_markup, insert_first, readable, PACKAGE_BOOTSTRAP};
+use crate::untrusted_page::{
+    document, insert_first, is_for_service_worker, NOT_A_DOCUMENT, PACKAGE_BOOTSTRAP, TRUSTED_TYPES,
+};
 
 /// How much the handler sends in one response.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,25 +76,19 @@ const CONNECT_SRC: &str = "connect-src";
 /// else that is neither a page nor script.
 const SANDBOXED_POLICY_EXTRA: (&str, &str) = ("sandbox", "");
 
-/// Added for pages: string sinks go through the bootstrap's default Trusted
-/// Types policy, which is what stops a javascript: address from replacing a
-/// page with a document the bootstrap never ran in. Only pages: a worker
-/// script has no bootstrap to install the policy.
-const DOCUMENT_POLICY_EXTRA: (&str, &str) = ("require-trusted-types-for", "'script'");
-
 /// The content policy for one kind of response, with the connect source a
 /// cmi5 launch's endpoint adds, if any.
 fn content_policy(kind: &Kind, endpoint_port: Option<u16>) -> String {
-    let extra = match kind {
-        Kind::Sandboxed(_) | Kind::Data(_) => Some(SANDBOXED_POLICY_EXTRA),
-        Kind::Html => Some(DOCUMENT_POLICY_EXTRA),
-        Kind::Other(_) => None,
+    let extra: &[(&str, &str)] = match kind {
+        Kind::Sandboxed(_) | Kind::Data(_) => &[SANDBOXED_POLICY_EXTRA],
+        Kind::Html | Kind::Pdf => &TRUSTED_TYPES,
+        Kind::Script => &[NOT_A_DOCUMENT],
     };
     let endpoint = endpoint_port.map(|port| format!("http://127.0.0.1:{port}"));
     CONTENT_POLICY
         .iter()
-        .copied()
         .chain(extra)
+        .copied()
         .map(|(name, value)| {
             let mut directive = name.to_string();
             if !value.is_empty() {
@@ -146,9 +143,8 @@ pub async fn serve(
         Method::HEAD => true,
         _ => return refusal(StatusCode::METHOD_NOT_ALLOWED),
     };
-    // Service worker scripts are fetched with this header; refusing them is
-    // what makes registration fail even if the bootstrap is bypassed.
-    if request.headers().contains_key("service-worker") {
+    // Registration fails here as well as in the bootstrap.
+    if is_for_service_worker(&request) {
         return refusal(StatusCode::FORBIDDEN);
     }
 
@@ -265,8 +261,7 @@ async fn serve_file(
         let Some(bytes) = read_slice(&mut handle, 0, size).await else {
             return refusal(StatusCode::NOT_FOUND);
         };
-        let (bytes, utf8) = readable(bytes);
-        let Some(mut bytes) = inert_markup(&bytes) else {
+        let Some((mut bytes, utf8)) = document(bytes) else {
             log::warn!("package document refused: {}", file.display());
             return refusal(StatusCode::NOT_FOUND);
         };
@@ -379,9 +374,11 @@ enum Kind {
     /// A file that runs nothing. Opened in a frame it is a document at no
     /// origin, out of the package's reach.
     Data(&'static str),
-    /// Script, which a worker may run under the plain policy, and PDF, which
-    /// Chromium does not show in a sandboxed frame.
-    Other(&'static str),
+    /// Script, which a worker may run under the plain policy.
+    Script,
+    /// Chromium shows no PDF in a sandboxed frame, so the page that frames one
+    /// limits the frame (`content_limits.js`).
+    Pdf,
 }
 
 impl Kind {
@@ -395,7 +392,8 @@ impl Kind {
             Some("svg" | "svgz") => Kind::Sandboxed("image/svg+xml"),
             Some("xhtml" | "xht") => Kind::Sandboxed("application/xhtml+xml"),
             Some("xml" | "xsd" | "xsl" | "xslt") => Kind::Sandboxed("application/xml"),
-            Some(other @ ("js" | "mjs" | "pdf")) => Kind::Other(content_type(other)),
+            Some("js" | "mjs") => Kind::Script,
+            Some("pdf") => Kind::Pdf,
             Some(other) => Kind::Data(content_type(other)),
             None => Kind::Data("application/octet-stream"),
         }
@@ -405,21 +403,21 @@ impl Kind {
         match self {
             // No charset: a legacy page declares its own.
             Kind::Html => "text/html",
-            Kind::Sandboxed(t) | Kind::Data(t) | Kind::Other(t) => t,
+            Kind::Script => "text/javascript",
+            Kind::Pdf => "application/pdf",
+            Kind::Sandboxed(t) | Kind::Data(t) => t,
         }
     }
 }
 
 fn content_type(extension: &str) -> &'static str {
     match extension {
-        "js" | "mjs" => "text/javascript",
         "css" => "text/css",
         "json" => "application/json",
         "txt" => "text/plain",
         "csv" => "text/csv",
         "vtt" => "text/vtt",
         "wasm" => "application/wasm",
-        "pdf" => "application/pdf",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
@@ -474,6 +472,11 @@ fn set(response: &mut Response<Vec<u8>>, name: &'static str, value: &str) {
     if let Ok(value) = HeaderValue::from_str(value) {
         response.headers_mut().insert(name, value);
     }
+}
+
+/// The answer while the webview's own limits are not in place.
+pub fn unavailable() -> Response<Vec<u8>> {
+    refusal(StatusCode::SERVICE_UNAVAILABLE)
 }
 
 /// An empty refusal. Says nothing about whether a launch or file exists.

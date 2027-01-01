@@ -13,7 +13,8 @@
 //!   to nothing, frames no document, and runs no inline script but the
 //!   bootstrap and no `eval`. Its string sinks go through the bootstrap's
 //!   default Trusted Types policy;
-//! - a script gets the same policy for the worker that may run it;
+//! - a script gets the same policy for the worker that may run it, and no
+//!   frame shows it;
 //! - everything else, errors included, gets [`INERT_POLICY`]: it loads
 //!   nothing, runs nothing and, opened as a document, has no origin.
 //!
@@ -26,7 +27,9 @@ use std::path::Path;
 use tauri::http::{Request, Response, StatusCode};
 
 use crate::plugins::registry;
-use crate::untrusted_page::{inert_markup, insert_first, PLUGIN_BOOTSTRAP};
+use crate::untrusted_page::{
+    document, insert_first, is_for_service_worker, NOT_A_DOCUMENT, PLUGIN_BOOTSTRAP, TRUSTED_TYPES,
+};
 
 /// `{own}` is where the plugin's files are, `{nonce}` the bootstrap's. The
 /// frame's `plugin://` origin does not always match `'self'`, so `{own}` names
@@ -43,9 +46,6 @@ const PAGE_POLICY: &str = "default-src {own}; \
     base-uri 'none'; \
     form-action {own}";
 
-/// Added for pages only: a worker has no bootstrap to install the policy.
-const PAGE_POLICY_EXTRA: &str = "; require-trusted-types-for 'script'";
-
 /// An SVG keeps its inline styles and embedded pictures.
 const INERT_POLICY: &str = "default-src 'none'; \
     style-src 'unsafe-inline'; \
@@ -59,6 +59,9 @@ const INERT_POLICY: &str = "default-src 'none'; \
 /// builder (`.register_uri_scheme_protocol`) and called on every request
 /// the plugin iframe makes.
 pub fn handle(plugins_dir: &Path, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+    if is_for_service_worker(&request) {
+        return error_response(StatusCode::FORBIDDEN, "service workers are not allowed");
+    }
     let uri = request.uri();
     let host = match uri.host() {
         Some(h) => h.to_string(),
@@ -141,17 +144,29 @@ pub fn handle(plugins_dir: &Path, request: Request<Vec<u8>>) -> Response<Vec<u8>
     let page_policy = PAGE_POLICY
         .replace("{own}", &own)
         .replace("{nonce}", &nonce);
+    let with = |policy: String, (name, value): &(&str, &str)| format!("{policy}; {name} {value}");
     match kind {
-        Kind::Page => {
-            let Some(page) = inert_markup(&bytes) else {
-                log::warn!("plugin page refused: {}", resolved.display());
+        Kind::Page | Kind::Inert(SVG_TYPE) => {
+            let Some((page, utf8)) = document(bytes) else {
+                log::warn!("plugin document refused: {}", resolved.display());
                 return error_response(StatusCode::NOT_FOUND, "plugin asset refused");
             };
+            if let Kind::Inert(_) = kind {
+                let kind = if utf8 {
+                    Kind::Inert(SVG_UTF_8_TYPE)
+                } else {
+                    kind
+                };
+                return respond(StatusCode::OK, kind, INERT_POLICY, page);
+            }
             let script = format!("<script nonce=\"{nonce}\">{PLUGIN_BOOTSTRAP}</script>");
-            let policy = page_policy + PAGE_POLICY_EXTRA;
+            let policy = TRUSTED_TYPES.iter().fold(page_policy, with);
             respond(StatusCode::OK, kind, &policy, insert_first(&page, &script))
         }
-        Kind::Script => respond(StatusCode::OK, kind, &page_policy, bytes),
+        Kind::Script => {
+            let policy = with(page_policy, &NOT_A_DOCUMENT);
+            respond(StatusCode::OK, kind, &policy, bytes)
+        }
         Kind::Inert(_) => respond(StatusCode::OK, kind, INERT_POLICY, bytes),
     }
 }
@@ -226,6 +241,8 @@ impl Kind {
 
 const PAGE_TYPE: &str = "text/html; charset=utf-8";
 const SCRIPT_TYPE: &str = "application/javascript; charset=utf-8";
+const SVG_TYPE: &str = "image/svg+xml";
+const SVG_UTF_8_TYPE: &str = "image/svg+xml; charset=utf-8";
 
 fn guess_content_type(path: &Path) -> &'static str {
     match path
@@ -239,7 +256,7 @@ fn guess_content_type(path: &Path) -> &'static str {
         Some("wasm") => "application/wasm",
         Some("css") => "text/css; charset=utf-8",
         Some("json") => "application/json; charset=utf-8",
-        Some("svg") => "image/svg+xml",
+        Some("svg") => SVG_TYPE,
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("gif") => "image/gif",
@@ -453,11 +470,15 @@ mod tests {
                 let script = directive(policy, "script-src");
                 assert!(script.starts_with(&format!("script-src {own} 'nonce-")));
                 assert!(!script.contains("unsafe-inline") && !script.contains("'unsafe-eval'"));
-                // Only a page has a bootstrap to meet this.
+                // Only a page has a bootstrap to meet these, and only a page
+                // is a document.
+                let page = file == "ui/index.html";
                 assert_eq!(
-                    policy.contains("require-trusted-types-for 'script'"),
-                    file == "ui/index.html"
+                    policy.contains("; require-trusted-types-for 'script'"),
+                    page
                 );
+                assert_eq!(policy.contains("; trusted-types default"), page);
+                assert_eq!(policy.contains("; frame-ancestors 'none'"), !page);
             }
         }
     }
@@ -503,6 +524,33 @@ mod tests {
             "<link rel=preload data-alexandria-as=fetch href=x>\
              <template data-alexandria-shadowrootmode=open>"
         ));
+    }
+
+    #[test]
+    fn a_drawing_keeps_no_attribute_documents_may_not_use() {
+        let svg = "<svg><x:link rel=\"preconnect\" href=\"//a.example\"/></svg>";
+        let inert = "<svg><x:link data-alexandria-rel=\"preconnect\" href=\"//a.example\"/></svg>";
+        let utf_16: Vec<u8> = svg.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let (dir, cid) = plugin(&[("ui/a.svg", svg.as_bytes()), ("ui/b.svg", &utf_16)]);
+        for (path, content_type) in [("ui/a.svg", SVG_TYPE), ("ui/b.svg", SVG_UTF_8_TYPE)] {
+            let response = get(dir.path(), &cid, path);
+            assert_inert(&response, path);
+            assert_eq!(response.headers()["Content-Type"], content_type);
+            assert_eq!(String::from_utf8_lossy(response.body()), inert);
+        }
+    }
+
+    #[test]
+    fn a_service_worker_script_is_never_served() {
+        let (dir, cid) = plugin(&[("ui/sw.js", b"1")]);
+        let request = Request::builder()
+            .uri(format!("plugin://localhost/{cid}/ui/sw.js"))
+            .header("Service-Worker", "script")
+            .body(Vec::new())
+            .unwrap();
+        let response = handle(dir.path(), request);
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_inert(&response, "service worker");
     }
 
     #[test]

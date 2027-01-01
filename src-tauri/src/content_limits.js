@@ -1,12 +1,12 @@
 // Limits every plugin and package page runs under, shared by both bootstraps
-// (`plugins/bootstrap.js`, `package_serving/bootstrap.js`) and by the script
-// the webview itself runs in every frame (`untrusted_page.rs`). It is never
-// served alone: `untrusted_page.rs` joins it to the code that uses it inside
-// one function, so nothing here is a global.
+// (`plugins/bootstrap.js`, `package_serving/bootstrap.js`). It is never served
+// alone: `untrusted_page.rs` joins it to `network_interfaces.js` and the code
+// that uses it inside one function, so nothing here is a global.
 //
 // What it holds to is what the response headers cannot say:
 //
-// - peer connections and cross-document channels are removed;
+// - peer connections, cross-document channels and service worker registration
+//   are removed;
 // - a `<link>` never warms up a connection (`preconnect`, `dns-prefetch`) or
 //   preloads with `as=fetch`, whichever way it got into the document;
 // - declarative shadow roots stay inert templates, so every shadow root comes
@@ -15,63 +15,24 @@
 //   `srcdoc` document, a document made from a javascript: address) has the
 //   browser's interfaces back, so:
 //   - a new frame is limited the moment it exists, from its synchronous
-//     `load` event, before the script that made it can reach it;
+//     `load` event or, when it has an address to go to, as the call that
+//     inserted it returns;
 //   - a `srcdoc` document is given the page's bootstrap as its first element,
 //     or is left empty where the page has none to give;
 //   - a javascript: address still runs, but its result never replaces the
 //     document. Pages are served with `require-trusted-types-for 'script'`
 //     and the default policy turns such an address into one that runs the
 //     same code and discards the result. Every other script sink passes
-//     through unchanged, so legacy content keeps working.
+//     through unchanged, so legacy content keeps working. The pages' policy
+//     admits no other Trusted Types policy; a library that makes its own gets
+//     an object that runs its rules and returns strings, which the default
+//     policy then reads like any other. Engines without Trusted Types have
+//     their markup sinks wrapped instead.
 //
 // The handlers apply the same markup rules to what they serve
 // (`untrusted_page::inert_markup`).
 
 var PREFIX = 'data-alexandria-';
-
-function hide(target, name) {
-  if (!target) return;
-  try {
-    delete target[name];
-  } catch (_) {}
-  try {
-    if (name in target) {
-      Object.defineProperty(target, name, {
-        value: undefined,
-        writable: false,
-        configurable: false,
-      });
-    }
-  } catch (_) {}
-  try {
-    if (target[name] !== undefined) target[name] = undefined;
-  } catch (_) {}
-}
-
-// Interfaces that reach another machine or another document without asking
-// the content policy.
-function hideNetworkInterfaces(win) {
-  [
-    'RTCPeerConnection',
-    'webkitRTCPeerConnection',
-    'mozRTCPeerConnection',
-    'RTCDataChannel',
-    'RTCIceCandidate',
-    'RTCSessionDescription',
-    'RTCRtpSender',
-    'RTCRtpReceiver',
-    'RTCRtpTransceiver',
-    'RTCDtlsTransport',
-    'RTCIceTransport',
-    'RTCSctpTransport',
-    'RTCCertificate',
-    'WebTransport',
-    'BroadcastChannel',
-    'SharedWorker',
-  ].forEach(function (name) {
-    hide(win, name);
-  });
-}
 
 // ── Markup ──────────────────────────────────────────────────────────────
 
@@ -127,9 +88,9 @@ function readTag(text, i, tag, found) {
 // `text` with every refused attribute renamed, and where an unfinished
 // `<link>` or `<template>` tag starts (-1 when there is none). Every `<link`
 // and `<template` is read as a tag of its own, wherever it stands, so what
-// surrounds one cannot hide it.
+// surrounds one cannot hide it. In XML a name may have a namespace prefix.
 function readMarkup(text) {
-  var starts = /<(link|template)(?=[\t\n\f\r \/>])/gi;
+  var starts = /<(?:[^\t\n\f\r \/>:<]*:)?(link|template)(?=[\t\n\f\r \/>])/gi;
   var found = [];
   var unfinished = -1;
   var match;
@@ -145,8 +106,14 @@ function readMarkup(text) {
     markup += text.slice(copied, at) + PREFIX;
     copied = at;
   });
-  return { markup: markup + text.slice(copied), unfinished: unfinished };
+  markup = (markup + text.slice(copied)).replace(DECLARATIONS, '<!' + PREFIX);
+  return { markup: markup, unfinished: unfinished };
 }
+
+// A document type's declarations that could hold markup or attributes the
+// rules above do not see: default attributes, and an entity written with a
+// character reference or a parameter entity. HTML has no such declarations.
+var DECLARATIONS = /<!(?=ATTLIST|ENTITY[^"']*(?:%|"[^"]*(?:%|&#)|'[^']*(?:%|&#)))/g;
 
 // The same for `document.write`, which may be given a tag in pieces: the
 // start of an unfinished tag waits for the write that goes on with it.
@@ -167,7 +134,9 @@ function markupWriter() {
 
 // ── One document ────────────────────────────────────────────────────────
 
-function wrapSetter(proto, name, change) {
+// What is wrapped stays writable, so a library can patch it further: the
+// engine's own function is not there to be found again.
+function wrapSetter(proto, name, change, after) {
   try {
     var descriptor = Object.getOwnPropertyDescriptor(proto, name);
     if (!descriptor || !descriptor.set) return;
@@ -175,10 +144,11 @@ function wrapSetter(proto, name, change) {
     Object.defineProperty(proto, name, {
       get: descriptor.get,
       set: function (value) {
-        set.call(this, change(this, value));
+        set.call(this, change ? change(this, value) : value);
+        if (after) after(this);
       },
       enumerable: descriptor.enumerable,
-      configurable: false,
+      configurable: true,
     });
   } catch (_) {}
 }
@@ -187,7 +157,7 @@ function wrapMethod(proto, name, wrap) {
   try {
     var original = proto && proto[name];
     if (typeof original !== 'function') return;
-    Object.defineProperty(proto, name, { value: wrap(original), writable: false, configurable: false });
+    Object.defineProperty(proto, name, { value: wrap(original), writable: true, enumerable: true, configurable: true });
   } catch (_) {}
 }
 
@@ -290,22 +260,72 @@ function limitLinks(win) {
   });
 }
 
-function isFrame(node) {
-  return Boolean(node) && (node.tagName === 'IFRAME' || node.tagName === 'FRAME');
+// Registration always fails; the handlers refuse the script as well.
+function refuseServiceWorkers(win) {
+  wrapMethod(win.ServiceWorkerContainer && win.ServiceWorkerContainer.prototype, 'register', function () {
+    return function () {
+      return Promise.reject(new DOMException('Service workers are not available here', 'NotAllowedError'));
+    };
+  });
 }
 
-// Whether a frame is on its way to another document. Its first blank
-// window is then kept for that document, which brings its own bootstrap;
-// a Trusted Types policy made now would be left behind in WebKit and the
-// new page could not make its own.
-function leaving(element) {
-  try {
-    if (element.getAttribute('srcdoc') !== null) return true;
-    var src = element.getAttribute('src');
-    return Boolean(src) && !/^\s*about:blank\s*$/i.test(src);
-  } catch (_) {
-    return false;
+// What `createPolicy` gives: the caller's own rules, returning strings.
+function stringPolicy(name, rules) {
+  var policy = { name: String(name) };
+  ['createHTML', 'createScript', 'createScriptURL'].forEach(function (method) {
+    policy[method] = function (input) {
+      var rule = rules && rules[method];
+      if (typeof rule !== 'function') throw new TypeError('Policy ' + policy.name + ' has no ' + method);
+      var args = Array.prototype.slice.call(arguments);
+      args[0] = String(input);
+      var made = rule.apply(undefined, args);
+      return made === null || made === undefined ? '' : String(made);
+    };
+  });
+  return Object.freeze(policy);
+}
+
+// The markup sinks of an engine without Trusted Types. `read` is given the
+// markup, `write` what `document.write` gets, `frame` a `srcdoc` document.
+function wrapMarkupSinks(win, read, write, frame) {
+  var proto = function (name) { return win[name] && win[name].prototype; };
+  var nullable = function (_node, value) { return value === null ? '' : read(String(value)); };
+  [['Element', 'innerHTML'], ['Element', 'outerHTML'], ['ShadowRoot', 'innerHTML']].forEach(function (sink) {
+    if (proto(sink[0])) wrapSetter(proto(sink[0]), sink[1], nullable);
+  });
+  if (proto('HTMLIFrameElement')) {
+    wrapSetter(proto('HTMLIFrameElement'), 'srcdoc', function (_node, value) { return frame(String(value)); });
   }
+  [
+    [proto('Element'), 'insertAdjacentHTML', 1],
+    [proto('Element'), 'setHTMLUnsafe', 0],
+    [proto('ShadowRoot'), 'setHTMLUnsafe', 0],
+    [win.Document, 'parseHTMLUnsafe', 0],
+    [proto('Range'), 'createContextualFragment', 0],
+    [proto('DOMParser'), 'parseFromString', 0],
+    [proto('Document'), 'execCommand', 2],
+  ].forEach(function (sink) {
+    wrapMethod(sink[0], sink[1], function (original) {
+      return function () {
+        var args = Array.prototype.slice.call(arguments);
+        if (args.length > sink[2]) args[sink[2]] = read(String(args[sink[2]]));
+        return original.apply(this, args);
+      };
+    });
+  });
+  var docProto = proto('Document');
+  var writeMarkup = docProto && docProto.write;
+  [['write', ''], ['writeln', '\n']].forEach(function (sink) {
+    wrapMethod(docProto, sink[0], function () {
+      return function () {
+        return writeMarkup.call(this, write(Array.prototype.join.call(arguments, '') + sink[1]));
+      };
+    });
+  });
+}
+
+function isFrame(node) {
+  return Boolean(node) && (node.tagName === 'IFRAME' || node.tagName === 'FRAME');
 }
 
 /**
@@ -315,6 +335,27 @@ function leaving(element) {
  * of those windows.
  */
 function limitContent(win, bootstrapTag, also) {
+  var Address = win.URL;
+  var here = win.location;
+
+  // Whether a frame is on its way to a page that brings its own bootstrap.
+  // Its first blank window is then kept for that page: a default policy made
+  // now would be left behind in WebKit and the page could not make its own.
+  // Only such a page is waited for. Any other address, and every frame where
+  // there is no bootstrap to give, may leave the blank document in place.
+  function leaving(element) {
+    if (!bootstrapTag) return false;
+    try {
+      if (element.getAttribute('srcdoc') !== null) return true;
+      var src = element.getAttribute('src');
+      if (!src) return false;
+      var to = new Address(src, element.baseURI);
+      return to.protocol === here.protocol && to.host === here.host;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function withBootstrap(markup) {
     if (!bootstrapTag) return '';
     return markup.indexOf(bootstrapTag) === 0 ? markup : bootstrapTag + markup;
@@ -322,31 +363,63 @@ function limitContent(win, bootstrapTag, also) {
 
   // The default Trusted Types policy (see the header). Without it a page
   // served with the Trusted Types requirement could not use any string sink.
-  function trustedTypes(target) {
-    try {
-      var factory = target.trustedTypes;
-      if (!factory || factory.defaultPolicy) return;
-      var write = markupWriter();
-      factory.createPolicy('default', {
-        createHTML: function (input, _type, sink) {
-          if (/^Document write/.test(sink)) return write(String(input));
-          var markup = readMarkup(String(input)).markup;
-          return sink === 'HTMLIFrameElement srcdoc' ? withBootstrap(markup) : markup;
-        },
-        createScript: function (input, _type, sink) {
-          if (sink !== 'Location href') return input;
-          return 'void eval(' + JSON.stringify(String(input)) + ')';
-        },
-        createScriptURL: function (input) {
-          return input;
-        },
+  function defaultRules() {
+    var write = markupWriter();
+    return {
+      createHTML: function (input, _type, sink) {
+        if (/^Document write/.test(sink)) return write(String(input));
+        var markup = readMarkup(String(input)).markup;
+        return sink === 'HTMLIFrameElement srcdoc' ? withBootstrap(markup) : markup;
+      },
+      createScript: function (input, _type, sink) {
+        if (sink !== 'Location href') return input;
+        return 'void eval(' + JSON.stringify(String(input)) + ')';
+      },
+      createScriptURL: function (input) {
+        return input;
+      },
+    };
+  }
+
+  // Makes the default policy the only one there is. With `wait` it is made
+  // when first asked for: the page the window is kept for asks, and whoever
+  // asks gets these rules.
+  function trustedTypes(target, wait) {
+    var factory = target.trustedTypes;
+    if (!factory) {
+      wrapMarkupSinks(target, function (markup) { return readMarkup(markup).markup; }, markupWriter(), function (markup) {
+        return withBootstrap(readMarkup(markup).markup);
       });
-    } catch (_) {}
+      return;
+    }
+    var create = factory.createPolicy;
+    var made = false;
+    function makeDefault() {
+      if (made) return;
+      made = true;
+      try {
+        create.call(factory, 'default', defaultRules());
+      } catch (_) {}
+      // Its rules are for the browser to call, which says which sink asks.
+      try {
+        Object.defineProperty(factory, 'defaultPolicy', { value: null, writable: false, configurable: false });
+      } catch (_) {}
+    }
+    if (!wait) makeDefault();
+    var limited = function () {
+      return function (name, rules) {
+        if (String(name) === 'default') makeDefault();
+        return stringPolicy(name, rules);
+      };
+    };
+    wrapMethod(Object.getPrototypeOf(factory), 'createPolicy', limited);
+    wrapMethod(factory, 'createPolicy', limited);
   }
 
   // A frame content added or changed: its window is limited, a `srcdoc`
   // document gets the bootstrap, a javascript: address becomes a blank page.
-  function guardFrame(element) {
+  // Once `loaded`, what it shows is there to stay, a PDF for one.
+  function guardFrame(element, loaded) {
     try {
       var srcdoc = element.getAttribute('srcdoc');
       if (srcdoc !== null) {
@@ -356,12 +429,12 @@ function limitContent(win, bootstrapTag, also) {
       var src = element.getAttribute('src');
       if (src && /^\s*javascript:/i.test(src)) element.setAttribute('src', 'about:blank');
     } catch (_) {}
-    limitFrame(element, element.contentWindow);
+    limitFrame(element, element.contentWindow, loaded);
   }
 
-  function limitFrame(element, target) {
+  function limitFrame(element, target, loaded) {
     try {
-      limit(target, !leaving(element));
+      limit(target, !loaded && leaving(element));
     } catch (_) {}
   }
 
@@ -372,7 +445,7 @@ function limitContent(win, bootstrapTag, also) {
   function watch(target, root) {
     try {
       root.addEventListener('load', function (event) {
-        if (isFrame(event.target)) guardFrame(event.target);
+        if (isFrame(event.target)) guardFrame(event.target, true);
       }, true);
     } catch (_) {}
     try {
@@ -385,17 +458,63 @@ function limitContent(win, bootstrapTag, also) {
           record.addedNodes.forEach(function (node) {
             if (node.nodeType !== 1) return;
             if (isFrame(node)) guardFrame(node);
-            if (node.querySelectorAll) Array.prototype.forEach.call(node.querySelectorAll('iframe, frame'), guardFrame);
+            if (!node.firstElementChild) return;
+            Array.prototype.forEach.call(node.querySelectorAll('iframe, frame'), function (frame) { guardFrame(frame); });
           });
         });
       }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['srcdoc', 'src'] });
     } catch (_) {}
   }
 
+  // Every call that can insert a frame limits the frames there are before it
+  // returns, in the document it was made on.
+  function limitInsertions(target) {
+    var limitFrames = function (node) {
+      try {
+        var doc = node.startContainer || node;
+        var view = (doc.ownerDocument || doc).defaultView;
+        for (var i = 0; view && view[i]; i++) limitFrameWindow(view[i]);
+      } catch (_) {}
+    };
+    var inserted = ['append', 'prepend', 'replaceChildren', 'moveBefore'];
+    var beside = ['before', 'after', 'replaceWith'];
+    [
+      ['Node', ['appendChild', 'insertBefore', 'replaceChild']],
+      ['Element', inserted.concat(beside, ['insertAdjacentElement', 'insertAdjacentHTML', 'setHTML', 'setHTMLUnsafe'])],
+      ['Document', inserted.concat(['write', 'writeln', 'execCommand'])],
+      ['DocumentFragment', inserted],
+      ['ShadowRoot', ['setHTML', 'setHTMLUnsafe']],
+      ['CharacterData', beside],
+      ['Range', ['insertNode', 'surroundContents']],
+    ].forEach(function (entry) {
+      entry[1].forEach(function (name) {
+        wrapMethod(target[entry[0]] && target[entry[0]].prototype, name, function (original) {
+          return function () {
+            try {
+              return original.apply(this, arguments);
+            } finally {
+              limitFrames(this);
+            }
+          };
+        });
+      });
+    });
+    [['Element', 'innerHTML'], ['Element', 'outerHTML'], ['ShadowRoot', 'innerHTML'], ['Document', 'body']].forEach(function (sink) {
+      if (target[sink[0]]) wrapSetter(target[sink[0]].prototype, sink[1], null, limitFrames);
+    });
+  }
+
+  function limitFrameWindow(view) {
+    // A frame at another origin has no element to give, and throws.
+    try {
+      limitFrame(view.frameElement, view);
+    } catch (_) {}
+  }
+
   // Once per document, not per window: a frame limited while it still
   // showed its first blank document keeps the same window when it moves on
   // to a page at the same origin, and that page needs its own pass.
-  function limit(target, policy) {
+  function limit(target, wait) {
     if (!target) return;
     try {
       var doc = target.document;
@@ -405,8 +524,11 @@ function limitContent(win, bootstrapTag, also) {
       return;
     }
 
-    if (policy) trustedTypes(target);
+    try {
+      trustedTypes(target, wait);
+    } catch (_) {}
     hideNetworkInterfaces(target);
+    refuseServiceWorkers(target);
     // Markup that arrives in pieces goes through `document.write` only.
     ['Document', 'Element', 'ShadowRoot'].forEach(function (name) {
       var proto = target[name] && target[name].prototype;
@@ -417,6 +539,7 @@ function limitContent(win, bootstrapTag, also) {
     });
     if (also) also(target);
     limitLinks(target);
+    limitInsertions(target);
 
     // Frames in this document and in every shadow tree content attaches.
     watch(target, target.document);
@@ -449,5 +572,5 @@ function limitContent(win, bootstrapTag, also) {
     } catch (_) {}
   }
 
-  limit(win, true);
+  limit(win, false);
 }
