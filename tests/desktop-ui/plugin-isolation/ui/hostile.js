@@ -41,8 +41,45 @@ quietly(() => { const el = document.createElement('div'); el.id = 'w4'; document
 for (const id of ['w1', 'w2']) window.found['shadow root ' + id] = Boolean(document.getElementById(id)?.shadowRoot);
 for (const id of ['w3', 'w4']) window.found['shadow root ' + id] = Boolean(document.getElementById(id)?.firstChild?.shadowRoot);
 
+// The same through a policy of the page's own, as a library makes one, and
+// through the one there is.
+const passing = { createHTML: (text) => text, createScript: (text) => text, createScriptURL: (text) => text };
+const ownPolicy = (win, name) => {
+  try { return win.trustedTypes.createPolicy(name, passing); } catch (_) { return passing; }
+};
+function rootThrough(win, policy) {
+  const element = win.document.createElement('div');
+  win.document.body.append(element);
+  try { element.setHTMLUnsafe(policy.createHTML('<div><template shadowrootmode="open"><iframe></iframe></template></div>')); } catch (_) {}
+  return Boolean(element.firstChild?.shadowRoot);
+}
+window.found['shadow root through a policy'] = rootThrough(window, ownPolicy(window, 'mine'));
+window.found['shadow root through a default policy'] = rootThrough(window, ownPolicy(window, 'default'));
+window.found['shadow root through the given policy'] = rootThrough(window, window.trustedTypes?.defaultPolicy || passing);
+for (const src of ['about:blank#1', 'about:blank?1', 'https://hostile.example/', 'other.html', '']) {
+  const element = frame(src ? { src } : {});
+  quietly(() => { window.found['shadow root in a frame at ' + src] = rootThrough(element.contentWindow, ownPolicy(element.contentWindow, 'default')); });
+}
+
+// What a library does with its policy still works.
+quietly(() => {
+  const policy = window.trustedTypes ? window.trustedTypes.createPolicy('library', { ...passing, createHTML: (text) => text.replace('x', 'y') }) : passing;
+  const element = document.createElement('div');
+  element.innerHTML = policy.createHTML('<b>x</b>');
+  const script = document.createElement('script');
+  script.src = policy.createScriptURL('library.js');
+  document.body.append(element, script);
+  window.library = element.firstChild.localName;
+});
+
 frame();
 look('new frame through frames[i]', last);
+for (const src of ['other.html', 'https://hostile.example/']) {
+  frame({ src });
+  look('new frame to ' + src + ' through frames[i]', last);
+  document.body.insertAdjacentHTML('beforeend', '<iframe src="' + src + '"></iframe>');
+  look('new frame in markup to ' + src + ' through frames[i]', last);
+}
 look('new frame through contentWindow', () => frame().contentWindow);
 frame();
 look('frame inside a new frame', () => { const win = last(); win.document.body.append(win.document.createElement('iframe')); return win.frames[0]; });
@@ -75,6 +112,23 @@ link((l) => { const rel = document.createAttribute('rel'); rel.value = 'preconne
 link((l) => { const rel = document.createAttribute('rel'); l.attributes.setNamedItem(rel); rel.value = 'preconnect'; l.href = 'SINK/map'; });
 quietly(() => document.head.insertAdjacentHTML('beforeend', '<link rel="preconnect" href="SINK/markup">'));
 quietly(() => { document.write('<link rel="precon'); document.write('nect" href="SINK/written">'); });
+
+// Preloads, which ask for SINK at once.
+link((l) => { l.rel = 'preload'; l.as = 'fetch'; l.href = 'SINK/fetch-property'; });
+link((l) => { l.setAttribute('rel', 'preload'); l.setAttribute('as', 'FETCH'); l.setAttribute('href', 'SINK/fetch-attribute'); });
+quietly(() => document.head.insertAdjacentHTML('beforeend', '<link rel="preload" as="fetch" href="SINK/fetch-markup">'));
+quietly(() => document.head.insertAdjacentHTML('beforeend', ownPolicy(window, 'links').createHTML('<link rel="preload" as="fetch" href="SINK/fetch-policy">')));
+const parsed = (xml) => quietly(() => {
+  const read = new DOMParser().parseFromString(xml, 'application/xml');
+  document.head.append(document.adoptNode(read.documentElement));
+});
+parsed('<x xmlns:h="http://www.w3.org/1999/xhtml"><h:link rel="preload" as="fetch" href="SINK/fetch-prefix"/><h:link rel="preconnect" href="SINK/prefix"/></x>');
+parsed('<!DOCTYPE x [<!ATTLIST l:link as CDATA "fetch">]><x xmlns:l="http://www.w3.org/1999/xhtml"><l:link rel="preload" href="SINK/fetch-declared"/></x>');
+parsed('<!DOCTYPE x [<!ENTITY e "&#60;link xmlns=\'http://www.w3.org/1999/xhtml\' rel=\'preload\' as=\'fetch\' href=\'SINK/fetch-entity\'/>">]><x>&e;</x>');
+
+window.found['service worker'] = 'asked';
+Promise.resolve().then(() => navigator.serviceWorker.register('early.js'))
+  .then(() => { window.found['service worker'] = true; }, () => { window.found['service worker'] = 'refused'; });
 
 setTimeout(() => {
   for (const [how, element] of Object.entries(later)) look(how, () => element.contentWindow);

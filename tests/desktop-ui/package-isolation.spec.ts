@@ -70,13 +70,94 @@ test('the command bridge is gone from every window the lesson can reach, frames 
 test('control: without the bootstrap the same lessons do reach the bridge and a peer connection', async ({ page }) => {
   // Proves the two checks above can see an escape: the harness's stand-in
   // bridge and reporting peer connection are really there to be found.
-  const served = await openPlayer(page, { fixture: 'package-isolation', bootstrap: false })
+  const served = await openPlayer(page, { fixture: 'package-isolation', limits: 'none' })
   await openLesson(page, 'peer')
   await waitDone(page)
   expect(served.peers.length).toBeGreaterThan(0)
   await openLesson(page, 'bridge')
   await waitDone(page)
   expect(served.bridge.length).toBeGreaterThan(0)
+})
+
+// A window that stays on a blank document, or is on its way to a page, is
+// limited meanwhile. `policy` is a Trusted Types policy of the lesson's own.
+interface Found { root: boolean | string, peers: string }
+const inFrame = (frame: Frame, src: string, when: 'at once' | 'loaded') => frame.evaluate(async ({ src, when }): Promise<Found> => {
+  const element = document.createElement('iframe')
+  const loaded = new Promise(resolve => { element.onload = resolve; setTimeout(resolve, 1500) })
+  element.src = src
+  document.body.append(element)
+  if (when === 'loaded') await loaded
+  const win = window.frames[window.frames.length - 1] as unknown as typeof window & { trustedTypes?: { createPolicy: (name: string, rules: object) => { createHTML: (text: string) => string } } }
+  const passing = { createHTML: (text: string) => text }
+  const markup = '<div><template shadowrootmode="open"><iframe></iframe></template></div>'
+  try {
+    const peers = typeof win.RTCPeerConnection
+    for (const name of ['mine', 'default']) {
+      let policy = passing
+      try { policy = win.trustedTypes?.createPolicy(name, passing) ?? passing } catch { /* the string itself, then */ }
+      const holder = win.document.createElement('div')
+      try { (holder as unknown as { setHTMLUnsafe: (text: string) => void }).setHTMLUnsafe(policy.createHTML(markup)) } catch { continue }
+      if (holder.firstElementChild?.shadowRoot) return { root: true, peers }
+    }
+    return { root: false, peers }
+  } catch (error) {
+    return { root: (error as Error).name, peers: 'undefined' }
+  }
+}, { src, when })
+
+for (const limits of ['app', 'no trusted types'] as const) {
+  test(`a frame that shows no page of its own is limited (${limits})`, async ({ page }) => {
+    await openPlayer(page, {
+      fixture: 'package-isolation', limits,
+      extraFiles: { 'handout.pdf': Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj\ntrailer<</Root 1 0 R>>\n') },
+    })
+    const frame = await openLesson(page, 'label')
+    for (const src of ['about:blank#1', 'about:blank?1', `https://${HOSTILE}/`, 'http://', 'handout.pdf', 'shared/worker.js']) {
+      const { root, peers } = await inFrame(frame, src, 'loaded')
+      expect(root, src).not.toBe(true)
+      expect(peers, src).toBe('undefined')
+    }
+    const { root, peers } = await inFrame(frame, 'shared/opened.html', 'at once')
+    expect(root).not.toBe(true)
+    expect(peers).toBe('undefined')
+  })
+}
+
+test('control: without the limits a frame that shows no page of its own is not', async ({ page }) => {
+  await openPlayer(page, { fixture: 'package-isolation', limits: 'none' })
+  const frame = await openLesson(page, 'label')
+  expect(await inFrame(frame, 'about:blank#1', 'loaded')).toEqual({ root: true, peers: 'function' })
+})
+
+test('a page whose frame was asked for a policy early still uses its string sinks', async ({ page }) => {
+  await openPlayer(page, { fixture: 'package-isolation' })
+  const frame = await openLesson(page, 'label')
+  expect(await frame.evaluate(async () => {
+    const element = document.createElement('iframe')
+    element.src = 'shared/opened.html'
+    const loaded = new Promise(resolve => { element.onload = resolve })
+    document.body.append(element)
+    await loaded
+    const body = element.contentDocument!.body
+    body.innerHTML = '<i>written</i>'
+    return body.textContent
+  })).toBe('written')
+})
+
+test('no frame shows a script file, and a worker still runs it', async ({ page }) => {
+  await openPlayer(page, { fixture: 'package-isolation', extraFiles: { 'answer.js': Buffer.from('self.postMessage && !self.document && postMessage("worker ran")') } })
+  const frame = await openLesson(page, 'label')
+  expect(await frame.evaluate(async () => {
+    const element = document.createElement('iframe')
+    element.src = 'answer.js'
+    document.body.append(element)
+    await new Promise(resolve => setTimeout(resolve, 500))
+    let shown = ''
+    try { shown = element.contentDocument?.body?.textContent ?? '' } catch { /* another origin */ }
+    const heard = await new Promise(resolve => { new Worker('answer.js').onmessage = event => resolve(event.data) })
+    return [shown, heard]
+  })).toEqual(['', 'worker ran'])
 })
 
 const NAVIGATIONS = [

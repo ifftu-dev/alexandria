@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type FrameLocator, type Page } from '@playwright/test'
-import { packageBootstrap } from './contentLimits'
-import { handlerConstant, handlerPolicy } from './packageHarness'
+import { packageRefusal, packageResponse } from './contentLimits'
 
 // cmi5 at the player seam: the real course player and wrapper page, the
 // cmi5 fixture package (a block of two units and a unit that asks for its
@@ -22,9 +21,6 @@ const reserved: Record<string, URL> = {
   'wrapper.js': new URL('wrapper.js', serving),
   'returned.html': new URL('returned.html', serving),
 }
-
-const contentType = (path: string) =>
-  path.endsWith('.html') ? 'text/html' : path.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'
 
 const cors = {
   'Access-Control-Allow-Origin': PACKAGE_ORIGIN,
@@ -47,10 +43,6 @@ const fixture = <T>(page: Page, read: (fixture: Cmi5Fixture) => T) =>
 
 /** Opens `screen` (the course player unless given) with the package origin and the session endpoint served. */
 async function open(page: Page, screen = 'cmi5-player') {
-  // Same rule as `content_policy` in handler.rs: the session's loopback
-  // endpoint joins connect-src, nothing else does.
-  const policy = await handlerPolicy('other', ENDPOINT_PORT)
-  const permissions = await handlerConstant('PERMISSIONS_POLICY')
   const refused: string[] = []
   await page.route('**/*', async (route) => {
     const request = route.request()
@@ -76,24 +68,15 @@ async function open(page: Page, screen = 'cmi5-player') {
     const file = path.startsWith('_alexandria/') ? reserved[path.slice('_alexandria/'.length)] : new URL(path, packageFiles)
     let body: Buffer
     try {
-      if (path === '_alexandria/bootstrap.js') body = Buffer.from(await packageBootstrap())
+      if (path === '_alexandria/bootstrap.js') body = Buffer.alloc(0)
       else if (!file) throw new Error('not reserved')
       else body = await readFile(file)
     } catch {
       refused.push(url.href)
-      return route.fulfill({ status: 404, body: '' })
+      return route.fulfill(await packageRefusal())
     }
-    if (path.endsWith('.html')) {
-      const tag = `<script src="/${prefix}/_alexandria/bootstrap.js"></script>`
-      const html = body.toString('utf8')
-      const at = html.indexOf('>', html.toLowerCase().indexOf('<head')) + 1
-      body = Buffer.from(html.slice(0, at) + tag + html.slice(at))
-    }
-    await route.fulfill({
-      body,
-      contentType: contentType(path),
-      headers: { 'Content-Security-Policy': policy, 'Permissions-Policy': permissions },
-    })
+    // The session's loopback endpoint joins connect-src, nothing else does.
+    await route.fulfill(await packageResponse(path, body, prefix, { endpointPort: ENDPOINT_PORT }))
   })
   await page.goto(`/tests/desktop-ui/?screen=${screen}`)
   if (screen === 'cmi5-player') await expect(page.locator('[data-package-player]')).toBeVisible()

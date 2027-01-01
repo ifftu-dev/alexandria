@@ -1,19 +1,16 @@
 import { readFile } from 'node:fs/promises'
 import { expect, type Frame, type FrameLocator, type Page } from '@playwright/test'
 import type { PackageCommit, PackageSequencingState } from '@/types'
-import { inertMarkup, packageBootstrap } from './contentLimits'
+import { packageRefusal, packageResponse, withoutTrustedTypes, type Limits } from './contentLimits'
 import type { PackageFixtureName } from './packageBackend'
 
 // The player seam for the isolation and conformance checks: the real course
 // player, wrapper and vendored runtime, a fixture package from disk and a fake
 // host bridge (`packageBackend.ts`). The package origin is served here with
 // `page.route` because the harness cannot run the Rust scheme handler. What
-// the handler adds is mirrored from its source so a change there fails here:
+// the handler adds is mirrored here:
 //
-// - every response carries `CONTENT_POLICY` and `PERMISSIONS_POLICY`, and
-//   pages also `DOCUMENT_POLICY_EXTRA`, read out of `handler.rs`;
-// - every page gets the bootstrap linked after `<head>`, and loses the
-//   attributes no page may use (`inertMarkup`);
+// - every response is the handler's (`packageResponse`);
 // - only launches the host has open are served (anything else is a 404);
 // - `Range` requests get 206 slices no longer than `range_chunk`, and a file
 //   above `whole_file` is served only by range (`ServeLimits::DEFAULT`).
@@ -36,43 +33,6 @@ const reserved: Record<string, URL> = {
   'wrapper.js': new URL('wrapper.js', serving),
   'scorm12.min.js': new URL('../../resources/scorm-again/scorm12.min.js', serving),
   'scorm2004.min.js': new URL('../../resources/scorm-again/scorm2004.min.js', serving),
-}
-
-/** A string constant from the scheme handler, so the headers here stay the app's. */
-export async function handlerConstant(name: string): Promise<string> {
-  const source = await readFile(new URL('handler.rs', serving), 'utf8')
-  const found = new RegExp(`const ${name}: &str = "((?:[^"\\\\]|\\\\[\\s\\S])*)";`).exec(source)
-  if (found?.[1] === undefined) throw new Error(`${name} not found in handler.rs`)
-  return found[1].replace(/\\\n\s*/g, '')
-}
-
-/**
- * The content policy `content_policy` in handler.rs builds for a response:
- * `CONTENT_POLICY`'s directives, plus `DOCUMENT_POLICY_EXTRA` for pages, with
- * a cmi5 session's loopback endpoint added to connect-src when given.
- */
-export async function handlerPolicy(kind: 'html' | 'other', endpointPort?: string): Promise<string> {
-  const source = await readFile(new URL('handler.rs', serving), 'utf8')
-  const list = /const CONTENT_POLICY: &\[\(&str, &str\)\] = &\[([\s\S]*?)\];/.exec(source)?.[1]
-  if (list === undefined) throw new Error('CONTENT_POLICY not found in handler.rs')
-  const directives: [string, string][] = []
-  for (const [, name, value] of list.matchAll(/\(\s*("[^"]*"|[A-Z_]+)\s*,\s*"([^"]*)"\s*\)/g)) {
-    if (name === undefined || value === undefined) continue
-    directives.push([name.startsWith('"') ? name.slice(1, -1) : await handlerConstant(name), value])
-  }
-  if (kind === 'html') {
-    const extra = /const DOCUMENT_POLICY_EXTRA: \(&str, &str\) = \("([^"]*)", "([^"]*)"\);/.exec(source)
-    if (extra?.[1] === undefined || extra[2] === undefined) throw new Error('DOCUMENT_POLICY_EXTRA not found in handler.rs')
-    directives.push([extra[1], extra[2]])
-  }
-  return directives
-    .map(([name, value]) => {
-      const parts = [name]
-      if (value) parts.push(value)
-      if (name === 'connect-src' && endpointPort !== undefined) parts.push(`http://127.0.0.1:${endpointPort}`)
-      return parts.join(' ')
-    })
-    .join('; ')
 }
 
 /** `ServeLimits::DEFAULT` from the scheme handler, in bytes. */
@@ -101,15 +61,7 @@ export async function appFrameSources(): Promise<string> {
   return ['frame-src', ...sources.filter(source => !packageSources.includes(source)), PACKAGE_ORIGIN].join(' ')
 }
 
-/** A page the handler treats as HTML (its `Kind::Html`): the bootstrap is linked in and the document policy added. */
 const isPage = (path: string) => /\.html?$/i.test(path)
-
-const contentType = (path: string) =>
-  isPage(path) ? 'text/html'
-    : path.endsWith('.js') ? 'text/javascript'
-      : path.endsWith('.wav') ? 'audio/wav'
-        : path.endsWith('.css') ? 'text/css'
-          : 'application/octet-stream'
 
 /** A silent 8 kHz mono WAV of `bytes` data bytes, made here so no media file is committed. */
 export function silentWav(bytes: number): Buffer {
@@ -156,8 +108,8 @@ export interface OpenOptions {
    * (`scorm2004-conformance/adl/`): every page it launches is the 2004 probe.
    */
   adl?: string
-  /** Link the bootstrap into pages, as the handler does (default true). Off only for controls. */
-  bootstrap?: boolean
+  /** The limits of the responses (default: the app's). */
+  limits?: Limits
   /** Files served at the package path without being in the package. */
   extraFiles?: Record<string, Buffer>
   /** Stand-ins for the player's reserved files (`_alexandria/<name>`), e.g. a broken `clear.html`. */
@@ -184,9 +136,7 @@ async function wrapperWithInterval(ms: number): Promise<string> {
 
 /** Opens the player on `fixture`, serving the package origin from disk. */
 export async function openPlayer(page: Page, options: OpenOptions): Promise<Served> {
-  const policy = await handlerPolicy('other')
-  const documentPolicy = await handlerPolicy('html')
-  const permissions = await handlerConstant('PERMISSIONS_POLICY')
+  if (options.limits === 'no trusted types') await page.addInitScript(withoutTrustedTypes)
   const limits = await handlerLimits()
   const frameSources = await appFrameSources()
   if (options.commitIntervalMs !== undefined) {
@@ -257,9 +207,9 @@ export async function openPlayer(page: Page, options: OpenOptions): Promise<Serv
       return route.abort()
     }
     const [, prefix, path] = match as unknown as [string, string, string]
-    const notFound = () => {
+    const notFound = async () => {
       served.missing.push(url.href)
-      return route.fulfill({ status: 404, body: '', headers: { 'Content-Security-Policy': policy, 'Permissions-Policy': permissions } })
+      return route.fulfill(await packageRefusal())
     }
     if (!(await openLaunches()).includes(prefix)) return notFound()
     let body: Buffer
@@ -269,7 +219,7 @@ export async function openPlayer(page: Page, options: OpenOptions): Promise<Serv
         const standIn = options.reservedFiles?.[name]
         const file = reserved[name]
         if (standIn !== undefined) body = Buffer.from(standIn)
-        else if (name === 'bootstrap.js') body = Buffer.from(await packageBootstrap())
+        else if (name === 'bootstrap.js') body = Buffer.alloc(0)
         else if (!file) return notFound()
         else body = await readFile(file)
       } else if (options.extraFiles?.[path]) {
@@ -283,19 +233,10 @@ export async function openPlayer(page: Page, options: OpenOptions): Promise<Serv
     } catch {
       return notFound()
     }
-    const headers: Record<string, string> = { 'Content-Security-Policy': policy, 'Permissions-Policy': permissions }
-    if (isPage(path)) {
-      body = Buffer.from(await inertMarkup(body.toString('utf8')))
-      if (options.bootstrap !== false) {
-        const tag = `<script src="/${prefix}/_alexandria/bootstrap.js"></script>`
-        const html = body.toString('utf8')
-        const at = html.indexOf('>', html.toLowerCase().indexOf('<head')) + 1
-        body = Buffer.from(html.slice(0, at) + tag + html.slice(at))
-      }
-      // The Trusted Types requirement goes with the bootstrap that meets it.
-      headers['Content-Security-Policy'] = options.bootstrap === false ? policy : documentPolicy
-      return route.fulfill({ body, contentType: contentType(path), headers })
-    }
+    const response = await packageResponse(path, body, prefix, { limits: options.limits })
+    const { contentType, headers } = response
+    if (isPage(path)) return route.fulfill(response)
+    body = Buffer.from(response.body)
     // The handler's range rules, for the player side of ranged media.
     const range = request.headers().range ?? null
     const record = (status: number, start: number | null) => served.files.push({ path, range, status, start })
@@ -306,7 +247,7 @@ export async function openPlayer(page: Page, options: OpenOptions): Promise<Serv
         return route.fulfill({ status: 416, body: '', headers: { ...headers, 'Content-Range': `bytes */${body.length}` } })
       }
       record(200, null)
-      return route.fulfill({ body, contentType: contentType(path), headers })
+      return route.fulfill({ body, contentType, headers })
     }
     const spec = /^bytes=(\d*)-(\d*)/.exec(range)
     let start = spec?.[1] ? Number(spec[1]) : body.length - Number(spec?.[2] ?? 0)
@@ -321,7 +262,7 @@ export async function openPlayer(page: Page, options: OpenOptions): Promise<Serv
     return route.fulfill({
       status: 206,
       body: body.subarray(start, end + 1),
-      contentType: contentType(path),
+      contentType,
       headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${body.length}` },
     })
   })
