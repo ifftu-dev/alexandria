@@ -383,7 +383,40 @@ pub async fn publish_course(
     state: State<'_, AppState>,
     course_id: String,
 ) -> Result<PublishCourseResult, String> {
+    store_demo_videos(&state, &course_id).await?;
     prepare_course_document(state, course_id, true).await
+}
+
+/// Download the demo videos the course plays that this device does not hold,
+/// so a published course never names a video its author cannot serve.
+async fn store_demo_videos(state: &State<'_, AppState>, course_id: &str) -> Result<(), String> {
+    let id = course_id.to_string();
+    let videos: Vec<String> = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Instructor,
+            state.profile_lease(),
+            "courses.publish.videos",
+            move |db| {
+                db.conn()
+                    .prepare(
+                        "SELECT DISTINCT e.content_cid FROM course_elements e \
+                         JOIN course_chapters c ON c.id = e.chapter_id \
+                         WHERE c.course_id = ?1 AND e.element_type = 'video' \
+                           AND e.content_cid IS NOT NULL",
+                    )
+                    .and_then(|mut stmt| {
+                        stmt.query_map([id], |row| row.get(0))?
+                            .collect::<Result<_, _>>()
+                    })
+                    .map_err(|e| e.to_string())
+            },
+        )
+        .await?;
+    for hash in videos {
+        super::content::ensure_demo_video(state, &hash, &|_, _| {}).await?;
+    }
+    Ok(())
 }
 
 /// Sign and store an owned draft for local enrollment without a catalog entry

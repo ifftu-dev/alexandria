@@ -271,7 +271,14 @@
     "noteAt": "笔记 · {time}",
     "settings": "视频设置",
     "pip": "画中画",
-    "fullscreen": "全屏"
+    "fullscreen": "全屏",
+    "download": {
+      "downloading": "正在准备此视频",
+      "connectionTitle": "此视频需要联网",
+      "connectionBody": "首次打开时会下载。课程的其余内容仍可使用。",
+      "spaceTitle": "空间不足,无法下载此视频",
+      "spaceBody": "请在此设备上再释放 {needed},然后重试。"
+    }
   },
   "download": {
     "download": "下载"

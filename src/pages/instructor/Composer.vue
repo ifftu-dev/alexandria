@@ -32,6 +32,7 @@ import type {
   PublishCourseResult,
   UpdateCourseRequest,
 } from '@/types'
+import { parseDownloadError } from '@/utils/pluginDownload'
 import { IRL_REVIEW_PLUGIN_ID } from '@/utils/irlReviewConfig'
 import { defaultCoverOptions, generateCourseCover, type CourseCoverOptions } from '@/utils/courseCover'
 import { sanitizeSvg } from '@/utils/sanitize'
@@ -582,7 +583,7 @@ async function publish() {
     })
     course.value = await invoke<Course>('get_course', { courseId: course.value.id })
   } catch (e) {
-    error.value = String(e)
+    error.value = parseDownloadError(e) ? t('instructor.compose.publishNeedsVideos') : String(e)
   } finally {
     publishing.value = false
     showPublishConfirm.value = false

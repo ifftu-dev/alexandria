@@ -201,7 +201,8 @@
     "editDetails": "Modifier les détails",
     "notFoundTitle": "Introuvable",
     "notFoundDesc": "Ce cours ou tutoriel n'existe pas sur cet appareil.",
-    "blockerUnattachedPackages": "aucun | {count} élément de paquet doit encore recevoir un paquet | {count} éléments de paquet doivent encore recevoir un paquet"
+    "blockerUnattachedPackages": "aucun | {count} élément de paquet doit encore recevoir un paquet | {count} éléments de paquet doivent encore recevoir un paquet",
+    "publishNeedsVideos": "Les vidéos d’exemple de ce cours ne sont pas encore sur cet appareil et n’ont pas pu être téléchargées. Vérifiez la connexion et l’espace libre, puis publiez à nouveau."
   },
   "outline": {
     "elementTitlePlaceholder": "Titre de l'élément",

@@ -16,12 +16,16 @@ Spec: Decisions 2, 3, 4.
 
 ## Acceptance criteria
 
-- [ ] Test: a clip already on the device is not fetched again.
-- [ ] Test: a wrong hash and a wrong size are refused, and the next source is tried.
-- [ ] Test: leaving the lesson cancels nothing another open lesson needs.
+- [x] Test: a clip already on the device is not fetched again.
+- [x] Test: a wrong hash and a wrong size are refused, and the next source is tried.
+- [x] Test: leaving the lesson cancels nothing another open lesson needs.
 - [ ] Played on a real phone and on a Mac from a release build: first open downloads, second open works offline.
-- [ ] Playwright covers the three states at phone 360 and desktop 1280 widths, light and dark.
+- [x] Playwright covers the three states at phone 360 and desktop 1280 widths, light and dark.
 
 ## Pointers
 
 `src-tauri/src/plugins/files.rs`, `src-tauri/src/commands/content.rs`, `src/components/course/`.
+
+## Notes
+
+Publishing an example course needs its clips, so it fetches the missing ones first and says so if it cannot.

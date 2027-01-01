@@ -20,6 +20,7 @@ pub mod course_timing;
 pub mod credentials;
 pub mod crypto;
 pub mod db;
+pub(crate) mod demo_videos;
 pub mod diag;
 pub mod document_text;
 pub mod domain;

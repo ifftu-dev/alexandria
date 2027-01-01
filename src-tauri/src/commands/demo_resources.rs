@@ -3,6 +3,7 @@ use serde::Deserialize;
 
 use crate::crypto::hash::entity_id;
 use crate::db::executor::DatabaseWorkload;
+use crate::demo_videos;
 use crate::domain::opinions::OpinionExample;
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
@@ -10,74 +11,6 @@ use crate::AppState;
 const RESOURCES: &str = include_str!("../../../demo-world/content/resources.json");
 const LESSON_VIDEOS: &str = include_str!("../../../demo-world/content/english-videos.json");
 const OPEN_VIDEOS: &str = include_str!("../../../demo-world/content/open-videos.json");
-
-macro_rules! media {
-    ($($extension:literal: [$($id:literal),+ $(,)?]),+ $(,)?) => {
-        const MEDIA: &[(&str, &[u8])] = &[$($(($id, include_bytes!(concat!("../../../demo-world/content/videos/", $id, ".", $extension)))),+),+];
-    };
-}
-media!(
-    "mp4": [
-        "counting",
-        "binary-search",
-        "merge-sort",
-        "hash-tables",
-        "http",
-        "state",
-        "validation",
-        "sql",
-        "op_cs_01",
-        "op_cs_02",
-        "op_web_01",
-        "op_cyber_01",
-        "op_design_01",
-        "op_design_02",
-        "op_civics_01",
-        "eng_v_1_1",
-        "eng_v_1_2",
-        "eng_v_1_3",
-        "eng_v_1_4",
-        "eng_v_2_1",
-        "eng_v_2_2",
-        "eng_v_2_3",
-        "eng_v_2_4",
-        "eng_v_3_1",
-        "eng_v_3_2",
-        "eng_v_3_3",
-        "eng_v_3_4",
-        "eng_v_4_1",
-        "eng_v_4_2",
-        "eng_v_4_3",
-        "eng_v_5_1",
-        "eng_v_5_2",
-        "eng_v_5_3",
-        "eng_v_6_1",
-        "eng_v_6_2",
-        "eng_v_6_3",
-        "ov_selection_sort",
-        "ov_quick_sort",
-        "ov_shortest_path",
-        "ov_web_request",
-        "ov_scatter_plot",
-        "ov_regression_errors",
-        "ov_perceptron",
-        "ov_public_key",
-        "ov_xor_key",
-        "ov_typing_search",
-        "ov_typing_fluent",
-        "ov_binary_tree",
-        "ov_dice",
-        "ov_orlyk_constitution",
-        "ov_constitution_care",
-        "ov_mint_quarters",
-        "ov_rowing_crews",
-        "ov_piano_hand_mp4",
-        "ov_river_portrait",
-    ],
-    "webm": [
-        "ov_piano_hand_webm",
-    ],
-);
 
 const THUMBNAILS: &[(&str, &[u8])] = &[
     (
@@ -130,7 +63,7 @@ struct LessonVideoSpec {
 }
 
 /// A bundled video that an example course plays (`media_id` on a corpus
-/// `video` element). Its bytes are in `MEDIA`. Narrated ones have their script
+/// `video` element), indexed by [`demo_videos`]. Narrated ones have their script
 /// in `english-videos.json`; open-licence footage is in `open-videos.json`.
 #[derive(Deserialize)]
 pub(super) struct LessonVideo {
@@ -269,15 +202,8 @@ struct Classroom {
     channels: Vec<String>,
 }
 
-pub(super) fn media_bytes(id: &str) -> Result<&'static [u8], String> {
-    MEDIA
-        .iter()
-        .find(|(key, _)| *key == id)
-        .map(|(_, bytes)| *bytes)
-        .ok_or_else(|| format!("missing bundled video: {id}"))
-}
 pub(super) fn media_cid(id: &str) -> Result<String, String> {
-    Ok(blake3::hash(media_bytes(id)?).to_hex().to_string())
+    Ok(demo_videos::by_id(id)?.blake3.clone())
 }
 /// Title and length in seconds of a bundled teaching clip.
 pub(super) fn media_info(id: &str) -> Result<(String, i64), String> {
@@ -310,14 +236,14 @@ fn html(text: &str) -> String {
 
 pub(crate) async fn install_for_profile(state: &AppState) -> Result<(), String> {
     use crate::content_store::content;
-    for (_id, bytes) in MEDIA.iter().chain(THUMBNAILS) {
+    for (_id, bytes) in THUMBNAILS {
         let cid = blake3::hash(bytes).to_hex().to_string();
         if !content::has(&state.content_node, &cid)
             .await
             .map_err(|e| e.to_string())?
         {
             // These are original bundled examples, safe to address by their
-            // public bytes. No profile data is included in a teaching clip.
+            // public bytes. No profile data is included in them.
             content::add_bytes_unencrypted(&state.content_node, bytes)
                 .await
                 .map_err(|e| e.to_string())?;
@@ -328,19 +254,24 @@ pub(crate) async fn install_for_profile(state: &AppState) -> Result<(), String> 
         let guard = database.lock().map_err(|e| e.to_string())?;
         let db = guard.as_ref().ok_or("database not initialized")?;
         install_rows(db.conn())?;
-        log::info!("profile resources ready: 3 classrooms, 2 video courses, {} local videos; retired viewpoints removed", MEDIA.len());
+        log::info!(
+            "profile resources ready: 3 classrooms, 2 video courses; retired viewpoints removed"
+        );
         Ok::<_, String>(())
-    }).await.map_err(|e| format!("resource install task failed: {e}"))?
+    })
+    .await
+    .map_err(|e| format!("resource install task failed: {e}"))?
 }
 
-/// Store and pin bundled videos in this profile, so the example lessons that
-/// use them play offline and can be published.
+/// Store and pin the clips this build has in its source tree, so a debug
+/// build's example lessons play offline. Downloads nothing: every other build
+/// fetches a clip when its lesson opens.
 pub(super) async fn prepare_media(
     state: &State<'_, AppState>,
     ids: Vec<String>,
 ) -> Result<(), String> {
     let lease = state.profile_lease();
-    store_media(&state.content_node, &ids, || lease.is_current()).await?;
+    let ids = store_media(&state.content_node, ids, || lease.is_current()).await?;
     state
         .db_executor
         .execute(
@@ -354,24 +285,30 @@ pub(super) async fn prepare_media(
 
 async fn store_media(
     node: &crate::content_store::node::ContentNode,
-    ids: &[String],
+    ids: Vec<String>,
     session_is_current: impl Fn() -> bool,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     use crate::content_store::content;
+    let mut stored = Vec::new();
     for id in ids {
         if !session_is_current() {
             return Err("Profile session is locked or has changed".into());
         }
-        if !content::has(node, &media_cid(id)?)
+        let file = demo_videos::by_id(&id)?;
+        if !content::has(node, &file.blake3)
             .await
             .map_err(|e| e.to_string())?
         {
-            content::add_bytes_unencrypted(node, media_bytes(id)?)
+            let Some(bytes) = demo_videos::source_bytes(file) else {
+                continue;
+            };
+            content::add_bytes_unencrypted(node, &bytes)
                 .await
                 .map_err(|e| e.to_string())?;
         }
+        stored.push(id);
     }
-    Ok(())
+    Ok(stored)
 }
 
 fn pin_media(conn: &rusqlite::Connection, ids: &[String]) -> Result<(), String> {
@@ -402,31 +339,14 @@ pub(super) fn install_selected_rows(
     let owner_name = crate::domain::people::own_snapshot(conn);
     let owner_did = crate::commands::identity::local_did(conn);
     crate::db::with_transaction(conn, || {
-        for item in resources
-            .media
-            .iter()
-            .filter(|m| selected.is_none_or(|s| s == format!("media:{}", m.id)))
-        {
-            let cid = media_cid(&item.id)?;
+        // A clip is pinned once it is stored, never for every install.
+        if let Some(id) = selected.and_then(|s| s.strip_prefix("media:")) {
+            let clip = demo_videos::by_id(id)?;
             crate::content_store::storage::upsert_pin(
                 conn,
-                &cid,
+                &clip.blake3,
                 "course",
-                media_bytes(&item.id)?.len() as u64,
-                false,
-            )
-            .map_err(|e| e.to_string())?;
-        }
-        for video in lesson_videos()?
-            .iter()
-            .filter(|v| selected.is_none_or(|s| s == format!("media:{}", v.id)))
-        {
-            let cid = media_cid(&video.id)?;
-            crate::content_store::storage::upsert_pin(
-                conn,
-                &cid,
-                "course",
-                media_bytes(&video.id)?.len() as u64,
+                clip.size,
                 false,
             )
             .map_err(|e| e.to_string())?;
@@ -572,7 +492,7 @@ mod tests {
         let mut formats = std::collections::BTreeSet::new();
         for clip in clips {
             let id = clip["id"].as_str().unwrap();
-            let bytes = media_bytes(id).unwrap();
+            let bytes = demo_videos::source_bytes(demo_videos::by_id(id).unwrap()).unwrap();
             total += bytes.len();
             match clip["format"].as_str().unwrap() {
                 "mp4" => assert_eq!(&bytes[4..8], b"ftyp", "{id}"),
@@ -615,7 +535,7 @@ mod tests {
         assert!(shapes.len() >= 8, "clips come in varied sizes");
         assert!(
             total < 22_000_000,
-            "clips add {total} bytes to every install"
+            "clips add {total} bytes to the repository"
         );
         assert!(video_notes("eng_v_1_1").unwrap().is_none());
     }
@@ -633,10 +553,10 @@ mod tests {
             let ids = course_media(plugin_only, None).unwrap();
             // A locked or switched profile receives nothing.
             assert_eq!(
-                store_media(&node, &ids, || false).await.is_err(),
+                store_media(&node, ids.clone(), || false).await.is_err(),
                 !ids.is_empty()
             );
-            store_media(&node, &ids, || true).await.unwrap();
+            assert_eq!(store_media(&node, ids.clone(), || true).await.unwrap(), ids);
             pin_media(db.conn(), &ids).unwrap();
             import_selected(db.conn(), plugin_only, None).unwrap();
         }
@@ -686,7 +606,7 @@ mod tests {
             assert_eq!(count("classroom_channels"), 7);
             assert_eq!(count("courses"), 2);
             assert_eq!(count("course_elements"), 16);
-            assert_eq!(count("pins"), 22 + lesson_videos().unwrap().len() as i64);
+            assert_eq!(count("pins"), THUMBNAILS.len() as i64);
             for table in [
                 "opinions",
                 "credentials",
@@ -754,7 +674,7 @@ mod tests {
             let remaining = list_examples(db.conn()).unwrap();
             assert_eq!(remaining.len(), 1);
             assert_eq!(remaining[0].id, "custom-example");
-            assert_eq!(count("pins"), 22 + lesson_videos().unwrap().len() as i64);
+            assert_eq!(count("pins"), THUMBNAILS.len() as i64);
         }
     }
 }

@@ -201,7 +201,8 @@
     "editDetails": "编辑详情",
     "notFoundTitle": "未找到",
     "notFoundDesc": "此课程或教程在你的设备上不存在。",
-    "blockerUnattachedPackages": "无 | {count} 个标准包元素仍需附加标准包 | {count} 个标准包元素仍需附加标准包"
+    "blockerUnattachedPackages": "无 | {count} 个标准包元素仍需附加标准包 | {count} 个标准包元素仍需附加标准包",
+    "publishNeedsVideos": "本课程的示例视频尚未保存在此设备上,且无法下载。请检查网络和可用空间,然后重新发布。"
   },
   "outline": {
     "elementTitlePlaceholder": "元素标题",

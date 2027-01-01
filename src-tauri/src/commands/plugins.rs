@@ -144,7 +144,7 @@ pub const DOWNLOAD_NEED_SPACE: &str = "plugin-download:need-space:";
 pub const DOWNLOAD_UNAVAILABLE: &str = "plugin-download:unavailable:";
 
 /// A download failure as a command error, marked for the UI.
-fn download_error(error: files::FilesError) -> String {
+pub(crate) fn download_error(error: files::FilesError) -> String {
     match &error {
         files::FilesError::NeedSpace { needed } => format!("{DOWNLOAD_NEED_SPACE}{needed} {error}"),
         files::FilesError::Unavailable { .. } => format!("{DOWNLOAD_UNAVAILABLE} {error}"),

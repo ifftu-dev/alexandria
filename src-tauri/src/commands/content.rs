@@ -7,6 +7,7 @@
 
 use crate::profile::scope::ProfileState as State;
 use serde::Serialize;
+use tauri::Emitter;
 
 use crate::content_store::content;
 use crate::content_store::resolver;
@@ -139,6 +140,69 @@ pub async fn content_resolve(
     })
 }
 
+/// Progress emitted on `video-download-progress` while a lesson's clip
+/// downloads: `done` of `total` bytes.
+#[derive(Debug, Clone, Serialize)]
+struct VideoDownloadProgress {
+    hash: String,
+    done: u64,
+    total: u64,
+}
+
+/// Download `hash` into the profile's content store if it is one of this
+/// release's demo videos and is not there yet; anything else is left to the
+/// resolver. A failure is marked for the UI
+/// ([`DOWNLOAD_NEED_SPACE`](super::plugins::DOWNLOAD_NEED_SPACE),
+/// [`DOWNLOAD_UNAVAILABLE`](super::plugins::DOWNLOAD_UNAVAILABLE)).
+pub(super) async fn ensure_demo_video(
+    state: &State<'_, AppState>,
+    hash: &str,
+    progress: super::plugins::Progress<'_>,
+) -> Result<(), String> {
+    let Some(file) = crate::demo_videos::by_hash(hash) else {
+        return Ok(());
+    };
+    let resolver = state.resolver.lock().await.clone();
+    let fetched = crate::demo_videos::ensure(
+        &state.content_node,
+        file,
+        &crate::plugins::files::ResolverSources::new(resolver),
+        crate::plugins::files::available_bytes(&state.app_data_dir),
+        progress,
+    )
+    .await
+    .map_err(super::plugins::download_error)?;
+    if !fetched {
+        return Ok(());
+    }
+    let pin_hash = file.blake3.clone();
+    if let Err(error) = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Background,
+            state.profile_lease(),
+            "content.demo-video.track-pin",
+            move |db| storage::upsert_pin(db.conn(), &pin_hash, "cache", file.size, true),
+        )
+        .await
+    {
+        log::warn!("demo video: failed to track cache pin: {error}");
+    }
+    storage::maybe_evict(&state.content_node, &state.db).await;
+    // The same rule as plugin files: a phone on mobile data offers nothing.
+    if crate::plugins::sharing::serving_allowed() {
+        if let (Ok(hash), Some(endpoint)) = (
+            content::parse_hash(&file.blake3),
+            state.content_node.endpoint().await,
+        ) {
+            if let Err(error) = state.discovery.announce_have(hash, &endpoint).await {
+                log::debug!("demo video announce failed: {error}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Resolve content and materialize it as a file in the video cache.
 ///
 /// Returns the absolute path of the cached file. The frontend wraps this
@@ -149,11 +213,27 @@ pub async fn content_resolve(
 ///
 /// The file is named by its BLAKE3 hash and reused on subsequent calls,
 /// so each blob is written to disk at most once.
+///
+/// A demo video this device does not hold is downloaded first, with
+/// `video-download-progress` events.
 #[tauri::command]
 pub async fn content_cache_file(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     identifier: String,
 ) -> Result<String, String> {
+    let hash = identifier.clone();
+    ensure_demo_video(&state, &identifier, &move |done, total| {
+        let _ = app.emit(
+            "video-download-progress",
+            VideoDownloadProgress {
+                hash: hash.clone(),
+                done,
+                total,
+            },
+        );
+    })
+    .await?;
     let result = resolve_and_track(&state, &identifier).await?;
 
     let path = state
@@ -281,12 +361,14 @@ mod tests {
 
     #[test]
     fn cached_videos_are_named_after_their_container() {
-        let bytes = |id| crate::commands::demo_resources::media_bytes(id).unwrap();
-        assert_eq!(
-            video_file_name("ab", bytes("ov_piano_hand_webm")),
-            "ab.webm"
-        );
-        assert_eq!(video_file_name("ab", bytes("ov_piano_hand_mp4")), "ab.mp4");
+        for (id, name) in [
+            ("ov_piano_hand_webm", "ab.webm"),
+            ("ov_piano_hand_mp4", "ab.mp4"),
+        ] {
+            let file = crate::demo_videos::by_id(id).unwrap();
+            let bytes = crate::demo_videos::source_bytes(file).unwrap();
+            assert_eq!(video_file_name("ab", &bytes), name);
+        }
     }
 
     #[test]

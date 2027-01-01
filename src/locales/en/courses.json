@@ -271,7 +271,14 @@
     "noteAt": "Note · {time}",
     "settings": "Video settings",
     "pip": "Picture in picture",
-    "fullscreen": "Fullscreen"
+    "fullscreen": "Fullscreen",
+    "download": {
+      "downloading": "Getting this video ready",
+      "connectionTitle": "This video needs a connection",
+      "connectionBody": "It downloads the first time you open it. The rest of the lesson still works.",
+      "spaceTitle": "Not enough space for this video",
+      "spaceBody": "Free up {needed} more on this device, then try again."
+    }
   },
   "download": {
     "download": "Download"

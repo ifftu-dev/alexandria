@@ -271,7 +271,14 @@
     "noteAt": "Nota · {time}",
     "settings": "Ajustes del vídeo",
     "pip": "Imagen en imagen",
-    "fullscreen": "Pantalla completa"
+    "fullscreen": "Pantalla completa",
+    "download": {
+      "downloading": "Preparando este vídeo",
+      "connectionTitle": "Este vídeo necesita conexión",
+      "connectionBody": "Se descarga la primera vez que lo abres. El resto de la lección sigue funcionando.",
+      "spaceTitle": "No hay espacio para este vídeo",
+      "spaceBody": "Libera {needed} más en este dispositivo y vuelve a intentarlo."
+    }
   },
   "download": {
     "download": "Descargar"

@@ -1,9 +1,9 @@
 name: Plugin Screens (Shared)
 
-# Built-in plugin screens are downloaded by hash rather than shipped in the
-# binary: publish each screen file as a release asset named by its BLAKE3
+# Built-in plugin screens and the demo videos are downloaded by hash rather
+# than shipped in the binary: publish each file as a release asset named by its BLAKE3
 # hash, with the index beside it. Devices fetch
-# `{plugin_file_origins entry}/{tag}/{hash}` (network profile).
+# `{release_file_origins entry}/{tag}/{hash}` (network profile).
 #
 # Both release workflows call this, so either can run alone. It leaves the
 # release public as a prerelease; finalizing the desktop release makes it the
@@ -52,7 +52,8 @@ jobs:
         working-directory: alexandria
         run: |
           cargo run --locked -p alexandria-plugin-screens -- \
-            stage plugins/builtin "${RUNNER_TEMP}/plugin-screens" --release "${RELEASE_TAG}"
+            stage plugins/builtin "${RUNNER_TEMP}/plugin-screens" --release "${RELEASE_TAG}" \
+            --videos demo-world/content/videos
 
       - name: Publish screen files on the release
         env:

@@ -9,6 +9,8 @@
 //! and size of every screen file of its release, and the release workflow uses
 //! [`stage`] to publish each file as an asset named by its hash. Both read the
 //! same rule here, so the index and the published files cannot disagree.
+//!
+//! The demo video clips ([`videos`]) are indexed and published the same way.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -70,6 +72,68 @@ pub struct ScreenFile {
     pub blake3: String,
     /// Size in bytes.
     pub size: u64,
+}
+
+/// The file name of the demo video index the app's build script writes.
+pub const VIDEO_INDEX_FILENAME: &str = "demo-video-index.json";
+
+/// One demo video clip.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VideoFile {
+    /// The file name without its extension; the example courses name it.
+    pub id: String,
+    /// `mp4` or `webm`.
+    pub extension: String,
+    /// Lowercase hex BLAKE3 of the file's bytes.
+    pub blake3: String,
+    /// Size in bytes.
+    pub size: u64,
+}
+
+/// Index every clip in `dir` (`demo-world/content/videos/`), sorted by id.
+/// Anything that is not a video is refused, so no file goes unpublished.
+pub fn videos(dir: &Path) -> io::Result<Vec<VideoFile>> {
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        let part = |p: Option<&std::ffi::OsStr>| p.and_then(|p| p.to_str()).map(str::to_owned);
+        let name = part(path.file_name()).unwrap_or_default();
+        if name.starts_with('.') {
+            continue;
+        }
+        let (Some(id), Some(extension)) = (part(path.file_stem()), part(path.extension())) else {
+            return Err(invalid(format!("{}: not a video", path.display())));
+        };
+        if !matches!(extension.as_str(), "mp4" | "webm") {
+            return Err(invalid(format!("{}: not a video", path.display())));
+        }
+        let bytes = fs::read(&path)?;
+        out.push(VideoFile {
+            id,
+            extension,
+            blake3: blake3::hash(&bytes).to_hex().to_string(),
+            size: bytes.len() as u64,
+        });
+    }
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    if let Some(pair) = out.windows(2).find(|pair| pair[0].id == pair[1].id) {
+        return Err(invalid(format!("two clips are named {}", pair[0].id)));
+    }
+    Ok(out)
+}
+
+/// Copy every clip in `dir` into `out_dir` named by its hash, beside the
+/// staged screen files.
+pub fn stage_videos(dir: &Path, out_dir: &Path) -> io::Result<Vec<VideoFile>> {
+    let files = videos(dir)?;
+    fs::create_dir_all(out_dir)?;
+    for file in &files {
+        fs::copy(
+            dir.join(format!("{}.{}", file.id, file.extension)),
+            out_dir.join(&file.blake3),
+        )?;
+    }
+    Ok(files)
 }
 
 /// Whether `rel` (a bundle-relative `/`-separated path) is part of a screen.
@@ -254,6 +318,26 @@ mod tests {
 
     fn manifest(id: &str, scope: &str) -> Vec<u8> {
         format!(r#"{{"id":"{id}","version":"1.2.0","scope":"{scope}"}}"#).into_bytes()
+    }
+
+    #[test]
+    fn stages_every_clip_by_its_hash_and_refuses_other_files() {
+        let dir = tempdir();
+        let (clips, out) = (dir.join("videos"), dir.join("out"));
+        write(&clips.join("b.webm"), b"second");
+        write(&clips.join("a.mp4"), b"first");
+        write(&clips.join(".DS_Store"), b"");
+        let files = stage_videos(&clips, &out).unwrap();
+        let ids: Vec<_> = files.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, ["a", "b"]);
+        assert_eq!(files[0].size, 5);
+        assert_eq!(fs::read(out.join(&files[1].blake3)).unwrap(), b"second");
+
+        write(&clips.join("a.webm"), b"same name");
+        assert!(videos(&clips).is_err());
+        fs::remove_file(clips.join("a.webm")).unwrap();
+        write(&clips.join("notes.txt"), b"");
+        assert!(videos(&clips).is_err());
     }
 
     #[test]
