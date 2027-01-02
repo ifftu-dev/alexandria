@@ -51,6 +51,7 @@ import type {
   SelectedProfile,
 } from '@/types'
 import type { DeepReadonly } from 'vue'
+import { vFormulaText } from '@/utils/formulas'
 
 type Phase = 'loading' | 'consent' | 'probe' | 'item' | 'reconnecting' | 'closing' | 'result' | 'abandoned' | 'blocked' | 'error'
 
@@ -565,7 +566,7 @@ async function checkAgain() {
         </div>
       </template>
       <template v-else>
-        <p class="whitespace-pre-wrap text-base text-foreground">{{ item.question }}</p>
+        <p class="whitespace-pre-wrap text-base text-foreground" v-formula-text="item.question" />
         <p class="text-xs text-muted-foreground">{{ item.select === 'many' ? $t('learn.hosted.selectMany') : $t('learn.hosted.selectOne') }}</p>
         <div class="space-y-2">
           <label
@@ -581,7 +582,7 @@ async function checkAgain() {
               :disabled="sending || phase === 'reconnecting'"
               @change="toggle(position)"
             />
-            <span class="text-foreground">{{ option }}</span>
+            <span class="text-foreground" v-formula-text="option" />
           </label>
         </div>
         <AppButton :loading="sending" :disabled="phase === 'reconnecting'" data-testid="hosted-answer" @click="answer()">

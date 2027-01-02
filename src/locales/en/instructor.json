@@ -291,7 +291,11 @@
     },
     "text": {
       "heading": "Lesson body (Markdown)",
-      "placeholder": "# Lesson title\n\nWrite the lesson in Markdown…"
+      "placeholder": "# Lesson title\n\nWrite the lesson in Markdown…",
+      "write": "Write",
+      "preview": "Preview",
+      "hint": "Use Markdown. Put formulas between dollar signs: $x^2$ in a sentence, $$x^2$$ on a line of their own.",
+      "previewEmpty": "The lesson appears here as learners will see it."
     },
     "essay": {
       "heading": "Essay assignment",

@@ -18,6 +18,7 @@ import {
   useRolePreference,
 } from '@/utils/rolePreferences'
 import type { ClassroomChannel, ClassroomMember } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 // ── Inline sub-components ────────────────────────────────────────────
 
@@ -517,7 +518,7 @@ watch(removedClassroomId, (id) => {
                 </span>
                 <span class="shrink-0 text-xs text-muted-foreground">{{ formatTime(msg.sent_at) }}</span>
               </div>
-              <p v-if="!msg.deleted" class="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">{{ msg.content }}</p>
+              <p v-if="!msg.deleted" class="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words" v-formula-text="msg.content" />
               <p v-else class="text-sm text-muted-foreground italic">{{ $t('classrooms.messages.deleted') }}</p>
             </div>
 

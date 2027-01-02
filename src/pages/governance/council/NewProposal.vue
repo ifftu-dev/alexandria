@@ -10,6 +10,7 @@ import KindIcon from './KindIcon.vue'
 import ChangePreview from './ChangePreview.vue'
 import { changeTitle, members, useCouncils, type ProposalKind } from './useCouncils'
 import type { CouncilAssessment, CouncilChange, CouncilProposalDraft, SkillInfo, SubjectInfo } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 const router = useRouter()
 const { t, locale } = useI18n()
@@ -170,7 +171,7 @@ const stepKeys = ['type', 'details', 'review'] as const
         <div class="rounded-xl bg-card p-4 shadow-sm sm:p-6">
           <div class="flex items-center gap-2"><KindIcon :kind="kind ?? 'taxonomy'" size="sm" /><span class="text-xs font-medium text-muted-foreground">{{ $t(`governance.kind.${kind ?? 'taxonomy'}Proposal`) }}</span></div>
           <h2 class="mt-3 text-lg font-bold leading-snug">{{ changeTitle(t, change, council) }}</h2>
-          <p class="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{{ why }}</p>
+          <p class="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground" v-formula-text="why" />
           <div class="mt-4"><ChangePreview :change="change" :field="council.name" :field-icon="council.field_icon" /></div>
         </div>
         <div class="rounded-xl bg-card p-4 shadow-sm sm:p-6">

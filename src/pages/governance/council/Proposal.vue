@@ -13,6 +13,7 @@ import ChangePreview from './ChangePreview.vue'
 import CouncilCommentItem from './CouncilCommentItem.vue'
 import { changeTitle, decided, kindOf, members, myVote, personById, personName, tally, useCouncils } from './useCouncils'
 import type { CouncilBallot } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 const route = useRoute()
 const { t, locale } = useI18n()
@@ -75,7 +76,7 @@ const outcomeNote = computed(() => {
             <div class="flex flex-wrap items-center gap-2"><KindIcon :kind="kindOf(p.change)" size="sm" /><span class="text-xs font-medium text-muted-foreground">{{ $t(`governance.kind.${kindOf(p.change)}Proposal`) }}</span><StatusPill :proposal="p" :now="now" class="ms-auto" /></div>
             <h1 class="mt-3 text-xl font-bold leading-snug sm:text-2xl">{{ title }}</h1>
             <p class="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><PersonAvatar :person="proposer" :size="22" /><span class="font-medium text-foreground">{{ personName(t, proposer) }}</span> · {{ shortAge(t, locale, p.created_at, now) }}</p>
-            <p class="mt-3 whitespace-pre-wrap break-words text-[15px] leading-7 text-foreground/90">{{ p.summary }}</p>
+            <p class="mt-3 whitespace-pre-wrap break-words text-[15px] leading-7 text-foreground/90" v-formula-text="p.summary" />
             <ol class="mt-5 flex items-center gap-2 text-xs" :aria-label="$t('governance.stage.label')">
               <template v-for="(s, i) in steps" :key="s.key">
                 <li class="flex items-center gap-1.5 font-medium" :aria-current="s.state === 'now' ? 'step' : undefined" :class="s.state === 'now' ? 'text-primary' : s.state === 'done' ? 'text-foreground' : 'text-muted-foreground'">

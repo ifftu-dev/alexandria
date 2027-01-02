@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { AppButton, AppSpinner } from '@/components/ui'
 import type { ElementSubmissionRecord } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 type McqType = 'objective_single_mcq' | 'objective_multi_mcq' | 'subjective_mcq'
 
@@ -231,14 +232,10 @@ watch(() => props.elementId, () => {
       </div>
 
       <!-- Question -->
-      <p class="text-base font-medium leading-relaxed text-foreground">
-        {{ mcq.question }}
-      </p>
+      <p class="text-base font-medium leading-relaxed text-foreground" v-formula-text="mcq.question" />
 
       <!-- Context (subjective only) -->
-      <div v-if="isSubjective && mcq.context" class="rounded-lg bg-muted/30 p-4 text-sm text-muted-foreground">
-        {{ mcq.context }}
-      </div>
+      <div v-if="isSubjective && mcq.context" class="rounded-lg bg-muted/30 p-4 text-sm text-muted-foreground" v-formula-text="mcq.context" />
 
       <!-- Options -->
       <div class="space-y-2">
@@ -280,9 +277,7 @@ watch(() => props.elementId, () => {
               <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
             </svg>
           </span>
-          <span class="flex-1" :class="submitted && !isSubjective && isCorrectOption(idx) ? 'font-medium' : ''">
-            {{ option.text }}
-          </span>
+          <span class="flex-1" :class="submitted && !isSubjective && isCorrectOption(idx) ? 'font-medium' : ''" v-formula-text="option.text" />
         </button>
       </div>
 
@@ -321,7 +316,7 @@ watch(() => props.elementId, () => {
         </svg>
         <div>
           <p class="text-xs font-medium text-muted-foreground">{{ $t('courses.mcq.explanation') }}</p>
-          <p class="mt-1 text-sm text-foreground">{{ mcq.explanation }}</p>
+          <p class="mt-1 text-sm text-foreground" v-formula-text="mcq.explanation" />
         </div>
       </div>
 

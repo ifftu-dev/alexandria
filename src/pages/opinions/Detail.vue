@@ -12,6 +12,7 @@ import ThreadActions from '@/components/opinions/ThreadActions.vue'
 import ThreadComment from '@/components/opinions/ThreadComment.vue'
 import ThreadComposer from '@/components/opinions/ThreadComposer.vue'
 import type { DiscussionAccess, DiscussionItem, DiscussionAction, DiscussionContent, OpinionRow, SubjectFieldInfo } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 const { invoke } = useLocalApi()
 const { t } = useI18n()
 const route = useRoute()
@@ -99,10 +100,10 @@ onBeforeUnmount(() => { generation++; if (timer) clearInterval(timer) })
     <article class="rounded-xl bg-card shadow-sm">
       <div class="p-4 sm:p-6">
         <ThreadMeta :author="{ ...post.author, did: post.author_did }" :created-at="post.created_at" :topic="topic" :topic-icon="topicInfo?.icon_emoji" :own="post.author_did === access?.actor_did" :edited="post.edited" />
-        <h1 class="mt-3 break-words text-xl font-bold leading-snug sm:text-2xl">{{ post.deleted ? $t('opinions.threads.deletedPost') : post.content?.title }}</h1>
+        <h1 class="mt-3 break-words text-xl font-bold leading-snug sm:text-2xl" v-formula-text="post.deleted ? $t('opinions.threads.deletedPost') : post.content?.title" />
         <ThreadComposer v-if="editing && post.content" class="mt-6" :initial="post.content" :busy="busy" @submit="edit" @cancel="editing = false" />
         <template v-else-if="!post.deleted">
-          <p class="mt-3 whitespace-pre-wrap break-words text-[15px] leading-7 text-foreground/90">{{ post.body }}</p>
+          <p class="mt-3 whitespace-pre-wrap break-words text-[15px] leading-7 text-foreground/90" v-formula-text="post.body" />
           <a v-if="post.content?.url" :href="post.content.url" target="_blank" rel="noopener noreferrer" class="mt-4 flex items-center gap-3 rounded-xl border border-border/70 p-2.5 pe-4 transition-colors hover:bg-muted/40">
             <ThreadThumbnail small kind="link" :topic="post.subject_field_id" />
             <span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold">{{ domain(post.content.url) }}</span><span class="block truncate text-xs text-muted-foreground">{{ post.content.url }}</span></span>

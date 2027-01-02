@@ -128,6 +128,8 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
       history.set(id, earlier(days))
     }
   }
+  const tex = new URLSearchParams(location.search).has('tex')
+  if (tex) elements[0]!.content_inline = TEX_LESSON
   // One text lesson comes from the content store and lays out after entry.
   const fetchedReading = elements[1]!.content_inline
   elements[1]!.content_inline = null
@@ -136,7 +138,8 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
   const completedReadings = new Set<string>(started ? ['reading-1'] : [])
   chapters.push({ id: 'chapter-mixed', course_id: 'course-mixed', title: 'Practice', description: null, position: 0 })
   const quiz = { title: 'Check', pass_threshold: 0.5, questions: Array.from({ length: 3 }, (_, n) => ({
-    id: `q${n + 1}`, type: 'single_choice', prompt: `Which pass places item ${n + 1}?`, options: ['The first', 'The last', 'Any'], correct_indices: [1], points: 1, difficulty: 1,
+    id: `q${n + 1}`, type: 'single_choice', prompt: tex ? String.raw`How much work is $T(n) = \frac{n(n-1)}{2}$?` : `Which pass places item ${n + 1}?`,
+    options: tex ? ['$O(n)$', '$O(n^2)$', String.raw`$O(n \log_2 n)$`] : ['The first', 'The last', 'Any'], correct_indices: [1], points: 1, difficulty: 1,
   })) }
   elements.push(
     { id: 'quiz-mixed', chapter_id: 'chapter-mixed', title: 'Sorting check', element_type: 'quiz',
@@ -357,7 +360,7 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
   const discussion = (id: string, title: string, author_did: string, author: PersonRef, created_at: number): DiscussionItem => ({
     id, thread_id: id, parent_id: null, subject_field_id: 'cs', author_did, author,
     content: { title, body: 'Fixture discussion body', post_kind: 'text', url: null, video_cid: null, thumbnail_cid: null },
-    body: 'Fixture discussion body', created_at, edited: false, deleted: false, score: 3, my_vote: 0, comment_count: 1,
+    body: tex ? TEX_MESSAGE : 'Fixture discussion body', created_at, edited: false, deleted: false, score: 3, my_vote: 0, comment_count: 1,
     reported: false, credential_proof_ids: [] })
   const discussions = [
     discussion('thread-peer', 'Which sort for nearly sorted data?', 'did:fixture:tom', { did: 'did:fixture:tom', display_name: 'Tom Lee', username: 'tom' }, 1_764_000_000),
@@ -655,3 +658,31 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
   }
   return { invoke, unexpected, notify, removeNotification }
 }
+
+/** `&tex=1`: a Markdown lesson, a quiz and discussions that hold formulas. */
+const TEX_LESSON = String.raw`## How long does bubble sort take?
+
+Take a list of $n$ items. The first pass makes $n-1$ comparisons, the next makes $n-2$, and so on. Added together:
+
+$$T(n) = \sum_{k=1}^{n-1} k = \frac{n(n-1)}{2} = O(n^2)$$
+
+So **ten times the items** is about a hundred times the work.
+
+| Items | Comparisons |
+|---|---|
+| $10$ | $45$ |
+| $n$ | $\tfrac{1}{2}n(n-1)$ |
+
+A long one scrolls by itself: $a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{11} + a_{12} + a_{13} + a_{14} + a_{15} + a_{16} + a_{17} + a_{18} + a_{19} + a_{20}$.
+
+The number of swaps $s$ depends on how the list starts:
+
+$$
+s = \begin{cases} 0 & \text{already in order} \\ \frac{n(n-1)}{2} & \text{in reverse order} \end{cases}
+$$
+
+A server might cost $5 one day and $10 the next. This one is broken: $\frac{1}$.
+`
+const TEX_MESSAGE = String.raw`Merge sort is $O(n \log_2 n)$ even then. $\kern-60em\text{Moved away}$
+
+\[ \int_0^1 x^2 \, dx = \tfrac{1}{3} \]`

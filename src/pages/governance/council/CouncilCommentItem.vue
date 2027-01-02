@@ -6,6 +6,7 @@ import { AppButton } from '@/components/ui'
 import PersonAvatar from './PersonAvatar.vue'
 import { personById, personName } from './useCouncils'
 import type { CouncilComment, CouncilView } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 defineOptions({ name: 'CouncilCommentItem' })
 const props = defineProps<{ comment: CouncilComment; all: CouncilComment[]; council: CouncilView; now: number; proposerId: string; open: boolean; busy: boolean; depth: number }>()
@@ -33,7 +34,7 @@ function send() {
       <button v-if="children.length" type="button" :aria-expanded="!collapsed" :aria-label="$t('opinions.threads.collapse')" class="ms-auto flex h-6 w-6 items-center justify-center rounded hover:bg-muted" @click="collapsed = !collapsed">{{ collapsed ? '+' : '−' }}</button>
     </div>
     <template v-if="!collapsed">
-      <p class="ms-8 mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed">{{ comment.body }}</p>
+      <p class="ms-8 mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed" v-formula-text="comment.body" />
       <button v-if="open && depth < 6" type="button" :disabled="busy" class="ms-7 mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted/60 disabled:opacity-40" @click="replying = !replying">
         <svg class="h-3.5 w-3.5 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 6 6v5" stroke-linecap="round" stroke-linejoin="round" /></svg>{{ $t('opinions.threads.reply') }}
       </button>

@@ -10,6 +10,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useAssessment } from '@/composables/useAssessment'
 import { AppButton } from '@/components/ui'
 import type { ServedProbe } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 const props = defineProps<{ attemptId: string }>()
 const emit = defineEmits<{ done: [] }>()
@@ -173,7 +174,7 @@ onUnmounted(() => {
         {{ $t('learn.assessment.probeTimeLimit', { seconds: limitSeconds }) }}
       </p>
       <template v-else>
-        <p class="font-medium text-foreground">{{ prompt }}</p>
+        <p class="font-medium text-foreground" v-formula-text="prompt" />
         <p class="mb-3 mt-1 text-xs text-muted-foreground">
           {{ complement
             ? $t('learn.assessment.probeComplement')

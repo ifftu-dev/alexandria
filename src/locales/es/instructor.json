@@ -291,7 +291,11 @@
     },
     "text": {
       "heading": "Cuerpo de la lección (Markdown)",
-      "placeholder": "# Título de la lección\n\nEscribe la lección en Markdown…"
+      "placeholder": "# Título de la lección\n\nEscribe la lección en Markdown…",
+      "write": "Escribir",
+      "preview": "Vista previa",
+      "hint": "Usa Markdown. Pon las fórmulas entre signos de dólar: $x^2$ dentro de una frase, $$x^2$$ en una línea aparte.",
+      "previewEmpty": "Aquí aparece la lección tal como la verán los estudiantes."
     },
     "essay": {
       "heading": "Tarea de ensayo",

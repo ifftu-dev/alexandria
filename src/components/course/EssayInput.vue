@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { AppButton, AppSpinner } from '@/components/ui'
 import type { ElementSubmissionRecord } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 interface EssayContent {
   question: string
@@ -227,9 +228,7 @@ watch(() => props.elementId, async () => {
       </span>
 
       <!-- Question -->
-      <p class="text-base font-medium leading-relaxed text-foreground">
-        {{ essay.question }}
-      </p>
+      <p class="text-base font-medium leading-relaxed text-foreground" v-formula-text="essay.question" />
 
       <!-- Guidelines -->
       <div v-if="essay.guidelines" class="flex gap-3 rounded-lg bg-muted/20 p-4">

@@ -6,6 +6,7 @@ import ThreadVotes from '@/components/opinions/ThreadVotes.vue'
 import ThreadMeta from '@/components/opinions/ThreadMeta.vue'
 import { AppButton, EmptyState } from '@/components/ui'
 import type { DiscussionAccess, DiscussionItem, OpinionRow, SubjectFieldInfo } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 const { invoke } = useLocalApi()
 const threads = ref<DiscussionItem[]>([])
 const everything = ref<DiscussionItem[]>([])
@@ -107,8 +108,8 @@ onBeforeUnmount(() => { generation++; if (timer) clearInterval(timer) })
               <ThreadMeta :author="{ ...item.author, did: item.author_did }" :created-at="item.created_at" :topic="field ? undefined : byId.get(item.subject_field_id)?.name" :topic-icon="byId.get(item.subject_field_id)?.icon_emoji" :own="item.author_did === actor" />
               <router-link :to="`/discussions/${item.id}`" class="mt-2 flex items-start gap-3 sm:block">
                 <div class="min-w-0 flex-1">
-                  <h2 class="break-words text-[15px] font-semibold leading-snug group-hover:text-primary sm:text-base">{{ item.content?.title }}</h2>
-                  <p class="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{{ item.body }}</p>
+                  <h2 class="break-words text-[15px] font-semibold leading-snug group-hover:text-primary sm:text-base" v-formula-text="item.content?.title" />
+                  <p class="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground" v-formula-text.excerpt="item.body" />
                 </div>
                 <ThreadThumbnail small class="sm:hidden" :cid="item.content?.thumbnail_cid" :kind="item.content?.post_kind" :topic="item.subject_field_id" />
               </router-link>

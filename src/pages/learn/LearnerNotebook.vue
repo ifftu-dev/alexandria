@@ -20,6 +20,7 @@ import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useChat } from '@/composables/useChat'
 import { useChatAvailability } from '@/composables/useChatAvailability'
 import type { CourseNote, SavedRecallQuestion } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 type FilterTab = 'all' | 'video_timestamp' | 'subscreen' | 'recall'
 
@@ -363,7 +364,7 @@ onMounted(() => {
             </router-link>
           </div>
 
-          <p class="whitespace-pre-wrap text-sm text-foreground/90 leading-relaxed">{{ note.body }}</p>
+          <p class="whitespace-pre-wrap text-sm text-foreground/90 leading-relaxed" v-formula-text="note.body" />
 
           <div class="flex flex-wrap items-center gap-3 pt-1 text-xs text-muted-foreground">
             <button
