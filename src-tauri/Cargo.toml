@@ -14,6 +14,11 @@ default-run = "alexandria-node"
 name = "instructor_submissions_e2e"
 required-features = ["review-acceptance"]
 
+# Needs the main thread, which the test harness does not give.
+[[test]]
+name = "webview_limits"
+harness = false
+
 [features]
 review-acceptance = []
 # Internal device-check builds only until ticket 08 passes.
@@ -173,6 +178,9 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 # via reqwest; named explicitly because `content_store::resolver` depends on it
 # for a security check rather than for convenience.
 url = "2"
+# Course pages in UTF-16 and ISO-2022-JP (`untrusted_page`). Already in the lock
+# through pdf-extract.
+encoding_rs = "0.8"
 uuid = { version = "1", features = ["v4", "serde"] }
 unicode-normalization = "0.1"
 chrono = { version = "0.4", features = ["serde"] }
@@ -295,6 +303,9 @@ windows = { version = "0.58", features = [
 
 # Linux (X11): _NET_ACTIVE_WINDOW → WM_CLASS. Wayland returns None.
 [target.'cfg(target_os = "linux")'.dependencies]
+# The webview's own request filter and settings (`webkit_network`), at the
+# version and feature level wry uses.
+webkit2gtk = { version = "2.0", features = ["v2_40"] }
 # `xinput`: Sentinel global-hotkey monitor reads XInput2 raw key events.
 x11rb = { version = "0.13", features = ["xinput"] }
 

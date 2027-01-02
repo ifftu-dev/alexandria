@@ -20,7 +20,7 @@ Spec: Decisions 1, 4.
 - [x] The index always matches the files on disk.
 - [x] `git grep include_bytes` finds no video.
 - [x] Test: loading and resetting the example courses works with no network and downloads no video.
-- [ ] The release binary is smaller by the size of the clips; the before and after figures are in the pull request.
+- [x] The release binary is smaller by the size of the clips; the before and after figures are in the pull request.
 
 ## Pointers
 

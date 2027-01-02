@@ -33,7 +33,7 @@ mod launches;
 #[cfg(test)]
 mod tests;
 
-pub use handler::{serve, ServeLimits};
+pub use handler::{serve, unavailable, ServeLimits};
 pub use launches::Launches;
 
 use crate::content_store::node::ContentNode;

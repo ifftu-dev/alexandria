@@ -1,11 +1,21 @@
 # Alexandria app
 
 Status: live
-Updated: 2026-12-20
+Updated: 2027-01-01
 
 The desktop and mobile app: learning, assessment, credentials and the integrity checks behind them. This glossary holds the app's domain vocabulary; terms enter it as they are settled.
 
 ## Language
+
+### Workspaces
+
+**Workspace**:
+A built-in set of screens for one kind of work (Learn, Teach, Family or Hiring), with its own menu, highlight and start page. It is a view and never a right.
+_Avoid_: Mode, toolkit, role, space
+
+**Current workspace**:
+The one workspace the app is in, set by the screen that is open. Screens that belong to none, such as Settings and search, keep it.
+_Avoid_: Active mode
 
 ### Sentinel trust
 

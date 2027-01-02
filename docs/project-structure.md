@@ -1,7 +1,7 @@
 # Project Structure
 
 Status: live
-Updated: 2026-12-04
+Updated: 2027-01-01
 
 ## Top Level
 
@@ -24,7 +24,9 @@ Start with the [router](../src/router/index.ts) to find the page for a URL.
 Pages use [composables](../src/composables/) for shared state and call the
 backend through [useLocalApi](../src/composables/useLocalApi.ts).
 See the [frontend conventions](../src/AGENTS.md) for profile state, settings
-and shared controls.
+and shared controls. Menus, phone tabs, colours and start pages come from the
+[workspace registry](../src/workspaces/registry.ts); every route names the
+workspace it belongs to.
 
 ## Learning standards (SCORM, cmi5, xAPI)
 
@@ -38,7 +40,9 @@ scheme), [learning_records](../src-tauri/src/learning_records/) and
 `commands/package_*.rs`, `packages.rs`, `learning_records.rs` and
 `record_destinations.rs`. The vendored run-time library is in
 [resources/scorm-again](../src-tauri/resources/scorm-again/) and the player in
-[components/course/package](../src/components/course/package/).
+[components/course/package](../src/components/course/package/). Page limits
+shared with plugins are in `untrusted_page.rs` and `content_limits.js`, and
+`unit_window.rs` opens cmi5 windows, all in `src-tauri/src/`.
 
 ## Developer CLI (`cli/`)
 

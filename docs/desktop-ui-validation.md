@@ -1,7 +1,7 @@
 # Desktop UI validation
 
 Status: live
-Updated: 2026-12-20
+Updated: 2027-01-01
 
 Desktop changes need both automated regressions and a native package check. The
 browser fixture uses production Vue components, onboarding, and theme CSS. It stubs
@@ -87,7 +87,7 @@ in fixture data (the last one applies to other screens):
 - `skills=full` or `skills=empty`: a learner with earned and self-reported
   skills, or none, on the real skill pages.
 - `instructorScreens`: courses, staff, review queue and people search for the
-  instructor screens; use with `mode=instructor`.
+  instructor screens; use with `workspace=teach`.
 - `richAtlas`: a full skill graph with some skills earned, so the sidebar graph
   renders at realistic density.
 - `community=filled` or `community=empty`: a Discussions feed, or none. Test
@@ -98,10 +98,11 @@ in fixture data (the last one applies to other screens):
 - `reports=1`, with `council=`: adds a copying report in every stage to the test
   councils, at `/community/reports/<id>` (ids in `councilReports.ts`).
 - `tour`: run the guided tour; `tourSeen=learner` (a comma list) marks guides
-  already seen. `mode=guardian` opens guardian mode.
+  already seen. `workspace=family` opens the Family workspace, and
+  `workspaces=teach,hiring` (a comma list) adds others.
 - Shell routes include `/safety/contacts` (the Safety contacts page). In
   specs, `openShell(page, path, { guardian: true })` opens the shell in
-  guardian mode, as `instructor: true` does for instructor mode.
+  Family, as `instructor: true` does for Teach.
 - `?screen=onboarding` or `?screen=profiles` with `peers=N` connects N peers
   for the sky; `existing=many` fills the profile picker.
 

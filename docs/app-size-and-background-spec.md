@@ -35,7 +35,7 @@ Settled with the owner on 2026-12-31.
 ## Implementation notes
 
 - `commands/demo_resources.rs` holds the `media!` list. Replace the bytes with a generated index of `(id, extension, hash, size)`, in the style of `plugins/screen_index.rs`. A test hashes the files in `demo-world/content/videos` and fails when the index is stale.
-- `plugins/files.rs` already has the device store, parallel fetch, resume, and origin fallback. Generalise it to take any indexed file; do not write a second fetcher. Its `plugin_file_origins` list serves both, so rename it to fit and bump the profile revision.
+- `plugins/files.rs` already has the device store, parallel fetch, resume, and origin fallback. Generalise it to take any indexed file; do not write a second fetcher. Its `plugin_file_origins` list serves both, so rename it to fit and bump the profile revision. Done: it is now `release_file_origins`.
 - `.github/workflows/plugin-screens.yml` publishes files as release assets named by hash. Add the videos to the same step.
 - `media_bytes` is also read by `dev_seeds.rs`, `dev_seed_reset.rs` and tests. Seeding and reset need only the hash and size. Debug builds read clips from `demo-world/` on disk.
 - The fetched clip goes into the profile's content store, so the video player, its range requests and peer sharing work as they do now.

@@ -1,7 +1,7 @@
 # Learning standards: SCORM, xAPI and cmi5
 
 Status: draft
-Updated: 2026-12-04
+Updated: 2027-01-01
 Triage: ready-for-agent
 Repos: alexandria, alexandria-cloud
 
@@ -202,7 +202,7 @@ Package script is untrusted. The content policy alone is not treated as sufficie
 - **Focus mode.** The player can enlarge the package frame to fill the app window, hiding the course's own chrome and keeping the label as a thin strip. The learner switches it on and off from the label. A full-screen request from content is turned into a focus mode request, which is safe to honour because the label stays in view. The frame never gets the browser's real full screen.
 - **Pseudonymous learner identifier.** The learner identifier given to content is derived from the learner's key and the package hash. It is stable across attempts at one package and unlinkable across packages. Content receives the profile's display name, which it needs for things like a completion page.
 - Content that depends on a blocked resource or capability degrades, and the player says which one.
-- As built: pages also carry a Trusted Types requirement, served through the bootstrap's default policy. A `<link>` that would preload with `as=fetch` loses its `as`, since WebKit sends such a preload to any origin. Every launch gets a new frame element. The bootstrap is placed at the very start of the document, before any of the package's own markup. Storage clearing is a handshake checked with a fresh nonce per launch; a launch whose clearing fails or times out does not start.
+- As built: pages also carry a Trusted Types requirement, served through the bootstrap's default policy. Resource hints and declarative shadow roots are inert, both as served and at run time, and `XSLTProcessor` is not available to packages. Files that are not pages, scripts or PDFs are sandboxed, and script files are never framed. WebKit also refuses requests to other hosts on macOS, iOS and Linux. A cmi5 window stays blank on macOS and Linux until its limits are in place. Every launch gets a new frame element. The bootstrap is placed at the very start of the document, before any of the package's own markup. Storage clearing is a handshake checked with a fresh nonce per launch; a launch whose clearing fails or times out does not start.
 
 ### Serving performance
 

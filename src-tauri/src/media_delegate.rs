@@ -1,31 +1,20 @@
-//! macOS media-capture permission routing. Trusted main-frame requests use
-//! WebKit/OS consent prompts; plugin frames require recorded host grants.
+//! Media-capture permission on macOS and iOS: which frame may use the camera
+//! and microphone.
 //!
-//! `WKWebView` denies `getUserMedia` calls when no UIDelegate implements
-//! `_webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:`.
-//! Plugin iframes don't have a separate WKWebView — they share the main
-//! window's webview — so the main webview's UIDelegate is what the OS
-//! consults for iframe requests too.
+//! `WKWebView` asks its UIDelegate about every `getUserMedia` call
+//! (`webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:`),
+//! and plugin iframes share the main window's webview, so the one delegate
+//! answers for the app's page and for every frame:
 //!
-//! Our consent UX runs in PluginHost.vue (PermissionPrompt), and without a
-//! delegate WebKit flat-out denies, which is what blocked the Music Reviews +
-//! future camera plugins.
+//! - the app's own page gets the platform's consent (WebKit's prompt on
+//!   macOS, the system's on iOS);
+//! - a plugin frame gets what the user granted that plugin, by the address of
+//!   the frame that asks. Grants are recorded by the host when the user
+//!   consents in PluginHost.vue (`media_grants`);
+//! - any other frame, package content included, gets nothing.
 //!
-//! What this delegate must NOT do is grant unconditionally. It used to, and
-//! `_origin` and `_capture_type` were both ignored, so any frame in the webview
-//! got camera and microphone with no OS prompt. The in-app prompt was the only
-//! control, and a plugin is not obliged to use the postMessage bridge that
-//! prompt lives behind — it can call `navigator.mediaDevices.getUserMedia()`
-//! directly. Combined with the iframe's Permissions-Policy `allow` attribute
-//! being built from *declared* capabilities, merely listing `camera` in a
-//! manifest was enough to capture silently. Given the product context —
-//! proctored assessment, learners including minors, guardian links — that is
-//! the worst possible place for a silent capture path.
-//!
-//! So: grants are recorded by the host when the user actually consents (see
-//! [`grant`] / [`revoke_all`]), and this delegate answers from that record.
-//! The iframe `allow` attribute is now built from granted capabilities too, so
-//! the two layers agree.
+//! The iframe's `allow` attribute is built from the same grants, so the two
+//! layers agree.
 
 use std::sync::OnceLock;
 
@@ -33,6 +22,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, NSObject, Sel};
 use objc2::{msg_send, sel, ClassType};
 use objc2_foundation::NSString;
+
+use crate::media_grants::{self, MediaGrant};
 
 /// WKPermissionDecision values:
 ///   0 = prompt, 1 = grant, 2 = deny.
@@ -46,49 +37,12 @@ const WK_CAPTURE_TYPE_CAMERA: i64 = 0;
 const WK_CAPTURE_TYPE_MICROPHONE: i64 = 1;
 const WK_CAPTURE_TYPE_CAMERA_AND_MICROPHONE: i64 = 2;
 
-/// What the user has consented to, for the plugin currently mounted.
-///
-/// A process-wide cell rather than a per-plugin map because exactly one plugin
-/// iframe is mounted at a time and the host clears this on teardown — see
-/// `PluginHost.vue`. Keeping it minimal is deliberate: this is consulted from
-/// an Objective-C callback on WebKit's thread, and the less it can do there
-/// the better.
-#[derive(Default, Clone, Copy)]
-pub struct MediaGrants {
-    pub camera: bool,
-    pub microphone: bool,
-}
-
-static GRANTS: std::sync::Mutex<MediaGrants> = std::sync::Mutex::new(MediaGrants {
-    camera: false,
-    microphone: false,
-});
-
-/// Record what the user granted for the plugin being mounted.
-pub fn grant(grants: MediaGrants) {
-    if let Ok(mut g) = GRANTS.lock() {
-        *g = grants;
-    }
-}
-
-/// Drop every grant. Called when a plugin is torn down, so a grant cannot
-/// outlive the plugin it was given to.
-pub fn revoke_all() {
-    if let Ok(mut g) = GRANTS.lock() {
-        *g = MediaGrants::default();
-    }
-}
-
-fn current_grants() -> MediaGrants {
-    GRANTS.lock().map(|g| *g).unwrap_or_default()
-}
-
 /// Whether the user has consented to this capture type.
 ///
 /// `CameraAndMicrophone` needs both — a partial grant is a denial, because
 /// WebKit gives us one answer for the pair and answering "yes" would hand over
 /// the half that was never consented to.
-fn capture_is_granted(capture_type: i64, g: MediaGrants) -> bool {
+fn capture_is_granted(capture_type: i64, g: &MediaGrant) -> bool {
     match capture_type {
         WK_CAPTURE_TYPE_CAMERA => g.camera,
         WK_CAPTURE_TYPE_MICROPHONE => g.microphone,
@@ -99,31 +53,52 @@ fn capture_is_granted(capture_type: i64, g: MediaGrants) -> bool {
     }
 }
 
-fn capture_decision(
-    main_frame: bool,
-    trusted_app_origin: bool,
-    capture_type: i64,
-    grants: MediaGrants,
-) -> i64 {
+/// The frame that asks, by its own origin rather than the page's.
+struct Frame<'a> {
+    main: bool,
+    protocol: &'a str,
+    host: &'a str,
+}
+
+impl Frame<'_> {
+    fn is_app_page(&self) -> bool {
+        // A development page on a phone is served from the computer's address.
+        let dev_server = cfg!(debug_assertions)
+            && self.protocol == "http"
+            && (cfg!(target_os = "ios") || matches!(self.host, "localhost" | "127.0.0.1"));
+        self.main && ((self.protocol == "tauri" && self.host == "localhost") || dev_server)
+    }
+
+    fn is_plugin(&self, cid: &str) -> bool {
+        !self.main && self.protocol == "plugin" && self.host == cid
+    }
+}
+
+fn capture_decision(frame: &Frame, capture_type: i64, granted: Option<&MediaGrant>) -> i64 {
     if !matches!(
         capture_type,
         WK_CAPTURE_TYPE_CAMERA | WK_CAPTURE_TYPE_MICROPHONE | WK_CAPTURE_TYPE_CAMERA_AND_MICROPHONE
     ) {
         return WK_PERMISSION_DECISION_DENY;
     }
-    if main_frame {
+    if frame.is_app_page() {
         // Sentinel/course camera controls live in the trusted main frame,
-        // outside PluginHost's grants. Ask WebKit/the OS for consent there.
-        return if trusted_app_origin {
-            WK_PERMISSION_DECISION_PROMPT
+        // outside PluginHost's grants. macOS has WebKit ask for consent there;
+        // on iOS the system has its own prompt.
+        return if cfg!(target_os = "ios") {
+            WK_PERMISSION_DECISION_GRANT
         } else {
-            WK_PERMISSION_DECISION_DENY
+            WK_PERMISSION_DECISION_PROMPT
         };
     }
-    if capture_is_granted(capture_type, grants) {
-        WK_PERMISSION_DECISION_GRANT
-    } else {
-        WK_PERMISSION_DECISION_DENY
+    match granted {
+        Some(granted)
+            if frame.is_plugin(&granted.plugin_cid)
+                && capture_is_granted(capture_type, granted) =>
+        {
+            WK_PERMISSION_DECISION_GRANT
+        }
+        _ => WK_PERMISSION_DECISION_DENY,
     }
 }
 
@@ -141,7 +116,7 @@ pub fn install(wk_webview: &AnyObject) {
             return;
         }
         let Some(delegate) = make_delegate(original) else {
-            log::warn!("macOS: media-grant delegate alloc returned nil");
+            log::warn!("webview: media-grant delegate alloc returned nil");
             return;
         };
         let _: () = msg_send![wk_webview, setUIDelegate: &*delegate];
@@ -225,21 +200,32 @@ fn delegate_class() -> &'static AnyClass {
             if decision_handler.is_null() {
                 return;
             }
-            if _origin.is_null() || _frame.is_null() {
+            if _frame.is_null() {
                 unsafe { (*decision_handler).call((WK_PERMISSION_DECISION_DENY,)) };
                 return;
             }
-            let main_frame: bool = unsafe { msg_send![&*_frame, isMainFrame] };
-            let protocol: Retained<NSString> = unsafe { msg_send![&*_origin, protocol] };
-            let host: Retained<NSString> = unsafe { msg_send![&*_origin, host] };
-            let protocol = protocol.to_string();
-            let host = host.to_string();
-            let trusted = (protocol == "tauri" && host == "localhost")
-                || (cfg!(debug_assertions) && protocol == "http" && matches!(host.as_str(), "localhost" | "127.0.0.1"));
-            let decision = capture_decision(main_frame, trusted, capture_type, current_grants());
+            let frame_info = unsafe { &*_frame };
+            let main: bool = unsafe { msg_send![frame_info, isMainFrame] };
+            let origin: Option<Retained<AnyObject>> =
+                unsafe { msg_send![frame_info, securityOrigin] };
+            let (protocol, host) = match origin {
+                Some(origin) => {
+                    let protocol: Retained<NSString> = unsafe { msg_send![&*origin, protocol] };
+                    let host: Retained<NSString> = unsafe { msg_send![&*origin, host] };
+                    (protocol.to_string(), host.to_string())
+                }
+                None => Default::default(),
+            };
+            let frame = Frame {
+                main,
+                protocol: &protocol,
+                host: &host,
+            };
+            let granted = media_grants::current();
+            let decision = capture_decision(&frame, capture_type, granted.as_ref());
             if decision == WK_PERMISSION_DECISION_DENY {
                 log::warn!(
-                    "macOS: denying media capture (type {capture_type}) — no matching user grant"
+                    "webview: denying media capture (type {capture_type}) — no matching user grant"
                 );
             }
             unsafe { (*decision_handler).call((decision,)) };
@@ -258,6 +244,8 @@ fn delegate_class() -> &'static AnyClass {
         // person, no Alexandria capability gates them, and a denial breaks
         // plugins that read them for layout. Spelled out rather than left as
         // "symmetry" so the difference from media capture is on the record.
+        // macOS only; iOS keeps WebKit's own prompt.
+        #[cfg(target_os = "macos")]
         unsafe extern "C-unwind" fn request_device_motion(
             _this: *mut AnyObject,
             _cmd: Sel,
@@ -271,6 +259,7 @@ fn delegate_class() -> &'static AnyClass {
             }
             unsafe { (*decision_handler).call((WK_PERMISSION_DECISION_GRANT,)) };
         }
+        #[cfg(target_os = "macos")]
         unsafe {
             builder.add_method(
                 sel!(webView:requestDeviceOrientationAndMotionPermissionForOrigin:initiatedByFrame:decisionHandler:),
@@ -327,36 +316,89 @@ mod tests {
         }
     }
 
+    const CID: &str = "aaaa";
+
+    fn frame(main: bool, protocol: &'static str, host: &'static str) -> Frame<'static> {
+        Frame {
+            main,
+            protocol,
+            host,
+        }
+    }
+
+    fn granted(camera: bool, microphone: bool) -> Option<MediaGrant> {
+        Some(MediaGrant {
+            plugin_cid: CID.into(),
+            camera,
+            microphone,
+        })
+    }
+
+    fn decide(frame: Frame, capture_type: i64, granted: Option<MediaGrant>) -> i64 {
+        capture_decision(&frame, capture_type, granted.as_ref())
+    }
+
     #[test]
-    fn trusted_main_frame_prompts_and_plugin_still_requires_grant() {
-        let none = MediaGrants::default();
-        assert_eq!(
-            capture_decision(true, true, WK_CAPTURE_TYPE_CAMERA, none),
+    fn the_apps_page_gets_the_platforms_consent_and_other_top_level_pages_nothing() {
+        let app = || frame(true, "tauri", "localhost");
+        // iOS asks for itself.
+        let platforms_consent = if cfg!(target_os = "ios") {
+            WK_PERMISSION_DECISION_GRANT
+        } else {
             WK_PERMISSION_DECISION_PROMPT
-        );
-        assert_eq!(
-            capture_decision(true, false, WK_CAPTURE_TYPE_CAMERA, none),
-            WK_PERMISSION_DECISION_DENY
-        );
-        assert_eq!(
-            capture_decision(false, true, WK_CAPTURE_TYPE_CAMERA, none),
-            WK_PERMISSION_DECISION_DENY
-        );
-        let camera = MediaGrants {
-            camera: true,
-            microphone: false,
         };
         assert_eq!(
-            capture_decision(false, true, WK_CAPTURE_TYPE_CAMERA, camera),
+            decide(app(), WK_CAPTURE_TYPE_CAMERA, None),
+            platforms_consent
+        );
+        assert_eq!(
+            decide(app(), 99, granted(true, true)),
+            WK_PERMISSION_DECISION_DENY
+        );
+        for page in [
+            frame(true, "https", "example.org"),
+            frame(true, "package", "localhost"),
+            frame(true, "plugin", CID),
+        ] {
+            assert_eq!(
+                decide(page, WK_CAPTURE_TYPE_CAMERA, granted(true, true)),
+                WK_PERMISSION_DECISION_DENY
+            );
+        }
+    }
+
+    #[test]
+    fn a_grant_answers_for_the_frame_of_the_plugin_it_was_given_to() {
+        let plugin = || frame(false, "plugin", CID);
+        assert_eq!(
+            decide(plugin(), WK_CAPTURE_TYPE_CAMERA, None),
+            WK_PERMISSION_DECISION_DENY
+        );
+        assert_eq!(
+            decide(plugin(), WK_CAPTURE_TYPE_CAMERA, granted(true, false)),
             WK_PERMISSION_DECISION_GRANT
         );
-        assert_eq!(
-            capture_decision(false, true, WK_CAPTURE_TYPE_CAMERA_AND_MICROPHONE, camera),
-            WK_PERMISSION_DECISION_DENY
-        );
-        assert_eq!(
-            capture_decision(true, true, 99, camera),
-            WK_PERMISSION_DECISION_DENY
-        );
+        for partial in [
+            WK_CAPTURE_TYPE_MICROPHONE,
+            WK_CAPTURE_TYPE_CAMERA_AND_MICROPHONE,
+            99,
+        ] {
+            assert_eq!(
+                decide(plugin(), partial, granted(true, false)),
+                WK_PERMISSION_DECISION_DENY
+            );
+        }
+        for other in [
+            frame(false, "plugin", "bbbb"),
+            frame(false, "package", "localhost"),
+            frame(false, "tauri", "localhost"),
+            frame(false, "http", CID),
+            frame(false, "", ""),
+        ] {
+            assert_eq!(
+                decide(other, WK_CAPTURE_TYPE_CAMERA, granted(true, true)),
+                WK_PERMISSION_DECISION_DENY
+            );
+        }
     }
 }

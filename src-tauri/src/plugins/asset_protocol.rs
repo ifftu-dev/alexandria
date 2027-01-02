@@ -4,55 +4,64 @@
 //! directory. Each plugin gets its own origin (`plugin://<cid>/`), which
 //! means same-origin policy gives us cross-plugin isolation for free.
 //!
-//! Responses carry a per-plugin Content-Security-Policy header:
-//! - `default-src 'self' plugin://<cid>`  — only load from this plugin's origin
-//! - `connect-src 'none'`                  — no network of any kind
-//! - `script-src … plugin://<cid> 'wasm-unsafe-eval'` — the plugin's own
-//!   scripts + WASM for on-device inference; no inline scripts (except the
-//!   nonce'd bootstrap), no `eval`, no remote scripts
-//! - `style-src 'self' plugin://<cid> 'unsafe-inline'` — the plugin's own
-//!   stylesheet files plus inline styles (the iframe's opaque sandbox origin
-//!   doesn't match `'self'`, so the `plugin://` origin is what actually lets a
-//!   bundle ship external CSS, e.g. CodeMirror)
+//! On Android and Windows the webview has no custom schemes: every plugin is
+//! under `http://plugin.localhost/<cid>/`, so there the policy names the
+//! plugin's own directory instead of its origin.
 //!
-//! HTML responses additionally have a small bootstrap script injected that
-//! removes any Tauri globals (defense in depth — see `command_gate`) and
-//! exposes `window.alex` for the host↔plugin postMessage
-//! protocol v1 (see `PluginIframe.vue`).
+//! Every response is built by [`respond`] with the policy of its [`Kind`]:
+//! - a page gets [`PAGE_POLICY`]: it loads only this plugin's files, connects
+//!   to nothing, frames no document, and runs no inline script but the
+//!   bootstrap and no `eval`. Its string sinks go through the bootstrap's
+//!   default Trusted Types policy;
+//! - a script gets the same policy for the worker that may run it, and no
+//!   frame shows it;
+//! - everything else, errors included, gets [`INERT_POLICY`]: it loads
+//!   nothing, runs nothing and, opened as a document, has no origin.
+//!
+//! Pages have the bootstrap (`untrusted_page`) as their first element. It
+//! exposes `window.alex` for the host↔plugin postMessage protocol v1 (see
+//! `PluginIframe.vue`) and enforces what a policy header cannot say.
 
 use std::path::Path;
 
 use tauri::http::{Request, Response, StatusCode};
 
 use crate::plugins::registry;
+use crate::untrusted_page::{
+    document, insert_first, is_for_service_worker, NOT_A_DOCUMENT, PLUGIN_BOOTSTRAP, TRUSTED_TYPES,
+};
 
-/// The bootstrap script injected at the top of every plugin HTML response.
-/// Keep this minimal — it defines the v1 `window.alex` API and must not
-/// leak any host capability beyond the postMessage channel.
-const BOOTSTRAP_JS: &str = include_str!("bootstrap.js");
-
-/// Per-plugin CSP. `{cid}` is replaced with the plugin's content address.
-/// `{nonce}` is replaced with a per-response random nonce so the injected
-/// bootstrap script can run without enabling broad `'unsafe-inline'`.
-const PLUGIN_CSP_TEMPLATE: &str = "default-src 'self' plugin://{cid}; \
+/// `{own}` is where the plugin's files are, `{nonce}` the bootstrap's. The
+/// frame's `plugin://` origin does not always match `'self'`, so `{own}` names
+/// it too. `connect-src 'none'`: no network of any kind.
+const PAGE_POLICY: &str = "default-src {own}; \
     connect-src 'none'; \
-    img-src 'self' data: blob:; \
-    media-src 'self' blob:; \
-    style-src 'self' plugin://{cid} 'unsafe-inline'; \
-    script-src 'self' plugin://{cid} 'nonce-{nonce}' 'wasm-unsafe-eval'; \
-    font-src 'self' data:; \
+    img-src {own} data: blob:; \
+    media-src {own} blob:; \
+    style-src {own} 'unsafe-inline'; \
+    script-src {own} 'nonce-{nonce}' 'wasm-unsafe-eval'; \
+    font-src {own} data:; \
+    frame-src 'none'; \
     object-src 'none'; \
     base-uri 'none'; \
-    form-action 'self'";
+    form-action {own}";
 
-/// The policy of a response that is not a plugin file: it loads nothing, runs
-/// nothing and embeds nothing.
-const ERROR_CSP: &str = "default-src 'none'; base-uri 'none'; form-action 'none'";
+/// An SVG keeps its inline styles and embedded pictures.
+const INERT_POLICY: &str = "default-src 'none'; \
+    style-src 'unsafe-inline'; \
+    img-src data:; \
+    font-src data:; \
+    base-uri 'none'; \
+    form-action 'none'; \
+    sandbox";
 
 /// Synchronous handler for the `plugin://` scheme. Wired in via Tauri's
 /// builder (`.register_uri_scheme_protocol`) and called on every request
 /// the plugin iframe makes.
 pub fn handle(plugins_dir: &Path, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+    if is_for_service_worker(&request) {
+        return error_response(StatusCode::FORBIDDEN, "service workers are not allowed");
+    }
     let uri = request.uri();
     let host = match uri.host() {
         Some(h) => h.to_string(),
@@ -122,48 +131,68 @@ pub fn handle(plugins_dir: &Path, request: Request<Vec<u8>>) -> Response<Vec<u8>
         }
     };
 
-    let content_type = guess_content_type(&resolved);
-    let is_html = content_type == "text/html; charset=utf-8";
-
-    // Per-response nonce so the inline bootstrap script can execute under
-    // a strict `script-src 'self' 'nonce-…'` policy. Inline scripts the
-    // plugin author writes are still blocked (they would need this nonce,
-    // which they can't observe), so the no-inline guarantee for plugin
-    // authors is preserved.
-    let nonce = generate_nonce();
-    let body = if is_html {
-        inject_bootstrap(&bytes, &nonce)
+    let kind = Kind::of(&resolved);
+    let own = if host_is_placeholder {
+        format!("http://plugin.localhost/{plugin_cid}/")
     } else {
-        bytes
+        format!("'self' plugin://{plugin_cid}")
     };
-
-    let csp = PLUGIN_CSP_TEMPLATE
-        .replace("{cid}", &plugin_cid)
+    // The nonce lets the inline bootstrap run. Inline scripts the plugin
+    // author writes stay blocked: they would need this nonce, which is new
+    // for every response.
+    let nonce = generate_nonce();
+    let page_policy = PAGE_POLICY
+        .replace("{own}", &own)
         .replace("{nonce}", &nonce);
+    let with = |policy: String, (name, value): &(&str, &str)| format!("{policy}; {name} {value}");
+    match kind {
+        Kind::Page | Kind::Inert(SVG_TYPE) => {
+            let Some((page, utf8)) = document(bytes) else {
+                log::warn!("plugin document refused: {}", resolved.display());
+                return error_response(StatusCode::NOT_FOUND, "plugin asset refused");
+            };
+            if let Kind::Inert(_) = kind {
+                let kind = if utf8 {
+                    Kind::Inert(SVG_UTF_8_TYPE)
+                } else {
+                    kind
+                };
+                return respond(StatusCode::OK, kind, INERT_POLICY, page);
+            }
+            let script = format!("<script nonce=\"{nonce}\">{PLUGIN_BOOTSTRAP}</script>");
+            let policy = TRUSTED_TYPES.iter().fold(page_policy, with);
+            respond(StatusCode::OK, kind, &policy, insert_first(&page, &script))
+        }
+        Kind::Script => {
+            let policy = with(page_policy, &NOT_A_DOCUMENT);
+            respond(StatusCode::OK, kind, &policy, bytes)
+        }
+        Kind::Inert(_) => respond(StatusCode::OK, kind, INERT_POLICY, bytes),
+    }
+}
 
+/// Every response of the scheme is built here.
+fn respond(status: StatusCode, kind: Kind, policy: &str, body: Vec<u8>) -> Response<Vec<u8>> {
     Response::builder()
-        .status(StatusCode::OK)
-        .header("Content-Type", content_type)
-        .header("Content-Security-Policy", csp)
+        .status(status)
+        .header("Content-Type", kind.content_type())
+        .header("Content-Security-Policy", policy)
         .header("X-Content-Type-Options", "nosniff")
         .header("Referrer-Policy", "no-referrer")
-        // Defensive: the iframe currently uses `allow-same-origin`, so its
-        // origin is `plugin://<cid>` and module/asset fetches are same-origin
-        // already. These headers keep ES-module plugins working even if the
-        // sandbox is ever tightened back to an opaque origin (module scripts
-        // fetch in CORS mode with `Origin: null`). Safe: cross-plugin loads are
-        // still blocked by the per-plugin CSP (`script-src` lists only this
-        // plugin's origin) and `connect-src 'none'` blocks all other network.
+        .header("X-DNS-Prefetch-Control", "off")
+        // The iframe uses `allow-same-origin`, so its origin is
+        // `plugin://<cid>` and module/asset fetches are same-origin already.
+        // These headers keep ES-module plugins working even if the sandbox is
+        // ever tightened back to an opaque origin (module scripts fetch in
+        // CORS mode with `Origin: null`). Cross-plugin loads are still blocked
+        // by the page policy, which names only this plugin's files.
         .header("Access-Control-Allow-Origin", "*")
         .header("Cross-Origin-Resource-Policy", "cross-origin")
-        // Prevent this response from being cached across plugin versions.
         // CID-addressed bundles can't collide, but a user re-installing the
         // same CID during development should still see fresh bytes.
         .header("Cache-Control", "no-store")
         .body(body)
-        .unwrap_or_else(|_| {
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, "response build failed")
-        })
+        .expect("plugin response headers are valid")
 }
 
 /// The largest file served for `plugin_cid`: the community per-file cap, or
@@ -180,16 +209,40 @@ fn max_asset_bytes(plugin_cid: &str) -> u64 {
 /// Every answer of the scheme that is not a plugin file, including the one
 /// for no open profile.
 pub(crate) fn error_response(status: StatusCode, msg: &'static str) -> Response<Vec<u8>> {
-    Response::builder()
-        .status(status)
-        .header("Content-Type", "text/plain; charset=utf-8")
-        .header("Content-Security-Policy", ERROR_CSP)
-        .header("X-Content-Type-Options", "nosniff")
-        .header("Referrer-Policy", "no-referrer")
-        .header("Cache-Control", "no-store")
-        .body(msg.as_bytes().to_vec())
-        .expect("static error response must build")
+    let kind = Kind::Inert("text/plain; charset=utf-8");
+    respond(status, kind, INERT_POLICY, msg.as_bytes().to_vec())
 }
+
+/// What a file is, for its content type and its policy.
+#[derive(Clone, Copy)]
+enum Kind {
+    Page,
+    Script,
+    Inert(&'static str),
+}
+
+impl Kind {
+    fn of(path: &Path) -> Kind {
+        match guess_content_type(path) {
+            PAGE_TYPE => Kind::Page,
+            SCRIPT_TYPE => Kind::Script,
+            other => Kind::Inert(other),
+        }
+    }
+
+    fn content_type(self) -> &'static str {
+        match self {
+            Kind::Page => PAGE_TYPE,
+            Kind::Script => SCRIPT_TYPE,
+            Kind::Inert(content_type) => content_type,
+        }
+    }
+}
+
+const PAGE_TYPE: &str = "text/html; charset=utf-8";
+const SCRIPT_TYPE: &str = "application/javascript; charset=utf-8";
+const SVG_TYPE: &str = "image/svg+xml";
+const SVG_UTF_8_TYPE: &str = "image/svg+xml; charset=utf-8";
 
 fn guess_content_type(path: &Path) -> &'static str {
     match path
@@ -198,12 +251,12 @@ fn guess_content_type(path: &Path) -> &'static str {
         .map(str::to_ascii_lowercase)
         .as_deref()
     {
-        Some("html" | "htm") => "text/html; charset=utf-8",
-        Some("js" | "mjs") => "application/javascript; charset=utf-8",
+        Some("html" | "htm") => PAGE_TYPE,
+        Some("js" | "mjs") => SCRIPT_TYPE,
         Some("wasm") => "application/wasm",
         Some("css") => "text/css; charset=utf-8",
         Some("json") => "application/json; charset=utf-8",
-        Some("svg") => "image/svg+xml",
+        Some("svg") => SVG_TYPE,
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("gif") => "image/gif",
@@ -220,48 +273,6 @@ fn guess_content_type(path: &Path) -> &'static str {
         Some("webm") => "video/webm",
         Some("txt") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
-    }
-}
-
-/// Inject the bootstrap script at the earliest point inside the HTML so
-/// plugin authors can rely on `window.alex` being defined before any of
-/// their own scripts run. The script carries a per-response nonce that
-/// matches the `script-src 'nonce-…'` directive in the CSP header.
-fn inject_bootstrap(html_bytes: &[u8], nonce: &str) -> Vec<u8> {
-    let html = String::from_utf8_lossy(html_bytes);
-    let script_tag = format!(
-        "<script nonce=\"{nonce}\">/* alex:bootstrap */\n{}\n</script>",
-        BOOTSTRAP_JS
-    );
-
-    let lower = html.to_ascii_lowercase();
-    // Preferred injection point: right after `<head>` so the bootstrap
-    // runs before any author scripts. Fall back to `<html>`, then to
-    // prepending if neither is present (malformed HTML).
-    let inject_after = if let Some(idx) = lower.find("<head>") {
-        Some(idx + "<head>".len())
-    } else if let Some(idx) = lower.find("<html>") {
-        Some(idx + "<html>".len())
-    } else if let Some(idx) = lower.find("<head ") {
-        // `<head class="...">` — find the closing `>`.
-        html[idx..].find('>').map(|end| idx + end + 1)
-    } else {
-        None
-    };
-
-    match inject_after {
-        Some(pos) => {
-            let mut out = String::with_capacity(html.len() + script_tag.len());
-            out.push_str(&html[..pos]);
-            out.push_str(&script_tag);
-            out.push_str(&html[pos..]);
-            out.into_bytes()
-        }
-        None => {
-            let mut out = script_tag.into_bytes();
-            out.extend_from_slice(html_bytes);
-            out
-        }
     }
 }
 
@@ -348,10 +359,48 @@ mod tests {
         );
     }
 
-    #[test]
-    fn every_error_response_carries_a_policy_that_loads_nothing() {
+    fn policy(response: &Response<Vec<u8>>) -> &str {
+        response.headers()["Content-Security-Policy"]
+            .to_str()
+            .unwrap()
+    }
+
+    fn directive<'a>(policy: &'a str, name: &str) -> &'a str {
+        policy
+            .split(';')
+            .map(str::trim)
+            .find(|d| d.split_whitespace().next() == Some(name))
+            .unwrap_or_else(|| panic!("policy has no {name}: {policy}"))
+    }
+
+    fn assert_inert(response: &Response<Vec<u8>>, what: &str) {
+        let policy = policy(response);
+        assert_eq!(
+            directive(policy, "default-src"),
+            "default-src 'none'",
+            "{what}"
+        );
+        assert_eq!(directive(policy, "sandbox"), "sandbox", "{what}");
+        assert!(!policy.contains("script-src"), "{what}");
+        assert!(!policy.contains("connect-src"), "{what}");
+        assert_eq!(response.headers()["X-Content-Type-Options"], "nosniff");
+    }
+
+    /// An installed community plugin holding `files`.
+    fn plugin(files: &[(&str, &[u8])]) -> (tempfile::TempDir, String) {
         let dir = tempfile::TempDir::new().unwrap();
         let cid = "b".repeat(64);
+        for (path, bytes) in files {
+            let path = dir.path().join(&cid).join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
+        }
+        (dir, cid)
+    }
+
+    #[test]
+    fn every_error_response_is_inert() {
+        let (dir, cid) = plugin(&[]);
         let no_host = Request::builder().uri("/ui/index.html");
         let responses = [
             handle(dir.path(), no_host.body(Vec::new()).unwrap()),
@@ -365,38 +414,143 @@ mod tests {
         ];
         for response in responses {
             assert!(response.status().is_client_error());
-            let policy = response
-                .headers()
-                .get("Content-Security-Policy")
-                .unwrap_or_else(|| panic!("no policy on {:?}", response.body()));
-            assert_eq!(
-                policy,
-                "default-src 'none'; base-uri 'none'; form-action 'none'"
-            );
-            assert_eq!(response.headers()["X-Content-Type-Options"], "nosniff");
+            assert_inert(&response, &String::from_utf8_lossy(response.body()));
         }
     }
 
     #[test]
-    fn injects_after_head() {
-        let html = b"<html><head></head><body></body></html>";
-        let out = inject_bootstrap(html, "testnonce");
-        let s = String::from_utf8(out).unwrap();
-        let head_idx = s.find("<head>").unwrap();
-        let script_idx = s.find("<script nonce=").unwrap();
-        assert!(script_idx > head_idx);
-        // Script must land before </head> closer.
-        let close_idx = s.find("</head>").unwrap();
-        assert!(script_idx < close_idx);
+    fn every_file_that_is_neither_page_nor_script_is_inert() {
+        let paths = [
+            "ui/a.svg",
+            "ui/a.txt",
+            "ui/a.json",
+            "ui/a.css",
+            "ui/a.png",
+            "ui/a.wasm",
+            "ui/a.mp4",
+            "ui/a.xhtml",
+            "ui/a.xml",
+            "ui/a.pdf",
+            "ui/a",
+        ];
+        let (dir, cid) = plugin(&paths.map(|path| (path, &b"<svg/>"[..])));
+        for path in paths {
+            let response = get(dir.path(), &cid, path);
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            assert_inert(&response, path);
+        }
     }
 
     #[test]
-    fn falls_back_to_prepending_on_malformed_html() {
-        let html = b"no tags at all";
-        let out = inject_bootstrap(html, "testnonce");
-        let s = String::from_utf8(out).unwrap();
-        assert!(s.starts_with("<script nonce="));
-        assert!(s.ends_with("no tags at all"));
+    fn a_page_and_a_script_load_only_the_plugins_own_files() {
+        let (dir, cid) = plugin(&[("ui/index.html", b"<p>"), ("ui/app.js", b"1")]);
+        for (host, path, own) in [
+            (
+                cid.as_str(),
+                String::new(),
+                format!("'self' plugin://{cid}"),
+            ),
+            (
+                "localhost",
+                format!("{cid}/"),
+                format!("http://plugin.localhost/{cid}/"),
+            ),
+        ] {
+            for file in ["ui/index.html", "ui/app.js"] {
+                let response = get(dir.path(), host, &format!("{path}{file}"));
+                assert_eq!(response.status(), StatusCode::OK);
+                let policy = policy(&response);
+                assert_eq!(
+                    directive(policy, "default-src"),
+                    format!("default-src {own}")
+                );
+                assert_eq!(directive(policy, "connect-src"), "connect-src 'none'");
+                assert_eq!(directive(policy, "frame-src"), "frame-src 'none'");
+                assert_eq!(directive(policy, "object-src"), "object-src 'none'");
+                let script = directive(policy, "script-src");
+                assert!(script.starts_with(&format!("script-src {own} 'nonce-")));
+                assert!(!script.contains("unsafe-inline") && !script.contains("'unsafe-eval'"));
+                // Only a page has a bootstrap to meet these, and only a page
+                // is a document.
+                let page = file == "ui/index.html";
+                assert_eq!(
+                    policy.contains("; require-trusted-types-for 'script'"),
+                    page
+                );
+                assert_eq!(policy.contains("; trusted-types default"), page);
+                assert_eq!(policy.contains("; frame-ancestors 'none'"), !page);
+            }
+        }
+    }
+
+    #[test]
+    fn the_bootstrap_starts_every_page_whatever_its_markup() {
+        for (page, before) in [
+            (
+                "<!doctype html><html><head></head></html>",
+                "<!doctype html>",
+            ),
+            ("<!--<head>--><script src=\"x.js\"></script>", ""),
+            ("<script src=\"x.js\"></script><head></head>", ""),
+            ("<html lang=en><body>", ""),
+            ("no tags at all", ""),
+        ] {
+            let (dir, cid) = plugin(&[("ui/index.html", page.as_bytes())]);
+            let response = get(dir.path(), &cid, "ui/index.html");
+            let script = directive(policy(&response), "script-src");
+            let nonce = script
+                .split("'nonce-")
+                .nth(1)
+                .unwrap()
+                .split('\'')
+                .next()
+                .unwrap();
+            let html = String::from_utf8(response.body().clone()).unwrap();
+            let start = format!("{before}<script nonce=\"{nonce}\">(function () {{");
+            assert!(html.starts_with(&start), "{page}");
+            assert!(html.ends_with(&page[before.len()..]), "{page}");
+        }
+    }
+
+    #[test]
+    fn a_page_keeps_no_attribute_pages_may_not_use() {
+        let (dir, cid) = plugin(&[(
+            "ui/index.html",
+            b"<link rel=preload as=fetch href=x><template shadowrootmode=open>",
+        )]);
+        let response = get(dir.path(), &cid, "ui/index.html");
+        let html = String::from_utf8(response.body().clone()).unwrap();
+        assert!(html.ends_with(
+            "<link rel=preload data-alexandria-as=fetch href=x>\
+             <template data-alexandria-shadowrootmode=open>"
+        ));
+    }
+
+    #[test]
+    fn a_drawing_keeps_no_attribute_documents_may_not_use() {
+        let svg = "<svg><x:link rel=\"preconnect\" href=\"//a.example\"/></svg>";
+        let inert = "<svg><x:link data-alexandria-rel=\"preconnect\" href=\"//a.example\"/></svg>";
+        let utf_16: Vec<u8> = svg.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let (dir, cid) = plugin(&[("ui/a.svg", svg.as_bytes()), ("ui/b.svg", &utf_16)]);
+        for (path, content_type) in [("ui/a.svg", SVG_TYPE), ("ui/b.svg", SVG_UTF_8_TYPE)] {
+            let response = get(dir.path(), &cid, path);
+            assert_inert(&response, path);
+            assert_eq!(response.headers()["Content-Type"], content_type);
+            assert_eq!(String::from_utf8_lossy(response.body()), inert);
+        }
+    }
+
+    #[test]
+    fn a_service_worker_script_is_never_served() {
+        let (dir, cid) = plugin(&[("ui/sw.js", b"1")]);
+        let request = Request::builder()
+            .uri(format!("plugin://localhost/{cid}/ui/sw.js"))
+            .header("Service-Worker", "script")
+            .body(Vec::new())
+            .unwrap();
+        let response = handle(dir.path(), request);
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_inert(&response, "service worker");
     }
 
     #[test]

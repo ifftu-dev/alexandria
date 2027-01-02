@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
+import { pluginBootstrap } from './contentLimits'
 
 async function openShell(page: Page, width: number, actor: string, theme: string) {
   await page.setViewportSize({ width, height: 800 })
@@ -108,7 +109,7 @@ for (const action of ['Return for revision', 'Escalate to course author', 'Relea
 test('a phone learner inspects the selected file and reloads their local receipt inside the course player', async ({ page }) => {
   await openShell(page, 390, 'learner', 'light')
   const [html, bootstrap, script] = await Promise.all([
-    readFile('plugins/builtin/irl-review/ui/index.html', 'utf8'), readFile('src-tauri/src/plugins/bootstrap.js', 'utf8'),
+    readFile('plugins/builtin/irl-review/ui/index.html', 'utf8'), pluginBootstrap(),
     readFile('plugins/builtin/irl-review/ui/app.js', 'utf8'),
   ])
   await page.route('http://plugin.localhost/**', route => route.request().url().endsWith('/ui/app.js')

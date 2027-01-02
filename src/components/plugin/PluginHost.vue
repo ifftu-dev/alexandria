@@ -316,7 +316,40 @@ function revokeActiveRuntimeAccess() {
   }
   if (sessionGrants.value.size > 0) sessionGrants.value = new Set()
   if (onceGrants.value.size > 0) onceGrants.value = new Set()
+  endMediaGrants()
+}
+
+/** Whether media grants were ended or changed since a sync began. */
+let mediaGrantTurn = 0
+
+function endMediaGrants() {
+  mediaGrantTurn += 1
   void Promise.resolve(invoke('plugin_clear_media_grants')).catch(() => {})
+}
+
+/**
+ * Ends what was granted and records the current grants. They are stored under
+ * the generation the clearing gives, so a grant that arrives after a later
+ * clearing is not stored. An earlier plugin's teardown may be that later
+ * clearing; then it is tried again.
+ */
+async function syncMediaGrants() {
+  const turn = ++mediaGrantTurn
+  const camera = grantedCapabilities.value.includes('camera')
+  const microphone = grantedCapabilities.value.includes('microphone')
+  const grant = { camera, microphone, pluginId: pluginId.value, pluginCid: pluginCid.value }
+  try {
+    for (let tries = 0; tries < 3; tries += 1) {
+      const generation = await invoke<number>('plugin_clear_media_grants')
+      if (turn !== mediaGrantTurn || (!camera && !microphone) || refusalReason.value !== null) return
+      if (await invoke<boolean>('plugin_set_media_grants', { generation, ...grant })) return
+      if (turn !== mediaGrantTurn) return
+    }
+  } catch (e) {
+    // Non-fatal: the platform denies without a grant, so a failure here costs
+    // a working camera rather than opening one.
+    if (turn === mediaGrantTurn) console.warn('[PluginHost] could not sync media grants', e)
+  }
 }
 
 function pauseForSafeMode() {
@@ -494,14 +527,14 @@ async function load() {
       refusalReason.value = t('plugins.host.disabled')
       manifest.value = m
       permissions.value = perms
-      invoke('plugin_clear_media_grants').catch(() => {})
+      endMediaGrants()
       return
     }
     if (isPluginBlocked(installed)) {
       refusalReason.value = t('plugins.safeMode.hostBlocked')
       manifest.value = m
       permissions.value = perms
-      invoke('plugin_clear_media_grants').catch(() => {})
+      endMediaGrants()
       return
     }
     let configHash: string | null | undefined
@@ -603,34 +636,10 @@ watch(
 
 // Mirror the granted media capabilities into the platform layer.
 //
-// On macOS, WKWebView asks the app's UIDelegate whether to allow getUserMedia,
-// and that delegate cannot see this component's state. Without this mirror it
-// would have to answer from nothing — and it used to answer "grant", which
-// meant a plugin could capture silently by calling getUserMedia directly
-// instead of going through the consent prompt below.
-watch(
-  grantedCapabilities,
-  async (granted) => {
-    const gen = sessionGeneration
-    const camera = granted.includes('camera')
-    const microphone = granted.includes('microphone')
-    try {
-      await invoke(
-        'plugin_set_media_grants',
-        camera || microphone
-          ? { camera, microphone, pluginId: pluginId.value }
-          : { camera: false, microphone: false },
-      )
-    }
-    catch (e) {
-      if (gen !== sessionGeneration) return
-      // Non-fatal: the platform default is to deny, so a failure here costs a
-      // working camera rather than opening one.
-      console.warn('[PluginHost] could not sync media grants', e)
-    }
-  },
-  { immediate: true },
-)
+// On macOS and iOS, WKWebView asks the app's UIDelegate whether a frame may
+// use the camera or microphone, and that delegate cannot see this component's
+// state. It answers from what is recorded here, and denies without it.
+watch([grantedCapabilities, pluginCid, safeMode], () => syncMediaGrants(), { immediate: true })
 
 onBeforeUnmount(() => {
   sessionGeneration += 1
@@ -642,7 +651,7 @@ onBeforeUnmount(() => {
   onceGrants.value = new Set()
   cancelPendingCapabilities()
   // Consent given to this plugin must not be inherited by the next one.
-  invoke('plugin_clear_media_grants').catch(() => {})
+  endMediaGrants()
 })
 
 // Proxy plugin events back to the element registry.

@@ -1,7 +1,7 @@
 # Assessment → credential → Cloud demo: setup
 
 Status: live
-Updated: 2026-12-30
+Updated: 2027-01-01
 
 The demo runs Alexandria and Alexandria Cloud side by side on one machine. It
 shows:
@@ -149,7 +149,7 @@ it, and stays on that device:
 
 | | Test-data picker | Instructor example loaders |
 |---|---|---|
-| Where | **Settings → Developer → Test data**, in published alphas on a test network, debug builds and `dev-seeding` builds | **Instructor → My courses**, in every build |
+| Where | **Settings → Developer → Test data**, in published alphas on a test network, debug builds and `dev-seeding` builds | **Teach → My Courses**, in every build |
 | Courses | Ten example courses, two video courses, seven tutorials | The ten example courses |
 | Discussions | Ten example threads with comments and votes, six prompt drafts | None |
 | Classes | Three classrooms you own, three example classes you have joined | None |
@@ -163,14 +163,14 @@ installed stay in their profile, with any edits.
 ### Sharing a seeded course with another device
 
 Seeded courses are ordinary drafts. To test distribution between devices, open
-one under **Instructor → My courses** and publish it with the normal signed
+one under **Teach → My Courses** and publish it with the normal signed
 publication flow. Connected devices then find it in their catalogue. Seeding a
 course, or opening it, never publishes it. Example threads and joined classes
 cannot be published.
 
 ### Instructor drafts and the plugin showcase
 
-Switch to **Instructor → My courses**. The example drafts (lessons,
+Add **Teach** in **Settings → Workspaces**, then open **Teach → My Courses**. The example drafts (lessons,
 quizzes and video clips) and Plugins Showcase are there once loaded.
 **Load example courses** and **Load plugin showcase**, in the dashed row at the
 foot of the list, add them; repeating an import keeps edits. Publishing uses the normal signed publication flow. Retired placeholder
@@ -291,12 +291,15 @@ All clips are H.264 MP4 except `ov_piano_hand_webm`, which is VP9 WebM; the
 lesson before it plays the same clip as MP4 for devices that cannot decode
 WebM. To change a clip, edit its entry and run
 `node scripts/generate-open-videos.mjs [video-id ...]` (needs FFmpeg with
-libx264 and libvpx-vp9). A new clip also needs its id in the `media!` list in
-`src-tauri/src/commands/demo_resources.rs`.
+libx264 and libvpx-vp9). The build indexes
+every clip in `demo-world/content/videos`, so a new one needs no other entry.
 
-Seeding a course copies only its own videos into the profile's content store
-and pins them for offline playback. Peers who open a published copy fetch the
-videos by content hash.
+A release build does not carry the videos. Each one downloads when its lesson
+first opens, which needs a connection, then plays offline. Open every video
+lesson once before a demo without a network. Development builds copy a seeded
+course's videos from `demo-world/content/videos` instead. Publishing a course
+fetches any it still lacks, and peers fetch the videos of a published copy by
+content hash.
 Course thumbnails are backfilled on unlock only when both thumbnail fields are
 empty.
 
@@ -351,7 +354,7 @@ keep their result.
 To take a copying report through, on councils with short waiting times:
 
 1. As Leo, publish "Sorting for Beginners". As Sana, publish "Algorithms, Step
-   by Step". Both are under **Instructor → My courses**, and both lessons in
+   by Step". Both are under **Teach → My Courses**, and both lessons in
    each share a sentence with the other course.
 2. As Sana, open Leo's course, choose **Report copying**, add the matching
    passages and send the report. Only the two authors can see it.

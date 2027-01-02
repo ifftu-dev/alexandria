@@ -49,3 +49,4 @@ Deviations:
 ### 2026-12-04
 
 - Windows has a free-space probe (`GetDiskFreeSpaceExW`), so a fetch there reports a shortfall before downloading, as on Unix.
+- Renamed since: `plugin_file_origins` is now `release_file_origins`, because example course videos use it too.

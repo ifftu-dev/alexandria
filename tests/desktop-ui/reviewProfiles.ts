@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 import { readFile } from 'node:fs/promises'
 import type { Browser, Page } from '@playwright/test'
+import { pluginBootstrap } from './contentLimits'
 
 type Role = 'author' | 'learner' | 'ta'
 
@@ -71,7 +72,7 @@ export async function reviewPage(browser: Browser, width: number, role: Role, ho
     Object.defineProperty(window, '__TAURI_OS_PLUGIN_INTERNALS__', { configurable: true, value: { platform: width < 640 ? 'android' : 'windows' } })
   }, { role, width })
   const [html, bootstrap, script] = await Promise.all([
-    readFile('plugins/builtin/irl-review/ui/index.html', 'utf8'), readFile('src-tauri/src/plugins/bootstrap.js', 'utf8'),
+    readFile('plugins/builtin/irl-review/ui/index.html', 'utf8'), pluginBootstrap(),
     readFile('plugins/builtin/irl-review/ui/app.js', 'utf8'),
   ])
   await page.route('**/*', route => {
