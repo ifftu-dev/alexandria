@@ -363,6 +363,11 @@ pub(crate) mod tests {
     #[test]
     fn a_planned_activity_is_checked_by_its_grader_and_kept_as_a_practice_lesson() {
         let conn = author();
+        conn.execute(
+            "UPDATE course_elements SET content_inline = 'Loops in Python' WHERE id = 'lesson'",
+            [],
+        )
+        .unwrap();
         let plan =
             prepare_activity(&conn, "course", "lesson", plan_brief().unwrap(), "c1").unwrap();
         let invented =

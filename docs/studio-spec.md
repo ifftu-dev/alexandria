@@ -80,6 +80,7 @@ A tutorial copied into a course keeps its plan, captions and credit, so its scen
 |---|---|
 | `id`, `name`, `evidence` | The activity, and what completing it shows |
 | `use_when`, `avoid_when` | Short text that helps a model choose |
+| `mentions` | Optional words, such as a programming language's name. The activity is suggested only for a lesson that uses one |
 | `content_schema` | Strict JSON Schema for the lesson content the plugin reads |
 | `answer_schema` | Strict JSON Schema for a submission |
 | `rules` | What a good one needs, in plain sentences |
@@ -96,7 +97,7 @@ The guide is data. It reaches a model as labelled reference text, and the model'
 - the wrong answer and an empty one score below the pass mark;
 - starter code does not already pass.
 
-If any check fails, AI gets one try with the grader's message. A second failure is shown as failed, with nothing to keep. Activities an instructor marks say so, and their rubric is checked for shape only.
+If any check fails, AI gets one try with the reason: which field is wrong, or which test failed and what the answer printed. A second failure is shown as failed, with nothing to keep. Activities an instructor marks say so, and their rubric is checked for shape only.
 
 **Reaching learners.** A published course leaves out answer keys, so today a coding exercise made without a visual editor does not reach learners at all. Studio's activities are published the way its reviewed quizzes are: as practice, with the answers a self-check needs. Practice gives feedback and completion, and never a credential. An activity that should count towards one goes through the existing assessment bank.
 

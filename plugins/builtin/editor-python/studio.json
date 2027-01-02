@@ -5,8 +5,9 @@
       "id": "exercise",
       "name": "Write Python",
       "evidence": "The learner can write a short program that gives the right output for inputs they have not seen.",
-      "use_when": "The lesson teaches Python, or an idea best shown by writing a small program in it.",
+      "use_when": "The lesson teaches Python.",
       "avoid_when": "The lesson only mentions programming, or the task needs files, a network, a screen or outside packages.",
+      "mentions": ["python", "पायथन", "पाइथन", "পাইথন", "పైథాన్", "پائتھون"],
       "checked_by": "grader",
       "content_schema": {
         "type": "object",

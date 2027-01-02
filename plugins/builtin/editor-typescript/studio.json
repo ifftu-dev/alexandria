@@ -5,8 +5,9 @@
       "id": "exercise",
       "name": "Write TypeScript",
       "evidence": "The learner can write a short program that gives the right output for inputs they have not seen.",
-      "use_when": "The lesson teaches TypeScript, or an idea best shown by writing a small program in it.",
+      "use_when": "The lesson teaches TypeScript.",
       "avoid_when": "The lesson only mentions programming, or the task needs files, a network, a screen or outside packages.",
+      "mentions": ["typescript", "टाइपस्क्रिप्ट", "टाईपस्क्रिप्ट", "টাইপস্ক্রিপ্ট", "టైప్‌స్క్రిప్ట్", "ٹائپ اسکرپٹ"],
       "checked_by": "grader",
       "content_schema": {
         "type": "object",
