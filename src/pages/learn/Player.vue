@@ -10,13 +10,13 @@ import { animateMotion } from '@/composables/useMotion'
 import { AppButton, AppModal, AppTextarea, ProvenanceBadge } from '@/components/ui'
 import InfoTip from '@/components/ui/InfoTip.vue'
 import LearnerTutor from '@/components/course/LearnerTutor.vue'
-import CourseNotesSection from '@/components/course/CourseNotesSection.vue'
 import MobileTabBar from '@/components/layout/MobileTabBar.vue'
 import { useModalFocus } from '@/composables/useModalFocus'
 import ReaderFocusControls from '@/components/course/ReaderFocusControls.vue'
 import { useLearningPersonalization } from '@/composables/useLearningPersonalization'
-import PlayerNotesDrawer, { type SubscreenAnchorOption } from '@/components/course/PlayerNotesDrawer.vue'
-import { useCourseNotes } from '@/composables/useCourseNotes'
+import NotesDock from '@/components/notes/NotesDock.vue'
+import type { CaptureSource } from '@/components/notes/NoteCapture.vue'
+import { formatNoteTime, noteSource, useNotes } from '@/composables/useNotes'
 import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import SentinelIntro from '@/components/integrity/SentinelIntro.vue'
 import { useReadingPosition } from '@/composables/useReadingPosition'
@@ -33,7 +33,7 @@ import type {
   Chapter,
   CompletionWitnessResult,
   Course,
-  CourseNote,
+  Note,
   Element,
   ElementProgress,
   ElementSkillTag,
@@ -56,20 +56,24 @@ const chat = useChat()
 const { panelOpen: chatOpen, setOpen: setChatOpen } = chat
 const { restricted: chatRestricted } = useChatAvailability()
 const sentinel = useSentinel()
-const courseNotesApi = useCourseNotes()
+const courseNotesApi = useNotes()
 
-// In-player Notebook drawer, overflow menu, live video timestamp & sub-screen anchors
-const notesDrawerOpen = ref(false)
+// Notes beside the lesson, overflow menu, live video timestamp & sub-screen anchors
+const notesOpen = ref(false)
 const footerMenuOpen = ref(false)
 const footerMenuRef = ref<HTMLElement | null>(null)
-const courseNotesList = ref<CourseNote[]>([])
+const courseNotesList = ref<Note[]>([])
 const videoTime = ref(0)
 const videoDuration = ref(0)
 const videoChapterTitle = ref<string | null>(null)
 const videoInitialTimestamp = ref<number | null>(null)
 const videoSeekRequest = ref<{ seconds: number; nonce: number } | null>(null)
 let videoSeekNonce = 0
-const subscreenOptions = ref<SubscreenAnchorOption[]>([])
+/** The headings of a reading, which a note can point at. */
+const sections = ref<{ slug: string; label: string }[]>([])
+const sectionInView = ref<{ slug: string; label: string } | null>(null)
+/** Text selected in the lesson, which a note can quote. */
+const selectedText = ref('')
 const pendingSectionSlug = ref<string | null>(null)
 
 function slugifyHeading(text: string): string {
@@ -81,23 +85,15 @@ function slugifyHeading(text: string): string {
     .slice(0, 64)
 }
 
-function formatShortTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
-  const total = Math.floor(seconds)
-  const m = Math.floor(total / 60)
-  const s = total % 60
-  return `${m}:${String(s).padStart(2, '0')}`
-}
-
 function scanSubscreenHeadings() {
   const container = lessonContent.value
   if (!container || isVideoElement.value) {
-    subscreenOptions.value = []
+    sections.value = []
     return
   }
   const headings = Array.from(container.querySelectorAll('h1, h2, h3, h4'))
   const seen = new Map<string, number>()
-  const opts: SubscreenAnchorOption[] = []
+  const opts: typeof sections.value = []
   for (const h of headings) {
     const label = h.textContent?.trim() ?? ''
     if (!label) continue
@@ -108,7 +104,7 @@ function scanSubscreenHeadings() {
     h.setAttribute('data-note-anchor', slug)
     opts.push({ slug, label })
   }
-  subscreenOptions.value = opts
+  sections.value = opts
   if (pendingSectionSlug.value) {
     const target = pendingSectionSlug.value
     pendingSectionSlug.value = null
@@ -137,13 +133,35 @@ function onVideoAddNote(payload: { seconds: number; duration: number; chapterTit
   videoTime.value = payload.seconds
   videoDuration.value = payload.duration
   videoChapterTitle.value = payload.chapterTitle
-  notesDrawerOpen.value = true
+  notesOpen.value = true
 }
 
-function openNotesDrawer() {
+function openNotes() {
   footerMenuOpen.value = false
   scanSubscreenHeadings()
-  notesDrawerOpen.value = true
+  notesOpen.value = true
+}
+
+/** The heading the learner is reading under: the last one above the middle of the lesson. */
+function findSectionInView() {
+  const container = lessonContent.value
+  const view = lessonScroller.value?.getBoundingClientRect()
+  if (!container || !view || !sections.value.length) {
+    sectionInView.value = null
+    return
+  }
+  const middle = view.top + view.height / 2
+  const above = Array.from(container.querySelectorAll<HTMLElement>('[data-note-anchor]'))
+    .filter(heading => heading.getBoundingClientRect().top <= middle)
+    .pop()
+  sectionInView.value = sections.value.find(section => section.slug === above?.dataset.noteAnchor) ?? null
+}
+
+/** Keeps the last text selected in the lesson, since typing a note moves the selection. */
+function rememberSelection() {
+  const selection = window.getSelection()
+  const text = selection?.toString().trim()
+  if (text && lessonContent.value?.contains(selection?.anchorNode ?? null)) selectedText.value = text.slice(0, 2000)
 }
 
 function closeFooterMenuOnClickOutside(e: MouseEvent) {
@@ -426,7 +444,8 @@ const reading = useReadingMode({
   header: playerHeader,
   footer: playerFooter,
   lessonType: computed(() => currentElement.value?.element_type),
-  phone,
+  // With notes open below it, the lesson and its bars share what is left.
+  phone: computed(() => phone.value && !notesOpen.value),
   lessonKey: computed(() => currentElement.value?.id),
   autoHide: learningPrefs.focusAutoHideChrome,
 })
@@ -437,6 +456,31 @@ const chromeHidden = computed(() => reading.active.value && !reading.shown.value
 const readingInsets = computed(() => readingActive.value
   ? { '--reading-top': `${reading.insets.value.top}px`, '--reading-bottom': `${reading.insets.value.bottom}px` }
   : undefined)
+
+watch(() => [notesOpen.value, lessonScroller.value, sections.value] as const, ([open, scroller], _, onCleanup) => {
+  if (!open) return
+  findSectionInView()
+  rememberSelection()
+  scroller?.addEventListener('scroll', findSectionInView, { passive: true })
+  document.addEventListener('selectionchange', rememberSelection)
+  onCleanup(() => {
+    scroller?.removeEventListener('scroll', findSectionInView)
+    document.removeEventListener('selectionchange', rememberSelection)
+  })
+})
+
+const noteCaptureSource = computed<CaptureSource>(() => {
+  const video = isVideoElement.value && videoDuration.value > 0
+  const section = sectionInView.value
+  return {
+    courseId,
+    elementId: currentElement.value?.id ?? null,
+    title: currentElement.value?.title ?? '',
+    place: video
+      ? { seconds: videoTime.value, duration: videoDuration.value, label: videoChapterTitle.value, section: null }
+      : section && { seconds: null, duration: null, label: section.label, section: section.slug },
+  }
+})
 
 const activeFlatIndex = computed(() => {
   if (!activeElement.value) return -1
@@ -514,7 +558,7 @@ async function refreshCourseNotes() {
   }
   const gen = ++notesLoadGeneration
   try {
-    const list = await courseNotesApi.list(courseId)
+    const list = await courseNotesApi.forCourse(courseId)
     if (gen === notesLoadGeneration) {
       courseNotesList.value = Array.isArray(list) ? list : []
     }
@@ -533,7 +577,9 @@ watch(activeElement, () => {
   videoTime.value = 0
   videoDuration.value = 0
   videoChapterTitle.value = null
-  subscreenOptions.value = []
+  sections.value = []
+  sectionInView.value = null
+  selectedText.value = ''
   footerMenuOpen.value = false
 })
 
@@ -863,8 +909,8 @@ function selectElement(chapterId: string, elementId: string) {
 }
 
 /** Opens the lesson (and jumps to exact video timestamp or sub-screen section) for a note. */
-function jumpToNote(note: CourseNote) {
-  notesDrawerOpen.value = false
+function jumpToNote(note: Note) {
+  notesOpen.value = false
   mobileNavOpen.value = false
   if (note.element_id && note.element_id !== activeElement.value) {
     const item = flatElements.value.find(entry => entry.element.id === note.element_id)
@@ -876,8 +922,12 @@ function jumpToNote(note: CourseNote) {
         pendingSectionSlug.value = note.anchor_subscreen
       }
       selectElement(item.chapterId, item.element.id)
-      return
+    } else if (note.source_course_id !== courseId) {
+      // Filed here, written in another course.
+      const source = noteSource(note)
+      if (source) void router.push(source)
     }
+    return
   }
   if (note.video_timestamp_seconds != null) {
     videoSeekRequest.value = { seconds: note.video_timestamp_seconds, nonce: ++videoSeekNonce }
@@ -1188,8 +1238,8 @@ function onGlobalKeydown(event: KeyboardEvent) {
       footerMenuOpen.value = false
       return
     }
-    if (notesDrawerOpen.value) {
-      notesDrawerOpen.value = false
+    if (notesOpen.value) {
+      notesOpen.value = false
       return
     }
     if (mobileNavOpen.value) {
@@ -1443,7 +1493,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
 
       <div
         v-if="!isTutorial && !focusModeActive"
-        v-show="sidebarOpen"
+        v-show="sidebarOpen && !notesOpen"
         :id="chapterPanelId"
         data-player-sidebar
         class="hidden lg:block w-80 shrink-0 overflow-y-auto border-e border-border bg-card/30"
@@ -1550,14 +1600,6 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               <p v-if="claimError" class="mt-2 text-xs text-error">{{ claimError }}</p>
             </div>
           </div>
-
-          <!-- The learner's notes on this course (none during assessments) -->
-          <CourseNotesSection
-            v-if="enrollment && !isAssessment && !sentinelStarted"
-            :course-id="courseId"
-            :element-id="currentElement?.id ?? null"
-            @open="jumpToNote"
-          />
 
           <!-- Sentinel integrity monitoring (assessments only) -->
           <div
@@ -1955,15 +1997,15 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                 type="button"
                 data-testid="player-note-btn"
                 class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:justify-center max-md:px-2 md:h-8 items-center gap-1.5 rounded-lg border border-border bg-muted/50 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                :aria-label="t('learn.notes.takeNote')"
-                :title="t('learn.notes.takeNote')"
-                @click="openNotesDrawer"
+                :aria-label="t('notes.dock.take')"
+                :title="t('notes.dock.take')"
+                @click="openNotes"
               >
                 <svg class="h-4 w-4 md:h-3.5 md:w-3.5 shrink-0 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
                 </svg>
                 <span class="hidden md:inline">
-                  {{ isVideoElement && videoDuration > 0 ? t('learn.notes.noteAt', { time: formatShortTime(videoTime) }) : t('learn.notes.noteAction') }}
+                  {{ isVideoElement && videoDuration > 0 ? t('notes.dock.at', { time: formatNoteTime(videoTime) }) : t('notes.capture.label') }}
                 </span>
                 <span
                   v-if="lessonNotes.length > 0"
@@ -2054,7 +2096,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                     <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
                     </svg>
-                    {{ t('learn.notes.attachCourseToChat') }}
+                    {{ t('notes.chat.attachCourse') }}
                   </button>
 
                   <button
@@ -2150,6 +2192,16 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           </div>
         </div>
       </div>
+
+      <NotesDock
+        v-if="notesOpen && canUseNotes"
+        :source="noteCaptureSource"
+        :notes="courseNotesList"
+        :quote="selectedText"
+        @close="notesOpen = false"
+        @jump="jumpToNote"
+        @quoted="selectedText = ''"
+      />
     </div>
 
     <MobileTabBar v-if="tabsAllowed && showTabs" />
@@ -2301,33 +2353,10 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               :to="{ name: 'learner-notebook', query: { course: courseId, element: currentElement.id } }">
               {{ $t('learn.notebook.openLesson') }}
             </router-link>
-            <CourseNotesSection
-              v-if="enrollment && !isAssessment && !sentinelStarted"
-              class="px-4 pb-4"
-              :course-id="courseId"
-              :element-id="currentElement?.id ?? null"
-              @open="jumpToNote"
-            />
           </div>
         </div>
       </Transition>
     </Teleport>
-
-    <!-- In-Player Notebook Drawer -->
-    <PlayerNotesDrawer
-      :open="notesDrawerOpen"
-      :course-id="courseId"
-      :element-id="currentElement?.id ?? null"
-      :element-title="currentElement?.title ?? null"
-      :is-video="isVideoElement"
-      :video-timestamp="isVideoElement ? videoTime : null"
-      :video-duration="isVideoElement ? videoDuration : null"
-      :video-chapter-title="videoChapterTitle"
-      :subscreen-options="subscreenOptions"
-      :notes="courseNotesList"
-      @close="notesDrawerOpen = false"
-      @jump="jumpToNote"
-    />
   </div>
 </template>
 

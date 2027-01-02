@@ -13,7 +13,7 @@ import {
   getCachedVideoThumbnail,
   requestVideoThumbnail,
 } from '@/utils/videoThumbnails'
-import type { CourseNote, VideoChapterRecord, VideoSignalsSummary } from '@/types'
+import type { Note, VideoChapterRecord, VideoSignalsSummary } from '@/types'
 
 const { t } = useI18n()
 
@@ -42,7 +42,7 @@ const props = defineProps<{
   elementId?: string | null
   initialTimestamp?: number | null
   seekRequest?: { seconds: number; nonce: number } | null
-  notes?: CourseNote[]
+  notes?: Note[]
   canTakeNotes?: boolean
 }>()
 

@@ -62,7 +62,6 @@ describe('chat error codes', () => {
     expect(chatErrorMessageKey('guardian_pending')).toBe('chat.errors.guardian_pending')
     expect(chatErrorMessageKey('usage_limit')).toBe('chat.errors.usage_limit')
     expect(chatErrorMessageKey('storage_error')).toBe('chat.errors.generic')
-    expect(chatErrorMessageKey('no_lesson')).toBe('chat.errors.generic')
   })
 
   it('translates every sign-in message it knows', () => {

@@ -68,7 +68,6 @@
     "note": "Note · {title}",
     "notebook": "Notebook · {title}",
     "notebookSection": "From your notebook",
-    "attachEntireNotebook": "Attach entire notebook",
     "searchNotes": "Filter notes…"
   },
   "review": {
@@ -328,18 +327,11 @@
       "wouldEmpty": "This would leave the goal without skills, so it can't be applied."
     },
     "errors": {
-      "notEnrolled": "Enroll in this course first to keep notes there.",
       "openCourse": "Finish enrolling on the course page. It may need to set something up first.",
       "stale": "This can no longer be applied. Ask again if you still want it.",
       "assessmentItem": "This looks like an assessment question, so it can't be saved.",
       "generic": "That couldn't be done. Try again."
     }
-  },
-  "courseNotes": {
-    "add": "Add to course notes · {lesson}",
-    "saved": "Added to your notes on {lesson}",
-    "notEnrolled": "Enroll in the course to keep notes there.",
-    "failed": "That couldn't be added. Try again."
   },
   "signin": {
     "chatgpt": "Continue with ChatGPT",

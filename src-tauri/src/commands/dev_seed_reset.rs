@@ -159,7 +159,6 @@ fn mutations(conn: &Connection, item: &SeedResource) -> Result<Vec<Mutation>, St
                 "Plugin review submissions",
                 None,
             );
-            add("course_notes", enrolled, &id, "Learner notes", None);
             add("element_progress", enrolled, &id, "Lesson progress", None);
             add(
                 "element_submissions",

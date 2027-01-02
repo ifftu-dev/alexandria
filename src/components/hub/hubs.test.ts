@@ -9,9 +9,10 @@ import nav from '@/locales/en/nav.json'
 import courses from '@/locales/en/courses.json'
 import common from '@/locales/en/common.json'
 import learn from '@/locales/en/learn.json'
+import notes from '@/locales/en/notes.json'
 import classrooms from '@/locales/en/classrooms.json'
 import tutoring from '@/locales/en/tutoring.json'
-import type { CourseNote, Enrollment, SavedRecallQuestion } from '@/types'
+import type { NoteSummary, Enrollment, SavedRecallQuestion } from '@/types'
 
 const mocks = vi.hoisted(() => ({ answers: {} as Record<string, unknown>, locked: [] as (() => void)[] }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
@@ -29,19 +30,21 @@ const { default: LearnSaved } = await import('./LearnSaved.vue')
 const { default: LiveUpcoming } = await import('./LiveUpcoming.vue')
 const { default: More } = await import('@/pages/More.vue')
 
-const i18n = createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false, messages: { en: { nav, courses, common, learn, classrooms, tutoring } } })
+const i18n = createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false, messages: { en: { nav, courses, common, learn, notes, classrooms, tutoring } } })
 const Blank = { render: () => null }
 
-const note = (extra: Partial<CourseNote>): CourseNote => ({
-  id: 'n1', course_id: 'c1', course_title: 'Sorting', element_id: 'e1', element_title: 'Merge sort', title: null, body: 'Split, then merge.\nMore.',
-  origin: 'learner', anchor_kind: 'lesson', anchor_label: null, anchor_subscreen: null, video_timestamp_seconds: null, created_at: '', updated_at: '', ...extra,
-} as CourseNote)
-const question: SavedRecallQuestion = { id: 'q1', question_text: 'Why is merge sort stable?', course_id: 'c1', element_id: 'e1', lesson_title: 'Merge sort' }
+const note = (extra: Partial<NoteSummary>): NoteSummary => ({
+  id: 'n1', course_id: 'c1', course_title: 'Sorting', source_course_id: 'c1', source_course_title: 'Sorting', element_id: 'e1', element_title: 'Merge sort',
+  title: null, heading: 'Split, then merge.', preview: 'More.', origin: 'learner', anchor_kind: 'element', anchor_label: null, anchor_subscreen: null,
+  video_timestamp_seconds: null, quote: null, pinned: false, conflict_of: null, trashed_at: null, created_at: '', updated_at: '', ...extra,
+})
+const page = (...notes: NoteSummary[]) => ({ notes, next_cursor: null })
+const question: SavedRecallQuestion = { id: 'q1', question_text: 'Why is merge sort stable?', answer: null, note_id: null, course_id: 'c1', element_id: 'e1', lesson_title: 'Merge sort', due_at: '' }
 
 beforeEach(() => {
   mocks.locked.forEach((cb) => cb())
   mocks.answers = {
-    list_settings: [], course_notes_list_all: [], notebook_questions: [], chat_list_artifacts: [], tutoring_list_sessions: [], classroom_list: [],
+    list_settings: [], notes_page: page(), notebook_questions: [], chat_list_artifacts: [], tutoring_list_sessions: [], classroom_list: [],
     hiring_interviews: { items: [], problems: [] }, hiring_offers: { items: [], problems: [] }, hiring_history: [], interview_panel_seats: [],
   }
 })
@@ -124,14 +127,15 @@ test('planned sessions are read in time order and malformed ones refused', () =>
 })
 
 describe('Saved', () => {
-  test('leads each note and question back to its lesson', async () => {
-    mocks.answers.course_notes_list_all = [note({}), note({ id: 'n2', title: 'Key moment', video_timestamp_seconds: 42, anchor_subscreen: 's2' })]
+  test('opens each note, and the lesson of each question', async () => {
+    mocks.answers.notes_page = page(note({}), note({ id: 'n2', course_id: null, course_title: null, heading: 'Key moment' }))
     mocks.answers.notebook_questions = [question, { ...question, id: 'q2', course_id: null, element_id: null }]
     const wrapper = await show(LearnSaved)
     const notes = wrapper.findAll('[data-testid="saved-notes"] a')
-    expect(notes.map((a) => a.attributes('href'))).toEqual(['/learn/c1?element=e1', '/learn/c1?element=e1&t=42&section=s2'])
+    expect(notes.map((a) => a.attributes('href'))).toEqual(['/learning/notebook?note=n1', '/learning/notebook?note=n2'])
     expect(notes[0]!.text()).toContain('Split, then merge.')
     expect(notes[0]!.text()).toContain('Sorting · Merge sort')
+    expect(notes[1]!.text()).toContain('Inbox')
     expect(wrapper.findAll('[data-testid="saved-questions"] a').map((a) => a.attributes('href'))).toEqual(['/learn/c1?element=e1', '/learning/notebook'])
     expect(wrapper.find('[data-testid="saved-empty"]').exists()).toBe(false)
   })
@@ -139,10 +143,10 @@ describe('Saved', () => {
   test('says when nothing is saved, and offers a retry when it cannot be read', async () => {
     expect((await show(LearnSaved)).find('[data-testid="saved-empty"]').exists()).toBe(true)
 
-    mocks.answers.course_notes_list_all = new Error('disk busy')
+    mocks.answers.notes_page = new Error('disk busy')
     const wrapper = await show(LearnSaved)
     expect(wrapper.find('[data-testid="saved-empty"]').exists()).toBe(false)
-    mocks.answers.course_notes_list_all = [note({})]
+    mocks.answers.notes_page = page(note({}))
     await wrapper.get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="saved-notes"]').exists()).toBe(true)

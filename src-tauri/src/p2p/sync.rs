@@ -15,7 +15,9 @@
 //!
 //! Merge strategies:
 //!   - **LWW** (last-writer-wins by `updated_at`): the tables in
-//!     [`SYNCABLE_TABLES`] (enrollments, element_progress, course_notes).
+//!     [`SYNCABLE_TABLES`] (enrollments, element_progress).
+//!   - **Notes**: merged by [`crate::notes`], which keeps both texts when a
+//!     note was edited on two devices at once.
 //!   - **Settings**: per-key LWW over the `sync`-scoped `app_settings`
 //!     rows (see `settings_outbound_snapshot` / `settings_apply_inbound`).
 //!   - **Derived** (not synced, recomputed locally): reputation_assertions.
@@ -32,6 +34,9 @@ use crate::domain::sync::{
     DeviceInfo, DeviceSyncSummary, SyncCategoryId, SyncHistoryEntry, SyncQueueItem, SyncRow,
     SyncStatus, SyncTableState, SYNCABLE_TABLES,
 };
+
+/// The one table in [`SYNCABLE_TABLES`] with a merge of its own.
+const NOTES: &str = "notes";
 
 /// HKDF salt for deriving the sync encryption key.
 pub const SYNC_KEY_SALT: &str = "alexandria-cross-device-sync-v1";
@@ -718,7 +723,6 @@ fn sanitize_table_name(name: &str) -> Result<&str, String> {
         "enrollments",
         "enrollment_bookmarks",
         "element_progress",
-        "course_notes",
         "course_enrollments",
     ];
 
@@ -733,7 +737,7 @@ fn sanitize_table_name(name: &str) -> Result<&str, String> {
 //
 // `app_settings` is keyed by `key` (not `id`), so it does NOT fit the
 // `merge_lww_rows` path that powers `enrollments`, `element_progress`,
-// and `course_notes`. Settings instead get their own thin pair of
+// and `enrollment_bookmarks`. Settings instead get their own thin pair of
 // helpers built on top of `settings::SettingsStore`.
 //
 // The wire format is a flat list of `SettingsSyncRow`. Each row is
@@ -1081,7 +1085,11 @@ pub fn build_sync_payload(conn: &Connection) -> Result<SyncPayload, String> {
     if policy.is_enabled(SyncCategoryId::Learning) {
         tables.reserve(SYNCABLE_TABLES.len());
         for table in SYNCABLE_TABLES {
-            tables.push((table.to_string(), table_rows_as_sync(conn, table)?));
+            let rows = match *table {
+                NOTES => crate::notes::sync_rows(conn)?,
+                table => table_rows_as_sync(conn, table)?,
+            };
+            tables.push((table.to_string(), rows));
         }
     }
     Ok(SyncPayload { settings, tables })
@@ -1130,7 +1138,10 @@ pub fn apply_sync_payload_with_peer(
                     log::warn!("sync: ignoring non-syncable table '{table}' from peer");
                     continue;
                 }
-                rows += merge_lww_rows(conn, table, table_rows)?;
+                rows += match table.as_str() {
+                    NOTES => crate::notes::apply_sync_rows(conn, table_rows)?,
+                    table => merge_lww_rows(conn, table, table_rows)?,
+                };
             }
             if !payload
                 .tables
@@ -1671,7 +1682,7 @@ mod tests {
     fn sanitize_rejects_invalid_tables() {
         assert!(sanitize_table_name("enrollments").is_ok());
         assert!(sanitize_table_name("element_progress").is_ok());
-        assert!(sanitize_table_name("course_notes").is_ok());
+        assert!(sanitize_table_name("element_progress").is_ok());
         assert!(sanitize_table_name("evidence_records").is_err());
         assert!(sanitize_table_name("users; DROP TABLE").is_err());
         assert!(sanitize_table_name("local_identity").is_err());

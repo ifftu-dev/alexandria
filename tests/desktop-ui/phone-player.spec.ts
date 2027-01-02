@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import urLearn from '../../src/locales/ur/learn.json' with { type: 'json' }
+import urNotes from '../../src/locales/ur/notes.json' with { type: 'json' }
 import urCommon from '../../src/locales/ur/common.json' with { type: 'json' }
 import urChat from '../../src/locales/ur/chat.json' with { type: 'json' }
 import { PHONES, THEMES, box, chromeAround, horizontalOverflow, openShell, playerChrome } from './appShellHelpers'
@@ -97,7 +98,7 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 740, height: 360 }
   test(`Urdu lesson controls fit and run right to left at ${viewport.width}`, async ({ page }) => {
     await openShell(page, '/learn/course-sorting', { viewport, locale: 'ur' })
     const labels = urLearn.player
-    const names = [urLearn.notes.takeNote, urChat.panel.open, labels.tutorOpen, labels.moreActions, labels.markComplete, labels.previous, urCommon.actions.next]
+    const names = [urNotes.dock.take, urChat.panel.open, labels.tutorOpen, labels.moreActions, labels.markComplete, labels.previous, urCommon.actions.next]
     let edge = viewport.width
     for (const name of names) {
       const control = page.getByRole('button', { name, exact: true })

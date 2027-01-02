@@ -6,7 +6,7 @@
 // dispatch path is identical for built-ins and community plugins.
 
 import type { Component } from 'vue'
-import type { CourseNote, Element, ElementProgress, QuizResult } from '@/types'
+import type { Note, Element, ElementProgress, QuizResult } from '@/types'
 import VideoPlayer from '@/components/course/VideoPlayer.vue'
 import TextContent from '@/components/course/TextContent.vue'
 import PdfViewer from '@/components/course/PdfViewer.vue'
@@ -45,7 +45,7 @@ export interface ElementHostContext {
   /** Imperative seek trigger when jumping to a timestamped note on the active video. */
   videoSeekRequest: { seconds: number; nonce: number } | null
   /** Learner notes anchored to the active lesson (used for timeline pins). */
-  lessonNotes: CourseNote[]
+  lessonNotes: Note[]
   /** Whether the learner may take notes on this element (false during assessments). */
   canTakeNotes: boolean
   onTextReady: () => void

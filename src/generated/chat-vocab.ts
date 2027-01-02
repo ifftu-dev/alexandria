@@ -32,8 +32,6 @@ export const CHAT_ERROR_CODES = [
   "context_stale",
   "too_many_runs",
   "source_unavailable",
-  "not_enrolled",
-  "no_lesson",
   "needs_plugins",
   "open_course",
   "conflict",

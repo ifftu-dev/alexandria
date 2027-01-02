@@ -295,7 +295,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const { withGoalSetup } = await import('./goalSetupBackend')
   // `?goalSetup=returning|child`: see `goalSetupBackend.ts`.
   const goalSetupScenario = params.get('goalSetup')
-  const baseInvoke = withGoalSetup(withOrganisations(withApplications(withOpportunities(withPresence(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community'), params.get('council'), params.has('reports')), params), opportunityScenario), params.get('applications')), organisationsScenario), goalSetupScenario)
+  const { withNotes } = await import('./notesBackend')
+  const baseInvoke = withGoalSetup(withOrganisations(withApplications(withOpportunities(withPresence(withCommunity(withNotes(searchHistory?.invoke ?? surfaces.invoke, params.get('notes')), params.get('community'), params.get('council'), params.has('reports')), params), opportunityScenario), params.get('applications')), organisationsScenario), goalSetupScenario)
   if (opportunityScenario === 'filled') {
     const settings = await baseInvoke('list_settings') as { key: string; current_value: string }[]
     const targets = JSON.parse(settings.find(entry => entry.key === 'learner.targets')?.current_value ?? '[]') as unknown[]

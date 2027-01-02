@@ -156,10 +156,14 @@ describe('useLearningInsights pure builders', () => {
         element_id: 'el-1',
         lesson_title: 'Intro to Ciphers',
         question_text: 'Why is a one-time pad unbreakable?',
+        answer: null,
+        note_id: null,
+        due_at: '2026-01-01T00:00:00Z',
       },
     ]
 
-    const weekly = buildRevisionQueue(recalls, sampleSnapshots, 'weekly', 10, NOW)
+    const later = { ...recalls[0]!, id: 'q-2', due_at: '2100-01-01T00:00:00Z' }
+    const weekly = buildRevisionQueue([...recalls, later], sampleSnapshots, 'weekly', 10, NOW)
     expect(weekly.map(item => item.id)).toEqual(['recall:q-1', 'course:course-1:el-2'])
 
     const capped = buildRevisionQueue(recalls, sampleSnapshots, 'daily', 2, NOW)

@@ -156,6 +156,9 @@ const questions: SavedRecallQuestion[] = [
     element_id: 'el-1',
     lesson_title: 'Quorum Quiz',
     question_text: 'What is a quorum intersection?',
+    answer: 'Any two majorities share a member.',
+    note_id: null,
+    due_at: '2026-01-01T00:00:00Z',
   },
 ]
 
@@ -213,9 +216,9 @@ describe('Track 08 learning personalization panels', () => {
     expect(wrapper.find('[data-revision-prompt]').exists()).toBe(false)
     expect(wrapper.find('[data-revision-manual-queue]').exists()).toBe(true)
 
-    const retireBtn = wrapper.findAll('button').find(b => b.text() === 'learn.notebook.retire')
+    const retireBtn = wrapper.findAll('button').find(b => b.text() === 'notes.recall.retire')
     await retireBtn!.trigger('click')
-    expect(wrapper.emitted('review-recall')).toEqual([['q-1', true]])
+    expect(wrapper.emitted('review-recall')).toEqual([['q-1', 'retire']])
 
     await wrapper.get('[data-reset-revision]').trigger('click')
     expect(useLearningPersonalization().revisionAutoPrompt.value).toBe(true)

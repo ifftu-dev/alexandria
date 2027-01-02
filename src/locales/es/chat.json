@@ -68,7 +68,6 @@
     "note": "Nota · {title}",
     "notebook": "Cuaderno · {title}",
     "notebookSection": "De tu cuaderno",
-    "attachEntireNotebook": "Adjuntar todo el cuaderno",
     "searchNotes": "Filtrar notas…"
   },
   "review": {
@@ -328,18 +327,11 @@
       "wouldEmpty": "Esto dejaría el objetivo sin habilidades, así que no se puede aplicar."
     },
     "errors": {
-      "notEnrolled": "Inscríbete primero en este curso para guardar notas allí.",
       "openCourse": "Termina la inscripción en la página del curso. Puede que primero necesite preparar algo.",
       "stale": "Esto ya no se puede aplicar. Vuelve a pedirlo si aún lo quieres.",
       "assessmentItem": "Esto parece una pregunta de evaluación, así que no se puede guardar.",
       "generic": "No se pudo hacer. Inténtalo de nuevo."
     }
-  },
-  "courseNotes": {
-    "add": "Agregar a las notas del curso · {lesson}",
-    "saved": "Agregado a tus notas de {lesson}",
-    "notEnrolled": "Inscríbete en el curso para guardar notas ahí.",
-    "failed": "No se pudo agregar. Inténtalo de nuevo."
   },
   "signin": {
     "chatgpt": "Continuar con ChatGPT",

@@ -514,8 +514,7 @@ pub fn add_note_binding(
     attach_binding(conn, "note", id, thread_id, course_id, note_id, label, now)
 }
 
-/// Attaches the learner's entire notebook (when `course_id` is empty) or all
-/// notes belonging to one course.
+/// Attaches the notes of one course.
 pub fn add_notebook_binding(
     conn: &Connection,
     id: &str,

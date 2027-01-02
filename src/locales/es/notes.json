@@ -1,0 +1,147 @@
+{
+  "title": "Notas",
+  "notebook": "Mi cuaderno",
+  "new": "Nueva nota",
+  "inbox": "Bandeja de entrada",
+  "trash": "Papelera",
+  "review": "Repasar",
+  "reviewDue": "Repasar · {count}",
+  "studyPlan": "Plan de estudio",
+  "choose": "Elige una nota para leerla aquí.",
+  "empty": {
+    "title": "Un lugar para tus ideas",
+    "body": "Escribe algo ahora o guarda un pasaje mientras aprendes.",
+    "write": "Escribir una nota"
+  },
+  "paused": {
+    "title": "Cuaderno en pausa",
+    "body": "Termina tu evaluación para usar las notas y las preguntas de repaso."
+  },
+  "list": {
+    "label": "Tus notas",
+    "search": "Buscar notas",
+    "place": "Dónde buscar",
+    "all": "Todas las notas ({count})",
+    "counted": "{name} ({count})",
+    "courses": "Cursos",
+    "sort": "Ordenar por",
+    "recent": "Recientes",
+    "byTitle": "Título",
+    "noMatches": "Sin resultados",
+    "nothingHere": "Aún no hay nada aquí",
+    "showAll": "Mostrar todas las notas",
+    "more": "Mostrar más"
+  },
+  "capture": {
+    "saveTo": "Guardar en",
+    "label": "Nota",
+    "placeholder": "Escribe una nota…",
+    "save": "Guardar nota",
+    "quote": "Citar la selección",
+    "draft": "Borrador sin guardar",
+    "markdown": "Puedes usar Markdown",
+    "removePlace": "No vincular con {place}",
+    "addPlace": "Vincular con {place}"
+  },
+  "dock": {
+    "title": "Notas de la lección",
+    "notebook": "Cuaderno",
+    "close": "Cerrar notas",
+    "thisLesson": "Esta lección",
+    "otherLessons": "Otras lecciones",
+    "take": "Tomar una nota",
+    "at": "Nota · {time}"
+  },
+  "editor": {
+    "write": "Escribir",
+    "preview": "Vista previa",
+    "makeQuestion": "Crear pregunta",
+    "askAboutThis": "Preguntar sobre esto",
+    "file": "Archivar",
+    "restore": "Restaurar",
+    "more": "Acciones de la nota",
+    "pin": "Fijar",
+    "unpin": "Desfijar",
+    "title": "Título",
+    "untitled": "Sin título",
+    "text": "Texto de la nota",
+    "format": "Formato",
+    "heading": "Encabezado",
+    "bold": "Negrita",
+    "checklist": "Lista de tareas",
+    "code": "Código",
+    "formula": "Fórmula",
+    "left": "Quedan {count} caracteres",
+    "saved": "Guardado en este dispositivo",
+    "saving": "Guardando…",
+    "empty": "No se guarda si está vacía",
+    "failed": "Sin guardar",
+    "inTrash": "Se borra tras 30 días en la papelera"
+  },
+  "file": {
+    "title": "Mover a un curso",
+    "move": "Mover nota",
+    "done": "Movida a {place}"
+  },
+  "trashing": {
+    "move": "Mover a la papelera",
+    "moved": "Movida a la papelera",
+    "undo": "Deshacer",
+    "restored": "Restaurada",
+    "empty": "Vaciar papelera",
+    "emptyTitle": "¿Vaciar la papelera?",
+    "deleteForever": "Eliminar para siempre",
+    "deleteTitle": "¿Eliminar esta nota para siempre?",
+    "foreverBody": "Esto no se puede deshacer. También se borra de tus otros dispositivos."
+  },
+  "conflict": {
+    "badge": "Dos versiones",
+    "banner": "Esta nota también cambió en otro dispositivo.",
+    "compare": "Comparar",
+    "title": "Dos versiones guardadas",
+    "explain": "Dos dispositivos cambiaron esta nota antes de sincronizarse. No se perdió nada.",
+    "useThis": "Usar esta",
+    "keepBoth": "Conservar ambas"
+  },
+  "export": {
+    "one": "Exportar esta nota",
+    "all": "Exportar todas las notas",
+    "done": "Exportado"
+  },
+  "recall": {
+    "question": "Pregunta",
+    "questionHint": "¿Qué quieres recordar?",
+    "answer": "Respuesta",
+    "private": "Las preguntas se quedan en este dispositivo.",
+    "add": "Pregúntame después",
+    "saved": "Guardada. Te la volveremos a preguntar.",
+    "aboutLesson": "¿Quieres recordar algo de esta lección?",
+    "position": "{current} de {total}",
+    "openNote": "Abrir la nota",
+    "showAnswer": "Mostrar respuesta",
+    "aloud": "Intenta responder en voz alta y luego elige.",
+    "again": "Otra vez",
+    "gotIt": "La sé",
+    "retire": "No preguntar más",
+    "complete": "Repaso terminado",
+    "nothingDue": "Nada que repasar ahora",
+    "next": "Próxima pregunta: {when}",
+    "how": "Crea una pregunta desde una nota y volverá aquí.",
+    "done": "Listo"
+  },
+  "family": {
+    "banner": "Tú eliges qué mostrar a tu tutor.",
+    "title": "Compartir con la familia"
+  },
+  "chat": {
+    "attach": "Preguntar a la IA sobre esta nota",
+    "attachCourse": "Preguntar a la IA sobre estas notas",
+    "add": "Añadir a mi cuaderno",
+    "saved": "En tu cuaderno"
+  },
+  "errors": {
+    "generic": "No ha funcionado. Inténtalo de nuevo.",
+    "paused": "Las notas están en pausa hasta que termines tu evaluación.",
+    "assessmentItem": "Coincide con una pregunta de evaluación y no se puede guardar como nota."
+  }
+}

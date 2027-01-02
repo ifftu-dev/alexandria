@@ -161,7 +161,6 @@ const done = computed<{ text: string; to?: string; muted?: boolean }>(() => {
 function describe(e: unknown): { text: string; to?: string } {
   const code = chatErrorCode(e)
   const raw = errorMessage(e)
-  if (code === 'not_enrolled') return { text: t('chat.actions.errors.notEnrolled'), to: coursePage.value }
   if (code === 'needs_plugins' || code === 'open_course') return { text: t('chat.actions.errors.openCourse'), to: coursePage.value }
   if (code === 'not_found' || code === 'invalid_input') return { text: t('chat.actions.errors.stale') }
   if (code === 'assessment_item') return { text: t('chat.actions.errors.assessmentItem') }

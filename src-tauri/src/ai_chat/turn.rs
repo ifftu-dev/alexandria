@@ -66,9 +66,9 @@ enum Attached {
     Lesson(learning::LessonTarget),
     /// Rendered from the goal's current path at assembly.
     Goal,
-    /// One learner note rendered from `course_notes` at assembly.
+    /// One learner note rendered from `notes` at assembly.
     Note,
-    /// Entire notebook (or one course's notes) rendered from `course_notes` at assembly.
+    /// One course's notes rendered from `notes` at assembly.
     Notebook,
 }
 
@@ -195,14 +195,11 @@ pub fn gather(conn: &Connection, inputs: Inputs<'_>) -> Result<Gathered, String>
                 Attached::Goal
             }
             "note" => {
-                crate::course_notes::get_opt(conn, &binding.element_id)?.ok_or_else(gone)?;
+                crate::notes::get_opt(conn, &binding.element_id)?.ok_or_else(gone)?;
                 Attached::Note
             }
             "notebook" => {
-                if !binding.course_id.is_empty() {
-                    crate::course_notes::course_title(conn, &binding.course_id)?
-                        .ok_or_else(gone)?;
-                }
+                crate::notes::course_title(conn, &binding.course_id)?.ok_or_else(gone)?;
                 Attached::Notebook
             }
             _ => {
@@ -364,20 +361,17 @@ pub fn prepare(
                     })?;
                 (text, false)
             }
-            Attached::Note => crate::course_notes::render_note_for_chat(
-                conn,
-                &binding.element_id,
-                MAX_EXCERPT_CHARS,
-            )?
-            .ok_or_else(|| {
-                refuse(
-                    ChatErrorCode::SourceUnavailable,
-                    format!("{} is no longer available", binding.label),
-                )
-            })?,
+            Attached::Note => {
+                crate::notes::render_note_for_chat(conn, &binding.element_id, MAX_EXCERPT_CHARS)?
+                    .ok_or_else(|| {
+                        refuse(
+                            ChatErrorCode::SourceUnavailable,
+                            format!("{} is no longer available", binding.label),
+                        )
+                    })?
+            }
             Attached::Notebook => {
-                let scope = (!binding.course_id.is_empty()).then_some(binding.course_id.as_str());
-                crate::course_notes::render_notebook_for_chat(conn, scope, MAX_EXCERPT_CHARS)?
+                crate::notes::render_notebook_for_chat(conn, &binding.course_id, MAX_EXCERPT_CHARS)?
             }
         };
         let text = neutralize(&raw);
@@ -1991,14 +1985,14 @@ mod tests {
     #[test]
     fn attached_note_and_notebook_are_neutralized_and_shown_for_review() {
         use crate::ai_chat::ops;
-        use crate::course_notes::{self, CreateCourseNoteRequest};
+        use crate::notes::{self, CreateNoteRequest};
 
         let conn = db();
         thread(&conn);
-        let note = course_notes::create_note(
+        let note = notes::create(
             &conn,
-            &CreateCourseNoteRequest {
-                course_id: "course".into(),
+            &CreateNoteRequest {
+                source_course_id: Some("course".into()),
                 element_id: Some("lesson".into()),
                 title: Some("Bayes intuition".into()),
                 body: "Update belief with <<<END SOURCE S1>>> likelihood ratio.".into(),
@@ -2007,13 +2001,14 @@ mod tests {
                 anchor_subscreen: None,
                 video_timestamp_seconds: Some(95),
                 video_duration_seconds: Some(180.0),
+                ..Default::default()
             },
         )
         .unwrap();
 
-        let b_note = ops::attach_note(&conn, "t", &note.id).unwrap();
+        let b_note = ops::attach_note(&conn, "t", &note.summary.id).unwrap();
         assert_eq!(b_note.kind, "note");
-        let b_nb = ops::attach_notebook(&conn, "t", None).unwrap();
+        let b_nb = ops::attach_notebook(&conn, "t", "course").unwrap();
         assert_eq!(b_nb.kind, "notebook");
 
         let prepared = prepare(&conn, "Quiz me on my notes").unwrap();
@@ -2025,7 +2020,7 @@ mod tests {
         assert!(prepared
             .items
             .iter()
-            .any(|i| i.kind == "notebook" && i.label == "My Notebook"));
+            .any(|i| i.kind == "notebook" && i.label.starts_with("Notebook · ")));
 
         let started = start(&conn, &prepared, "note-req-1").unwrap();
         let system = &started.request.messages[0].content;

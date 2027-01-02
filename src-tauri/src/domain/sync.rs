@@ -6,7 +6,7 @@
 //! from the wallet signing key).
 //!
 //! Merge strategy:
-//!   - LWW (last-writer-wins): enrollments, element_progress, course_notes,
+//!   - LWW (last-writer-wins): enrollments, element_progress, notes,
 //!     integrity_sessions, local_identity
 //!   - Derived (not synced): reputation_assertions — recomputed locally
 //!     from credentials after sync
@@ -23,7 +23,7 @@ pub const SYNCABLE_TABLES: &[&str] = &[
     "enrollments",
     "enrollment_bookmarks",
     "element_progress",
-    "course_notes",
+    "notes",
 ];
 
 /// Information about a known device.

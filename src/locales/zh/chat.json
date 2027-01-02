@@ -68,7 +68,6 @@
     "note": "笔记 · {title}",
     "notebook": "笔记本 · {title}",
     "notebookSection": "来自你的笔记本",
-    "attachEntireNotebook": "附加整个笔记本",
     "searchNotes": "筛选笔记…"
   },
   "review": {
@@ -328,18 +327,11 @@
       "wouldEmpty": "这会让目标没有任何技能，因此无法应用。"
     },
     "errors": {
-      "notEnrolled": "请先报名这门课程，才能在其中保存笔记。",
       "openCourse": "请在课程页面完成报名。可能需要先进行一些设置。",
       "stale": "这已无法应用。如果仍需要，请再问一次。",
       "assessmentItem": "这看起来像评估题目，因此无法保存。",
       "generic": "无法完成，请重试。"
     }
-  },
-  "courseNotes": {
-    "add": "添加到课程笔记 · {lesson}",
-    "saved": "已添加到你在 {lesson} 中的笔记",
-    "notEnrolled": "报名这门课程后即可在其中保存笔记。",
-    "failed": "无法添加。请重试。"
   },
   "signin": {
     "chatgpt": "使用 ChatGPT 继续",
