@@ -564,6 +564,34 @@ fn quiz_content(quiz: &Quiz) -> Result<String> {
     )?)
 }
 
+/// Whether a saved quiz still asks exactly the drafted questions, with the
+/// same options and answers.
+pub(crate) fn same_quiz(draft: &Value, content: &str) -> bool {
+    let Ok(draft) = serde_json::from_value::<Quiz>(draft.clone()) else {
+        return false;
+    };
+    let Ok(quiz) = quiz_document(Some(content)) else {
+        return false;
+    };
+    let saved = quiz["questions"].as_array().into_iter().flatten();
+    saved
+        .map(|question| {
+            let text = question.get("question").or_else(|| question.get("prompt"));
+            (
+                text.cloned().unwrap_or_default(),
+                question["options"].clone(),
+                correct_indices(question),
+            )
+        })
+        .eq(draft.questions.into_iter().map(|question| {
+            (
+                json!(question.question),
+                json!(question.options),
+                vec![question.correct_index],
+            )
+        }))
+}
+
 fn quiz_document(content: Option<&str>) -> Result<Value> {
     content
         .and_then(|text| serde_json::from_str::<Value>(text).ok())

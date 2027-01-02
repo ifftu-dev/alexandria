@@ -697,6 +697,7 @@ pub(crate) async fn prepare_course_document_core(
                                 plugin_config_cid,
                                 video_chapters: Vec::new(),
                                 sources: sources_from_json(row.get(10)?),
+                                made_with: Vec::new(),
                             })
                         })
                         .map_err(|e| e.to_string())?
@@ -708,6 +709,8 @@ pub(crate) async fn prepare_course_document_core(
                     // handful of videos, so a per-element query is fine.
                     let mut els = els;
                     for el in els.iter_mut() {
+                        el.made_with = alexandria_studio::credit::of_lesson(db.conn(), &el.id)
+                            .map_err(|error| error.to_string())?;
                         if el.element_type != "video" {
                             continue;
                         }
@@ -1856,6 +1859,81 @@ mod tests {
                 .unwrap();
             let credit = &sources_from_json(Some(stored))[0];
             assert_eq!(credit.authors.as_deref(), Some("R. Diestel"));
+            author.node.shutdown().await.unwrap();
+        }
+
+        /// A learner sees the same AI credit as the author, and nothing about
+        /// the author's connection but its model.
+        #[tokio::test]
+        async fn publishing_credits_ai_for_what_it_wrote() {
+            use crate::commands::elements::list_elements_db;
+            use serde_json::json;
+            let author = Author::new().await;
+            author.course_with(None);
+            let reply = "A sale is not proof that the offer worked. Compare similar customers.";
+            let run = json!({
+                "id": "run", "course_id": "course-induction", "element_id": "element-package",
+                "workflow_name": "Draft", "workflow_revision": 1, "target_fingerprint": "",
+                "original_content": "", "context": "{}", "status": "applied", "error": null,
+                "created_at": "2027-01-02T00:00:00Z", "applied_fingerprint": null,
+                "steps": [{
+                    "role": "writer", "effective_prompt": "", "output": reply,
+                    "connection": {
+                        "id": "c1", "name": "Private name", "endpoint": "https://private.example/v1",
+                        "model": "open-model-8b", "location": "network", "capability": "text",
+                        "enabled": true
+                    }
+                }]
+            });
+            let credit = {
+                let db = author.db.lock().unwrap();
+                db.conn()
+                    .execute(
+                        "UPDATE course_elements SET element_type = 'text', content_inline = ?1",
+                        [reply],
+                    )
+                    .unwrap();
+                db.conn()
+                    .execute("UPDATE courses SET licence = 'cc-by'", [])
+                    .unwrap();
+                alexandria_studio::store::put(db.conn(), "run", "run", 0, &run).unwrap();
+                let chapter: String = db
+                    .conn()
+                    .query_row("SELECT chapter_id FROM course_elements", [], |r| r.get(0))
+                    .unwrap();
+                list_elements_db(&db, &chapter).unwrap()[0]
+                    .made_with
+                    .clone()
+            };
+            assert_eq!(
+                json!(credit),
+                json!([{"part": "lesson", "by": "ai", "model": "open-model-8b"}])
+            );
+
+            let prepared = author.prepare(true).await.unwrap();
+            let hash = &prepared.result.content_hash;
+            let bytes = content::get_bytes(&author.node, hash).await.unwrap();
+            let document = String::from_utf8(bytes).unwrap();
+            assert!(!document.contains("Private name") && !document.contains("private.example"));
+
+            let release = content_course::resolve_course_document(&author.node, hash)
+                .await
+                .unwrap();
+            let learner = test_db();
+            crate::commands::catalog::hydrate_catalog_course_db(
+                learner.conn(),
+                &crate::commands::catalog::CatalogHydrateRow {
+                    course_id: release.course_id.clone(),
+                    author_address: release.author_address.clone(),
+                    content_cid: hash.clone(),
+                    version: 1,
+                },
+                &release,
+            )
+            .unwrap();
+            let chapter = &release.chapters[0].id;
+            let seen = list_elements_db(&learner, chapter).unwrap();
+            assert_eq!(seen[0].made_with, credit);
             author.node.shutdown().await.unwrap();
         }
 

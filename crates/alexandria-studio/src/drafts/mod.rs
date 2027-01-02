@@ -30,6 +30,8 @@ pub use image::{image_description_payload, LessonImage};
 mod kinds;
 mod practice;
 
+pub(crate) use kinds::same_quiz;
+
 pub use practice::{practice_release, reviewed_practice_items, PracticeRelease};
 
 pub use kinds::{
