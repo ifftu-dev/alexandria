@@ -66,9 +66,9 @@ interface ScoreRecord {
   version: string
   score: number
   details: unknown
-  /** Set when the activity ran on an earlier build's screen: graded as
-   *  practice, no credential until the update arrives. */
-  practice?: 'screen_updating' | null
+  /** Set when the grade is practice only: the lesson is published with its
+   *  answers, or ran on an earlier build's screen. */
+  practice?: 'screen_updating' | 'lesson' | null
 }
 
 const props = defineProps<{
@@ -558,7 +558,7 @@ async function load() {
         }
       }
     } else {
-      if (m.authoring && !props.element.content_inline) configHash = props.element.content_cid
+      if (!durableReview.value && !props.element.content_inline) configHash = props.element.content_cid
       else if (durableReview.value) configHash = props.element.plugin_config_cid
       if (configHash) {
         if (!/^[0-9a-f]{64}$/.test(configHash)) throw new Error('Invalid lesson content hash')
@@ -1216,7 +1216,7 @@ async function onSubmit(requestId: number, submission: unknown, metadata: unknow
     } else {
       gradeNotice.value = null
       // A passing grade issues a credential; the atlas recounts on this event.
-      announceCredentialsChanged()
+      if (!score.practice) announceCredentialsChanged()
     }
     iframeRef.value?.resolveSubmit(requestId, { score: score.score })
     iframeRef.value?.sendSubmitAck(blake3HexHint(), score.score)
@@ -1327,7 +1327,14 @@ function onIframeError(msg: string) {
       <!-- An update is downloading while the earlier screen runs. A graded
            activity says its results are practice until it finishes. -->
       <p
-        v-if="updating && gradesForCredential"
+        v-if="element.practice"
+        class="mb-3 rounded-lg bg-muted px-3 py-2 text-xs text-foreground"
+        data-testid="plugin-practice-lesson"
+      >
+        {{ $t('plugins.host.practiceLesson') }}
+      </p>
+      <p
+        v-else-if="updating && gradesForCredential"
         class="alert alert-warning mb-3 text-xs"
         data-testid="plugin-practice-only"
       >

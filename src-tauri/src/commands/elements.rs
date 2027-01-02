@@ -64,7 +64,7 @@ pub(crate) fn list_elements_db(
         .conn()
         .prepare(
             "SELECT id, chapter_id, title, element_type, content_cid, content_inline, position, duration_seconds, \
-             plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json \
+             plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json, practice \
              FROM course_elements WHERE chapter_id = ?1 ORDER BY position ASC",
         )
         .map_err(|e| e.to_string())?;
@@ -85,6 +85,7 @@ pub(crate) fn list_elements_db(
                 plugin_config_cid: row.get(10)?,
                 sources: sources_from_json(row.get(11)?),
                 made_with: credit::from_json(row.get(12)?),
+                practice: row.get(13)?,
             })
         })
         .map_err(|e| e.to_string())?
@@ -181,6 +182,7 @@ fn create_element_db(
         plugin_config_cid: req.plugin_config_cid,
         sources: Vec::new(),
         made_with: Vec::new(),
+        practice: false,
     })
 }
 
@@ -263,6 +265,7 @@ fn update_element_db(
         if req.plugin_config_cid.is_none() {
             set_clauses.push("plugin_config_cid = NULL");
         }
+        set_clauses.push("practice = 0");
     }
 
     if let Some(ref title) = req.title {
@@ -333,7 +336,7 @@ fn update_element_db(
     db.conn()
         .query_row(
             "SELECT id, chapter_id, title, element_type, content_cid, content_inline, position, duration_seconds, \
-             plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json \
+             plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json, practice \
              FROM course_elements WHERE id = ?1",
             params![element_id],
             |row| {
@@ -351,6 +354,7 @@ fn update_element_db(
                     plugin_config_cid: row.get(10)?,
                     sources: sources_from_json(row.get(11)?),
                     made_with: credit::from_json(row.get(12)?),
+                    practice: row.get(13)?,
                 })
             },
         )

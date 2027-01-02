@@ -57,6 +57,7 @@ fn course(
         video_chapters: vec![],
         sources: vec![],
         made_with: vec![],
+        practice: false,
     };
     let payload = CourseDocumentPayload {
         version: COURSE_DOCUMENT_VERSION,

@@ -3,7 +3,8 @@
 //! See `alexandria_studio::guides` for the format. Guides are compiled in
 //! like the manifests and graders they belong to.
 
-use alexandria_studio::guides::{Activity, Choice, Guide};
+use alexandria_studio::drafts::{ActivityPlugin, Brief};
+use alexandria_studio::guides::{check, Activity, CheckedBy, Choice, Guide};
 use serde_json::{json, Value};
 
 use super::builtins::{self, BUILTIN_PLUGINS};
@@ -11,6 +12,11 @@ use super::manifest;
 use super::registry::BuiltinBundle;
 #[cfg(grader)]
 use super::wasm_runtime::{GraderBudgets, GraderRuntime};
+#[cfg(grader)]
+use crate::domain::{
+    course_document::ASSESSMENT_PASS_SCORE,
+    irl_review_config::{IrlReviewConfig, IRL_REVIEW_PLUGIN_ID},
+};
 
 macro_rules! guides {
     ($($slug:literal),* $(,)?) => {
@@ -52,6 +58,61 @@ pub fn offers() -> Result<Vec<Offer>, String> {
         );
     }
     Ok(offers)
+}
+
+fn offer(activity: &str) -> Result<Offer, String> {
+    offers()?
+        .into_iter()
+        .find(|offer| offer.choice().activity == activity)
+        .ok_or_else(|| "This activity is not available".into())
+}
+
+/// A plan chooses among every activity.
+pub fn plan_brief() -> Result<Brief, String> {
+    let choices = offers()?.iter().map(Offer::choice).collect();
+    Ok(Brief::Plan { choices })
+}
+
+/// Writes one activity, `<plugin slug>/<activity id>`, to test `goal`.
+pub fn write_brief(activity: &str, goal: &str) -> Result<Brief, String> {
+    let offer = offer(activity)?;
+    let plugin = offer.plugin()?;
+    Ok(Brief::Write {
+        activity: activity.into(),
+        plugin: ActivityPlugin {
+            plugin_id: plugin.plugin_id,
+            min_version: plugin.min_version,
+        },
+        goal: goal.trim().into(),
+        guide: Box::new(offer.activity),
+    })
+}
+
+/// Whether a written activity does what its plugin needs: the grader marks
+/// its own right and wrong answers as they say, and a review's terms are
+/// complete. The error says what to fix. Runs a grader, so not on a thread
+/// that must answer quickly.
+#[cfg(grader)]
+pub fn verify(brief: &Brief, reply: &str) -> Result<(), String> {
+    let Some((guide, filled)) = brief.written(reply).map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    let Brief::Write { activity, .. } = brief else {
+        return Ok(());
+    };
+    let offer = offer(activity)?;
+    if offer.plugin()?.plugin_id == IRL_REVIEW_PLUGIN_ID {
+        IrlReviewConfig::parse_json(&filled.content.to_string())?.validate()?;
+    }
+    if guide.checked_by != CheckedBy::Grader {
+        return Ok(());
+    }
+    check(guide, &filled, ASSESSMENT_PASS_SCORE, offer.grader()?)
+}
+
+#[cfg(not(grader))]
+pub fn verify(_: &Brief, _: &str) -> Result<(), String> {
+    Err("This device cannot check an activity".into())
 }
 
 impl Offer {
@@ -96,9 +157,7 @@ impl Offer {
 #[cfg(all(test, grader))]
 mod tests {
     use super::*;
-    use crate::domain::course_document::ASSESSMENT_PASS_SCORE;
-    use crate::domain::irl_review_config::IrlReviewConfig;
-    use alexandria_studio::guides::{check, CheckedBy, Filled};
+    use alexandria_studio::guides::Filled;
 
     fn example(activity: &Activity) -> Filled {
         Filled {

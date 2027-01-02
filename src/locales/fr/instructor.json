@@ -647,19 +647,22 @@
         "summary": "Résumé avec termes clés",
         "quiz": "Quiz d’entraînement",
         "hint_ladder": "Indices en trois étapes",
-        "flashcards": "Cartes mémoire"
+        "flashcards": "Cartes mémoire",
+        "activity_plan": "Évaluation avec une extension"
       },
       "setupTitles": {
         "summary": "Rédiger un résumé avec les termes clés",
         "quiz": "Rédiger un quiz d’entraînement",
         "hint_ladder": "Rédiger trois indices progressifs",
-        "flashcards": "Rédiger des cartes mémoire"
+        "flashcards": "Rédiger des cartes mémoire",
+        "activity_plan": "Préparer une évaluation"
       },
       "setupHelps": {
         "summary": "Un modèle que vous avez configuré rédige un court résumé et les termes clés de cette leçon. Rien n'entre dans la leçon tant que vous ne l'avez pas conservé.",
         "quiz": "Un modèle que vous avez configuré rédige des questions à choix unique à partir de cette leçon. Rien n'entre dans le cours tant que vous ne l'avez pas conservé.",
         "hint_ladder": "Un modèle que vous avez configuré rédige trois indices progressifs pour une question. Rien n'entre dans le quiz tant que vous ne l'avez pas conservé.",
-        "flashcards": "Un modèle que vous avez configuré rédige des cartes mémoire de révision pour cette leçon. Rien n'entre dans la leçon tant que vous ne l'avez pas conservé."
+        "flashcards": "Un modèle que vous avez configuré rédige des cartes mémoire de révision pour cette leçon. Rien n'entre dans la leçon tant que vous ne l'avez pas conservé.",
+        "activity_plan": "Un modèle que vous avez configuré propose des activités adaptées à cette leçon et les extensions qui les font tourner. Vous choisissez lesquelles écrire."
       },
       "sendsQuestionTo": "Envoie cette question, ses options et sa réponse à {name} ({location}, {host}).",
       "noQuestionsForHints": "Ajoutez et enregistrez au moins une question avant de demander des indices.",
@@ -667,19 +670,24 @@
         "summary": "Brouillon de résumé",
         "quiz": "Brouillon de quiz",
         "hint_ladder": "Brouillon d’indices",
-        "flashcards": "Brouillon de cartes mémoire"
+        "flashcards": "Brouillon de cartes mémoire",
+        "activity_plan": "Plan d’évaluation",
+        "activity": "Brouillon d’activité"
       },
       "keepHelps": {
         "summary": "Conserver ajoute le résumé et les termes clés à la fin de la leçon.",
         "quiz": "Conserver ajoute un quiz d’entraînement juste après cette leçon.",
         "hint_ladder": "Conserver attache ces trois indices à la question. Le cours publié inclut cette question d’entraînement, sa réponse et les indices.",
-        "flashcards": "Conserver ajoute ces cartes mémoire à la fin de la leçon."
+        "flashcards": "Conserver ajoute ces cartes mémoire à la fin de la leçon.",
+        "activity": "Si vous la gardez, l’activité s’ajoute après la leçon comme exercice. Le cours publié contient ses réponses : elle ne compte donc jamais pour une attestation.",
+        "activity_marked": "Si vous la gardez, l’activité s’ajoute après la leçon. Vous évaluez ce que les apprenants envoient. Ouvrez-la et prévisualisez-la avant de publier."
       },
       "keptMessages": {
         "summary": "Ajouté à la fin de la leçon.",
         "quiz": "Ajouté comme quiz d’entraînement après cette leçon.",
         "hint_ladder": "Attaché à la question.",
-        "flashcards": "Ajouté à la fin de la leçon."
+        "flashcards": "Ajouté à la fin de la leçon.",
+        "activity": "Ajoutée après cette leçon."
       },
       "quizTitle": "Quiz : {lesson}",
       "question": "Question",
@@ -695,7 +703,71 @@
       "cardFront": "Recto",
       "cardBack": "Verso",
       "addCard": "Ajouter une carte",
-      "removeCard": "Retirer {front}"
+      "removeCard": "Retirer {front}",
+      "activity": {
+        "checkFailed": "La vérification de l’extension a refusé ce brouillon : {problem}",
+        "goal": "Ce qu’elle doit vérifier",
+        "write": "Écrire celle-ci",
+        "checked": "L’extension a validé la bonne réponse et refusé la mauvaise.",
+        "samples": "Exemples de réponses, gardés seulement dans ce brouillon",
+        "right": "Bonne réponse",
+        "wrong": "Mauvaise réponse",
+        "add": "Ajouter à {name}",
+        "removeItem": "Retirer {name} {number}",
+        "empty": "Vide",
+        "names": {
+          "mcq_choice": "Choisir la réponse",
+          "editor_python_exercise": "Écrire du Python",
+          "editor_javascript_exercise": "Écrire du JavaScript",
+          "editor_typescript_exercise": "Écrire du TypeScript",
+          "editor_cpp_exercise": "Écrire du C++",
+          "chart_maker_match_graph": "Retrouver la courbe",
+          "language_lab_dictation": "Dictée",
+          "language_lab_reading": "Lire et répondre",
+          "language_lab_builder": "Construire la phrase",
+          "irl_review_reviewed_work": "Travail que vous évaluez"
+        },
+        "fields": {
+          "title": "Titre",
+          "prompt": "Consigne",
+          "starter_code": "Code de départ",
+          "tests": "Tests",
+          "name": "Nom",
+          "stdin": "Entrée",
+          "expected_stdout": "Sortie attendue",
+          "grader_private": "Caché pendant la réponse",
+          "source": "Code",
+          "kind": "Type",
+          "options": "Options",
+          "correct_indices": "Numéros des bonnes options",
+          "selected_indices": "Numéros des options choisies",
+          "functions": "Fonctions affichées",
+          "target": "Courbe à retrouver",
+          "x_min": "x minimal",
+          "x_max": "x maximal",
+          "angle": "Unité d’angle",
+          "expression": "Expression",
+          "items": "Phrases",
+          "text": "Texte",
+          "hint_hi": "Indice en hindi",
+          "answers": "Réponses",
+          "passage": "Texte à lire",
+          "questions": "Questions",
+          "selected": "Numéros des options choisies",
+          "tiles": "Mots à ordonner",
+          "answer": "Réponse",
+          "also": "Aussi accepté",
+          "orders": "Ordre des mots",
+          "accept": "Types de fichiers acceptés",
+          "rubric": "Grille d’évaluation",
+          "id": "Identifiant court",
+          "description": "Description",
+          "weight": "Poids",
+          "levels": "Niveaux",
+          "label": "Libellé",
+          "score": "Score"
+        }
+      }
     }
   },
   "package": {

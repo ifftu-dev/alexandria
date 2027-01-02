@@ -380,6 +380,7 @@ mod tests {
                         video_chapters: vec![],
                         sources: vec![],
                         made_with: vec![],
+                        practice: false,
                     },
                     DocumentElement {
                         id: "el_002".to_string(),
@@ -393,6 +394,7 @@ mod tests {
                         video_chapters: vec![],
                         sources: vec![],
                         made_with: vec![],
+                        practice: false,
                     },
                 ],
             }],
@@ -487,6 +489,7 @@ mod tests {
             video_chapters: vec![],
             sources: vec![],
             made_with: vec![],
+            practice: false,
         });
 
         let signed = sign_course_document(&payload, &key).unwrap();
@@ -518,6 +521,7 @@ mod tests {
             video_chapters: vec![],
             sources: vec![],
             made_with: vec![],
+            practice: false,
         }
     }
 

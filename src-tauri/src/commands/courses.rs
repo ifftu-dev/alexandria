@@ -645,7 +645,7 @@ pub(crate) async fn prepare_course_document_core(
                         .conn()
                         .prepare(
                             "SELECT e.id, e.title, e.element_type, e.content_cid, e.position, e.duration_seconds, e.content_inline, \
-                                    e.plugin_id, e.plugin_min_version, e.plugin_config_cid, e.sources_json \
+                                    e.plugin_id, e.plugin_min_version, e.plugin_config_cid, e.sources_json, e.practice \
                                  FROM course_elements e WHERE e.chapter_id = ?1 ORDER BY e.position ASC",
                         )
                         .map_err(|e| e.to_string())?;
@@ -667,6 +667,7 @@ pub(crate) async fn prepare_course_document_core(
                             let plugin_config_cid: Option<String> = row
                                 .get::<_, Option<String>>(9)?
                                 .filter(|_| element_type == "plugin" && plugin_id.as_deref() == Some(IRL_REVIEW_PLUGIN_ID));
+                            let practice_lesson: bool = row.get(11)?;
                             if let Some(body) = row.get::<_, Option<String>>(6)? {
                                 let practice = match (element_type.as_str(), approved.get(&el_id)) {
                                     ("quiz", Some(items)) => alexandria_studio::drafts::practice_release(&body, items)
@@ -674,6 +675,7 @@ pub(crate) async fn prepare_course_document_core(
                                     _ => None,
                                 };
                                 let public_body = match &plugin {
+                                    Some(_) if practice_lesson => true,
                                     Some(plugin_ref) => has_visual_editor(db, plugin_ref)
                                         .map_err(|e| rusqlite::Error::FromSqlConversionFailure(7, rusqlite::types::Type::Text, e.into()))?,
                                     None => element_type == "text" || practice.is_some(),
@@ -698,6 +700,7 @@ pub(crate) async fn prepare_course_document_core(
                                 video_chapters: Vec::new(),
                                 sources: sources_from_json(row.get(10)?),
                                 made_with: Vec::new(),
+                                practice: practice_lesson,
                             })
                         })
                         .map_err(|e| e.to_string())?
@@ -1813,6 +1816,65 @@ mod tests {
             author.node.shutdown().await.unwrap();
         }
 
+        /// A practice activity reaches a learner whole, marked so that it
+        /// earns no credential. Without the mark its answers stay home.
+        #[tokio::test]
+        async fn a_practice_activity_is_published_with_what_its_self_check_needs() {
+            use crate::commands::elements::list_elements_db;
+            let author = Author::new().await;
+            author.course_with(None);
+            let body = r#"{"prompt":"Double it","grader_private":{"tests":[]}}"#;
+            let plugin = crate::plugins::guides::write_brief("editor-python/exercise", "Loop");
+            let alexandria_studio::drafts::Brief::Write { plugin, .. } = plugin.unwrap() else {
+                unreachable!()
+            };
+            let mark = |practice: bool| {
+                let db = author.db.lock().unwrap();
+                db.conn()
+                    .execute(
+                        "UPDATE course_elements SET element_type = 'plugin', content_inline = ?1,
+                            plugin_id = ?2, plugin_min_version = ?3, practice = ?4",
+                        params![body, plugin.plugin_id, plugin.min_version, practice],
+                    )
+                    .unwrap();
+                db.conn()
+                    .execute("UPDATE courses SET licence = 'cc-by'", [])
+                    .unwrap();
+            };
+            for practice in [false, true] {
+                mark(practice);
+                let prepared = author.prepare(true).await.unwrap();
+                let hash = prepared.result.content_hash;
+                let release = content_course::resolve_course_document(&author.node, &hash)
+                    .await
+                    .unwrap();
+                let learner = test_db();
+                crate::commands::catalog::hydrate_catalog_course_db(
+                    learner.conn(),
+                    &crate::commands::catalog::CatalogHydrateRow {
+                        course_id: release.course_id.clone(),
+                        author_address: release.author_address.clone(),
+                        content_cid: hash,
+                        version: 1,
+                    },
+                    &release,
+                )
+                .unwrap();
+                let lesson = list_elements_db(&learner, &release.chapters[0].id)
+                    .unwrap()
+                    .remove(0);
+                assert_eq!(lesson.practice, practice);
+                match lesson.content_cid {
+                    Some(cid) if practice => {
+                        let bytes = content::get_bytes(&author.node, &cid).await.unwrap();
+                        assert_eq!(bytes, body.as_bytes());
+                    }
+                    other => assert!(!practice && other.is_none(), "{other:?}"),
+                }
+            }
+            author.node.shutdown().await.unwrap();
+        }
+
         /// Other devices compare a course by the fingerprint its document
         /// names, so the author keeps and serves it. A draft has none.
         #[tokio::test]
@@ -2289,6 +2351,7 @@ mod tests {
                     reviewed_output: None,
                     item: matches!(kind, DraftKind::HintLadder).then(|| "q1".into()),
                     kept_element_id: None,
+                    brief: None,
                 }),
             };
             for (index, kind) in [

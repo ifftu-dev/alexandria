@@ -347,6 +347,13 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "ALTER TABLE course_elements ADD COLUMN made_with_json TEXT
              CHECK (made_with_json IS NULL OR json_valid(made_with_json));",
     ),
+    // A plugin lesson whose answers are published with it earns no credential.
+    (
+        100,
+        "practice_lessons",
+        "ALTER TABLE course_elements ADD COLUMN practice INTEGER NOT NULL DEFAULT 0
+             CHECK (practice IN (0, 1));",
+    ),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

@@ -370,6 +370,11 @@ mod tests {
                ('map', 't1', 'The map', 'text', 'map-hash', 3, '[{"kind":"other","title":"Map","use":"permission"}]');"#,
         )
         .unwrap();
+        conn.execute(
+            r#"UPDATE course_elements SET made_with_json = '[{"part":"lesson","by":"ai","model":"m"}]' WHERE id = 'bfs'"#,
+            [],
+        )
+        .unwrap();
         db
     }
 
@@ -407,6 +412,15 @@ mod tests {
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].1.as_deref(), Some("Start at one vertex."));
         assert_eq!(rows[0].2, None);
+        let ai: i64 = db
+            .conn()
+            .query_row(
+                "SELECT COUNT(*) FROM course_elements WHERE made_with_json LIKE '%\"model\":\"m\"%'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(ai, 2, "a copy still says what AI made");
         assert_eq!(rows[1].2.as_deref(), Some("film-hash"));
         let credits = sources_from_json(rows[0].3.clone());
         assert_eq!(credits[0].title, "Maze", "what the lesson credited stays");

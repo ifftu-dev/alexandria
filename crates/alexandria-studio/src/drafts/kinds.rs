@@ -13,7 +13,9 @@ use serde_json::{json, Value};
 
 use alexandria_ai::OutputSchema;
 
-use crate::model::DraftKind;
+use super::{ActivityPlugin, Brief};
+use crate::guides::Filled;
+use crate::model::{DraftKind, DraftMeta};
 use crate::{Error, Result};
 
 /// The one payload the lesson kinds (summary, quiz, flashcards) send: the
@@ -128,6 +130,7 @@ pub enum Kept {
         element_type: &'static str,
         title: String,
         content: String,
+        plugin: Option<ActivityPlugin>,
     },
 }
 
@@ -164,6 +167,8 @@ impl DraftKind {
             DraftKind::HintLadder => ModelTask::DraftHintLadder,
             DraftKind::Flashcards => ModelTask::DraftFlashcards,
             DraftKind::ImageDescription => ModelTask::DraftImageDescription,
+            DraftKind::ActivityPlan => ModelTask::PlanAssessment,
+            DraftKind::Activity => ModelTask::WriteActivity,
         }
     }
 
@@ -198,6 +203,7 @@ impl DraftKind {
                     )),
                 }
             }
+            DraftKind::ActivityPlan | DraftKind::Activity => Err(needs_brief()),
             DraftKind::HintLadder => {
                 if source.element_type != "quiz" {
                     return Err(Error::Invalid(
@@ -252,14 +258,16 @@ impl DraftKind {
             DraftKind::Quiz => QUIZ_INSTRUCTIONS,
             DraftKind::HintLadder => HINT_LADDER_INSTRUCTIONS,
             DraftKind::Flashcards => FLASHCARDS_INSTRUCTIONS,
+            DraftKind::ActivityPlan | DraftKind::Activity => Brief::instructions(self),
         }
     }
 
     /// The output schema adapters ask the provider to enforce. Strict mode:
     /// every object requires all its properties and allows no others. Bounds
     /// strict mode cannot express are checked by [`DraftKind::validate`].
-    pub fn schema(self) -> OutputSchema {
+    pub fn schema(self) -> Result<OutputSchema> {
         let (name, schema) = match self {
+            DraftKind::ActivityPlan | DraftKind::Activity => return Err(needs_brief()),
             DraftKind::ImageDescription => (
                 "image_description",
                 object(&["description"], json!({"description":{"type":"string"}})),
@@ -321,10 +329,10 @@ impl DraftKind {
                 ),
             ),
         };
-        OutputSchema {
+        Ok(OutputSchema {
             name: name.into(),
             schema,
-        }
+        })
     }
 
     /// Validates a reply (or an author's edit) locally, whatever the provider
@@ -335,6 +343,7 @@ impl DraftKind {
         let shape = || Error::Invalid("The draft does not have the expected shape".into());
         let reply = unfence(reply);
         match self {
+            DraftKind::ActivityPlan | DraftKind::Activity => Err(needs_brief()),
             DraftKind::ImageDescription => {
                 #[derive(Deserialize)]
                 #[serde(deny_unknown_fields)]
@@ -488,6 +497,7 @@ impl DraftKind {
         labels: &DraftLabels,
     ) -> Result<Kept> {
         match self {
+            DraftKind::ActivityPlan | DraftKind::Activity => Err(needs_brief()),
             DraftKind::ImageDescription => Ok(Kept::InPlace(super::image::set_alt(
                 source.content.ok_or(Error::Conflict)?,
                 source.image_index.ok_or(Error::Conflict)?,
@@ -512,6 +522,7 @@ impl DraftKind {
                     element_type: "quiz",
                     title,
                     content: quiz_content(&draft)?,
+                    plugin: None,
                 })
             }
             DraftKind::HintLadder => {
@@ -537,6 +548,49 @@ impl DraftKind {
             }
         }
     }
+}
+
+/// An assessment draft is read with the brief it was asked with.
+impl DraftMeta {
+    pub(super) fn schema(&self) -> Result<OutputSchema> {
+        self.brief
+            .as_ref()
+            .map_or_else(|| self.kind.schema(), |brief| Ok(brief.schema()))
+    }
+
+    pub(super) fn validate(&self, reply: &str) -> Result<Value> {
+        match &self.brief {
+            Some(brief) => brief.validate(reply),
+            None => self.kind.validate(reply),
+        }
+    }
+
+    pub(super) fn apply_to(
+        &self,
+        source: &DraftSource<'_>,
+        draft: &Value,
+        labels: &DraftLabels,
+    ) -> Result<Kept> {
+        match &self.brief {
+            Some(Brief::Write { plugin, .. }) => {
+                let filled: Filled = serde_json::from_value(draft.clone())?;
+                Ok(Kept::NewElement {
+                    element_type: "plugin",
+                    title: filled.title,
+                    content: serde_json::to_string_pretty(&filled.content)?,
+                    plugin: Some(plugin.clone()),
+                })
+            }
+            Some(Brief::Plan { .. }) => Err(Error::Invalid(
+                "Choose an activity from the plan to write it".into(),
+            )),
+            None => self.kind.apply_to(source, draft, labels),
+        }
+    }
+}
+
+fn needs_brief() -> Error {
+    Error::Invalid("Choose an activity first".into())
 }
 
 /// A kept quiz in the shape the course editor saves a hand-written
@@ -665,7 +719,7 @@ pub(super) fn single_line(value: &str, max: usize) -> bool {
     !value.is_empty() && value.len() <= max && !value.contains(['\n', '\r'])
 }
 
-fn unfence(reply: &str) -> &str {
+pub(super) fn unfence(reply: &str) -> &str {
     let reply = reply.trim();
     reply
         .strip_prefix("```json")

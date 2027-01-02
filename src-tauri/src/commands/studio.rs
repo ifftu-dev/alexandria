@@ -693,9 +693,52 @@ pub async fn studio_prepare_draft(
     })
 }
 
+/// Stores a request for activities worth making for a lesson.
+#[tauri::command]
+pub async fn studio_plan_assessment(
+    state: State<'_, AppState>,
+    course_id: String,
+    element_id: String,
+    connection_id: String,
+) -> Result<StudioDocument<StudioRun>, String> {
+    let brief = crate::plugins::guides::plan_brief()?;
+    with_db(&state, |db| {
+        crate::studio_drafts::prepare_activity(db, &course_id, &element_id, brief, &connection_id)
+    })
+}
+
+/// Stores a request to write one activity, as a plan suggested it or as the
+/// author reworded it.
+#[tauri::command]
+pub async fn studio_prepare_activity(
+    state: State<'_, AppState>,
+    course_id: String,
+    element_id: String,
+    activity: String,
+    goal: String,
+    connection_id: String,
+) -> Result<StudioDocument<StudioRun>, String> {
+    let brief = crate::plugins::guides::write_brief(&activity, &goal)?;
+    with_db(&state, |db| {
+        crate::studio_drafts::prepare_activity(db, &course_id, &element_id, brief, &connection_id)
+    })
+}
+
+/// Runs the plugin's own check on a written activity. Any other draft passes.
+async fn verify_activity(run: &StudioRun, reply: &str) -> Result<(), String> {
+    let Some(brief) = run.draft.as_ref().and_then(|meta| meta.brief.clone()) else {
+        return Ok(());
+    };
+    let reply = reply.to_owned();
+    tauri::async_runtime::spawn_blocking(move || crate::plugins::guides::verify(&brief, &reply))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Sends a prepared (or failed) draft request and records the reply: kept
 /// for review when it is valid, discarded when not. A failed request is
-/// recorded on the draft; refusals before sending are errors.
+/// recorded on the draft; refusals before sending are errors. An activity
+/// its plugin refuses is asked for once more, with the reason.
 #[tauri::command]
 pub async fn studio_send_draft(
     app: tauri::AppHandle,
@@ -708,23 +751,45 @@ pub async fn studio_send_draft(
     let sending = with_db(&state, |db| {
         crate::studio_drafts::begin_send(db, &run_id, revision)
     })?;
-    let reply = complete(
-        &state,
-        &state.profile_lease(),
-        profile_guard(app, epoch),
-        &sending.connection,
-        sending.key,
-        &sending.request,
-        || {
-            with_db(&state, |db| {
-                if state.studio.epoch.load(Ordering::SeqCst) != epoch {
-                    return Err(StudioError::Locked);
+    let lease = state.profile_lease();
+    let ask = |request| {
+        let (app, key) = (app.clone(), sending.key.clone());
+        let (state, lease, sending, run_id) = (&state, &lease, &sending, &run_id);
+        async move {
+            complete(
+                state,
+                lease,
+                profile_guard(app, epoch),
+                &sending.connection,
+                key,
+                &request,
+                || {
+                    with_db(state, |db| {
+                        if state.studio.epoch.load(Ordering::SeqCst) != epoch {
+                            return Err(StudioError::Locked);
+                        }
+                        crate::studio_drafts::begin_send(db, run_id, revision).map(|_| ())
+                    })
+                },
+            )
+            .await
+        }
+    };
+    let run = &sending.draft.value;
+    let mut reply = ask(sending.request.clone()).await;
+    if let Ok(text) = &reply {
+        if let Err(problem) = verify_activity(run, text).await {
+            reply = match alexandria_studio::drafts::second_try(&sending, text, &problem) {
+                Ok(request) => ask(request).await,
+                Err(error) => Err(error.to_string()),
+            };
+            if let Ok(text) = &reply {
+                if let Err(problem) = verify_activity(run, text).await {
+                    reply = Err(format!("activity_check: {problem}"));
                 }
-                crate::studio_drafts::begin_send(db, &run_id, revision).map(|_| ())
-            })
-        },
-    )
-    .await;
+            }
+        }
+    }
     with_db(&state, |db| {
         if state.studio.epoch.load(Ordering::SeqCst) != epoch {
             return Err(StudioError::Locked);
@@ -745,9 +810,40 @@ pub async fn studio_keep_draft(
     labels: alexandria_studio::drafts::DraftLabels,
 ) -> Result<StudioDocument<StudioRun>, String> {
     bounded(&text, 64_000, "Draft").map_err(|e| e.to_string())?;
+    let run = with_db(&state, |db| store::run(db, &run_id))?.value;
+    verify_activity(&run, &text)
+        .await
+        .map_err(|problem| format!("activity_check: {problem}"))?;
+    let terms = review_terms(&run, &text)?;
+    let terms = match terms {
+        Some(terms) => Some(
+            crate::content_store::content::add_bytes(&state.content_node, terms.as_bytes())
+                .await
+                .map_err(|e| e.to_string())?
+                .hash,
+        ),
+        None => None,
+    };
     with_db(&state, |db| {
-        alexandria_studio::drafts::keep(db, &run_id, revision, &text, &labels)
+        crate::studio_drafts::keep(db, &run_id, revision, &text, &labels, terms.as_deref())
     })
+}
+
+/// IRL Review reads its terms from a stored file, not from the lesson row.
+fn review_terms(run: &StudioRun, text: &str) -> Result<Option<String>, String> {
+    use alexandria_studio::drafts::Brief;
+    let Some(brief) = run.draft.as_ref().and_then(|meta| meta.brief.as_ref()) else {
+        return Ok(None);
+    };
+    match brief {
+        Brief::Write { plugin, .. }
+            if plugin.plugin_id == crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID =>
+        {
+            let written = brief.written(text).map_err(|e| e.to_string())?;
+            Ok(written.map(|(_, filled)| filled.content.to_string()))
+        }
+        _ => Ok(None),
+    }
 }
 
 #[tauri::command]

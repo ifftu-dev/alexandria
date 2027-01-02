@@ -647,19 +647,22 @@
         "summary": "摘要和关键术语",
         "quiz": "练习测验",
         "hint_ladder": "三步提示阶梯",
-        "flashcards": "闪卡"
+        "flashcards": "闪卡",
+        "activity_plan": "使用插件的测评"
       },
       "setupTitles": {
         "summary": "起草摘要和关键术语",
         "quiz": "起草练习测验",
         "hint_ladder": "起草三步提示阶梯",
-        "flashcards": "起草闪卡"
+        "flashcards": "起草闪卡",
+        "activity_plan": "规划测评"
       },
       "setupHelps": {
         "summary": "由你设置的模型为本课起草简短摘要和关键术语。在你保留之前，任何内容都不会进入课程。",
         "quiz": "由你设置的模型根据本课起草单选练习题。在你保留之前，任何内容都不会进入课程。",
         "hint_ladder": "由你设置的模型为一道题起草三条渐进提示。在你保留之前，任何内容都不会进入测验。",
-        "flashcards": "由你设置的模型为本课起草复习闪卡。在你保留之前，任何内容都不会进入课程。"
+        "flashcards": "由你设置的模型为本课起草复习闪卡。在你保留之前，任何内容都不会进入课程。",
+        "activity_plan": "你设置的模型会建议适合本课的活动以及运行它们的插件。由你决定写哪些。"
       },
       "sendsQuestionTo": "将这道题、其选项和答案发送到 {name}（{location}，{host}）。",
       "noQuestionsForHints": "请求提示前，请先添加并保存至少一道题。",
@@ -667,19 +670,24 @@
         "summary": "摘要草稿",
         "quiz": "测验草稿",
         "hint_ladder": "提示阶梯草稿",
-        "flashcards": "闪卡草稿"
+        "flashcards": "闪卡草稿",
+        "activity_plan": "测评计划",
+        "activity": "活动草稿"
       },
       "keepHelps": {
         "summary": "保留后，摘要和关键术语会添加到课程末尾。",
         "quiz": "保留后，会在本课后立即添加一份练习测验。",
         "hint_ladder": "保留后，这三条提示会附加到该题目上。发布的课程将包含这道练习题、答案和提示。",
-        "flashcards": "保留后，这些闪卡会添加到课程末尾。"
+        "flashcards": "保留后，这些闪卡会添加到课程末尾。",
+        "activity": "保留后，此活动会作为练习加到本课之后。发布的课程包含其答案，因此它不计入任何凭证。",
+        "activity_marked": "保留后，此活动会加到本课之后。学员提交的内容由你评分。发布前请打开并预览。"
       },
       "keptMessages": {
         "summary": "已添加到课程末尾。",
         "quiz": "已作为练习测验添加到本课之后。",
         "hint_ladder": "已附加到该题目。",
-        "flashcards": "已添加到课程末尾。"
+        "flashcards": "已添加到课程末尾。",
+        "activity": "已加到本课之后。"
       },
       "quizTitle": "{lesson}测验",
       "question": "题目",
@@ -695,7 +703,71 @@
       "cardFront": "正面",
       "cardBack": "背面",
       "addCard": "添加闪卡",
-      "removeCard": "移除 {front}"
+      "removeCard": "移除 {front}",
+      "activity": {
+        "checkFailed": "插件自身的检查拒绝了此草稿：{problem}",
+        "goal": "要测试什么",
+        "write": "写这个",
+        "checked": "插件将正确答案判为正确，将错误答案判为错误。",
+        "samples": "示例答案，仅保存在此草稿中",
+        "right": "正确答案",
+        "wrong": "错误答案",
+        "add": "添加到{name}",
+        "removeItem": "移除{name} {number}",
+        "empty": "空",
+        "names": {
+          "mcq_choice": "选择答案",
+          "editor_python_exercise": "编写 Python",
+          "editor_javascript_exercise": "编写 JavaScript",
+          "editor_typescript_exercise": "编写 TypeScript",
+          "editor_cpp_exercise": "编写 C++",
+          "chart_maker_match_graph": "匹配图像",
+          "language_lab_dictation": "听写",
+          "language_lab_reading": "阅读并回答",
+          "language_lab_builder": "组句",
+          "irl_review_reviewed_work": "由你评审的作业"
+        },
+        "fields": {
+          "title": "标题",
+          "prompt": "任务",
+          "starter_code": "初始代码",
+          "tests": "测试",
+          "name": "名称",
+          "stdin": "输入",
+          "expected_stdout": "预期输出",
+          "grader_private": "作答时隐藏",
+          "source": "代码",
+          "kind": "类型",
+          "options": "选项",
+          "correct_indices": "正确选项编号",
+          "selected_indices": "所选选项编号",
+          "functions": "显示的函数",
+          "target": "要匹配的图像",
+          "x_min": "x 最小值",
+          "x_max": "x 最大值",
+          "angle": "角度单位",
+          "expression": "表达式",
+          "items": "句子",
+          "text": "文本",
+          "hint_hi": "印地语提示",
+          "answers": "答案",
+          "passage": "文章",
+          "questions": "问题",
+          "selected": "所选选项编号",
+          "tiles": "待排序的词",
+          "answer": "答案",
+          "also": "也接受",
+          "orders": "词序",
+          "accept": "接受的文件类型",
+          "rubric": "评分标准",
+          "id": "短标识",
+          "description": "说明",
+          "weight": "权重",
+          "levels": "等级",
+          "label": "标签",
+          "score": "分数"
+        }
+      }
     }
   },
   "package": {

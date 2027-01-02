@@ -203,7 +203,8 @@ impl Activity {
                 "name": self.name,
                 "evidence": self.evidence,
                 "rules": self.rules,
-                "example": self.example,
+                // As text, because its fields are the plugin's and not ours.
+                "example": json!(self.example).to_string(),
             },
         })
     }

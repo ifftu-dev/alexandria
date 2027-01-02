@@ -369,6 +369,7 @@ mod tests {
                     video_chapters: vec![],
                     sources: vec![],
                     made_with: vec![],
+                    practice: false,
                 }],
             }],
             created_at: 1,
@@ -1114,12 +1115,12 @@ pub(crate) fn hydrate_catalog_course_db(
                     .as_deref()
                     .filter(|_| element.element_type == "plugin");
                 let updated = conn.execute(
-                    "INSERT INTO course_elements (id, chapter_id, title, element_type, content_cid, position, duration_seconds, plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?12, ?13)
+                    "INSERT INTO course_elements (id, chapter_id, title, element_type, content_cid, position, duration_seconds, plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json, practice) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?12, ?13, ?14)
                      ON CONFLICT(id) DO UPDATE SET chapter_id=excluded.chapter_id, title=excluded.title,
                          element_type=excluded.element_type, content_cid=excluded.content_cid, position=excluded.position,
                          duration_seconds=excluded.duration_seconds, plugin_id=excluded.plugin_id,
                          plugin_min_version=excluded.plugin_min_version, plugin_config_cid=excluded.plugin_config_cid,
-                         sources_json=excluded.sources_json, made_with_json=excluded.made_with_json,
+                         sources_json=excluded.sources_json, made_with_json=excluded.made_with_json, practice=excluded.practice,
                          content_inline=NULL
                      WHERE course_elements.chapter_id IN (SELECT id FROM course_chapters WHERE course_id=?11)",
                     params![
@@ -1136,6 +1137,7 @@ pub(crate) fn hydrate_catalog_course_db(
                         signed_doc.course_id,
                         sources_to_json(&element.sources)?,
                         alexandria_studio::credit::to_json(&element.made_with).map_err(|e| e.to_string())?,
+                        element.practice,
                     ],
                 )
                 .map_err(|e| format!("insert element failed: {e}"))?;

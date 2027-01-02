@@ -41,7 +41,7 @@ const error = ref('')
 const availableKinds = computed<DraftKind[]>(() => {
   if (props.kind) return [props.kind]
   if (props.elementType === 'quiz') return ['hint_ladder']
-  if (props.elementType === 'text') return ['summary', 'quiz', 'flashcards']
+  if (props.elementType === 'text') return ['summary', 'quiz', 'flashcards', 'activity_plan']
   return []
 })
 
@@ -105,7 +105,9 @@ async function ask() {
     }
     if (imageDraft.value) args.imageIndex = imageIndex.value
     if (needsQuestion.value) args.item = selectedItem.value
-    let draft = await invoke<StudioDocument<StudioRun>>('studio_prepare_draft', args)
+    let draft = selectedKind.value === 'activity_plan'
+      ? await invoke<StudioDocument<StudioRun>>('studio_plan_assessment', { courseId: props.courseId, elementId: props.elementId, connectionId: connectionId.value })
+      : await invoke<StudioDocument<StudioRun>>('studio_prepare_draft', args)
     if (!imageDraft.value && draft.value.status === 'prepared') {
       draft = await invoke<StudioDocument<StudioRun>>('studio_send_draft', { runId: draft.id, revision: draft.revision })
     }

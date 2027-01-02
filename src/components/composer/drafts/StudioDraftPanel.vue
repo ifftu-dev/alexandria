@@ -18,6 +18,8 @@ import DraftSummaryBody from './DraftSummaryBody.vue'
 import DraftQuizBody from './DraftQuizBody.vue'
 import DraftHintLadderBody from './DraftHintLadderBody.vue'
 import DraftFlashcardsBody from './DraftFlashcardsBody.vue'
+import DraftPlanBody from './DraftPlanBody.vue'
+import DraftActivityBody from './DraftActivityBody.vue'
 import { draftDestination } from './destination'
 import type {
   DraftContent,
@@ -66,6 +68,15 @@ const hintLadderShown = computed<DraftHintLadder | null>(() =>
 const flashcardsShown = computed<DraftFlashcards | null>(() =>
   kind.value === 'flashcards' && shown.value && 'cards' in shown.value ? shown.value : null,
 )
+const brief = computed(() => meta.value?.brief ?? null)
+const planShown = computed(() => (shown.value && 'suggestions' in shown.value && brief.value?.step === 'plan' ? { value: shown.value, brief: brief.value } : null))
+const activityShown = computed(() => (shown.value && 'content' in shown.value && brief.value?.step === 'write' ? { value: shown.value, brief: brief.value } : null))
+const keepHelp = computed(() => (activityShown.value?.brief.guide.checked_by === 'instructor' ? 'activity_marked' : kind.value))
+const CHECK = 'activity_check: '
+const problem = computed(() => {
+  const text = error.value || props.draft.value.error || ''
+  return text.startsWith(CHECK) ? t('instructor.studio.drafts.activity.checkFailed', { problem: text.slice(CHECK.length) }) : text
+})
 const destination = computed(() => (step.value ? draftDestination(step.value.connection, t, kind.value) : ''))
 const imageDraft = computed(() => meta.value?.kind === 'image_description')
 const imagePreview = computed(() => {
@@ -110,6 +121,21 @@ function keep() {
   const text = JSON.stringify(editing.value ? edited.value : meta.value?.reviewed_output ?? machine.value)
   void act(() => invoke<StudioDocument<StudioRun>>('studio_keep_draft', { ...args(), text, labels: labels() }), () => { editing.value = false; emit('applied') })
 }
+const writing = ref<number | null>(null)
+async function write(index: number, activity: string, goal: string) {
+  const connection = step.value?.connection
+  if (!connection) return
+  writing.value = index
+  await act(async () => {
+    const made = await invoke<StudioDocument<StudioRun>>('studio_prepare_activity', {
+      courseId: props.draft.value.course_id, elementId: props.draft.value.element_id, activity, goal, connectionId: connection.id,
+    })
+    return ['prepared', 'failed'].includes(made.value.status)
+      ? await invoke<StudioDocument<StudioRun>>('studio_send_draft', { runId: made.id, revision: made.revision })
+      : made
+  })
+  writing.value = null
+}
 const undo = () => act(() => invoke<StudioDocument<StudioRun>>('studio_undo_run', args()), () => emit('applied'))
 function startEdit() {
   if (!machine.value) return
@@ -137,7 +163,7 @@ function cancelEdit() { editing.value = false; edited.value = null }
       </div>
       <AppButton type="button" variant="ghost" size="sm" class="shrink-0" @click="emit('close')">{{ t('common.actions.close') }}</AppButton>
     </header>
-    <p v-if="error || draft.value.error" role="alert" class="text-sm text-error">{{ error || draft.value.error }}</p>
+    <p v-if="problem" role="alert" class="text-sm text-error">{{ problem }}</p>
 
     <figure v-if="imagePreview" class="space-y-1">
       <img :src="imagePreview.image" :alt="t('instructor.studio.drafts.imageNumber', { n: (meta?.image_index ?? 0) + 1 })" class="max-h-40 max-w-full object-contain" />
@@ -154,16 +180,22 @@ function cancelEdit() { editing.value = false; edited.value = null }
       </div>
     </template>
 
+    <template v-else-if="planShown">
+      <DraftPlanBody :value="planShown.value" :brief="planShown.brief" :destination="destination" :writing="writing" @write="write" />
+      <AppButton type="button" variant="ghost" :disabled="busy" @click="discard">{{ t('instructor.studio.drafts.discard') }}</AppButton>
+    </template>
+
     <template v-else-if="shown">
       <form class="space-y-4" @submit.prevent="keep" @keydown.escape.prevent="cancelEdit">
         <DraftSummaryBody v-if="summaryShown" :value="summaryShown" :editing="editing" @update:value="value => { edited = value }" />
         <DraftQuizBody v-else-if="quizShown" :value="quizShown" :editing="editing" @update:value="value => { edited = value }" />
         <DraftHintLadderBody v-else-if="hintLadderShown" :value="hintLadderShown" :editing="editing" @update:value="value => { edited = value }" />
         <DraftFlashcardsBody v-else-if="flashcardsShown" :value="flashcardsShown" :editing="editing" @update:value="value => { edited = value }" />
+        <DraftActivityBody v-else-if="activityShown" :key="draft.id" :value="activityShown.value" :brief="activityShown.brief" :editing="editing" @update:value="value => { edited = value }" />
         <DraftImageDescriptionBody v-else-if="imageDraft && 'description' in shown" :value="shown" :editing="editing" @update:value="value => { edited = value }" />
         <template v-if="status === 'review'">
           <p v-if="draftDirty" role="status" class="text-sm text-warning-text">{{ t('instructor.studio.saveLessonFirst') }}</p>
-          <p class="text-xs text-muted-foreground">{{ t(imageDraft ? 'instructor.studio.drafts.keepAlt' : `instructor.studio.drafts.keepHelps.${kind}`) }}</p>
+          <p class="text-xs text-muted-foreground">{{ t(imageDraft ? 'instructor.studio.drafts.keepAlt' : `instructor.studio.drafts.keepHelps.${keepHelp}`) }}</p>
           <div class="flex flex-wrap gap-2" data-draft-actions>
             <template v-if="!editing">
               <AppButton type="submit" :loading="busy" :disabled="draftDirty">{{ t('instructor.studio.drafts.keep') }}</AppButton>

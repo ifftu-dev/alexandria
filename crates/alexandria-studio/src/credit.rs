@@ -236,7 +236,7 @@ fn of_run(run: &StudioRun, element_id: &str, content: &str) -> Result<Option<(Ma
             }));
         }
         Some(meta) => {
-            let separate = meta.kind == DraftKind::Quiz;
+            let separate = matches!(meta.kind, DraftKind::Quiz | DraftKind::Activity);
             if separate != (run.element_id != element_id) {
                 return Ok(None);
             }
@@ -253,6 +253,18 @@ fn of_run(run: &StudioRun, element_id: &str, content: &str) -> Result<Option<(Ma
                     (
                         Part::Quiz,
                         by.map(|by| if same { by } else { By::AiEdited }),
+                    )
+                }
+                // A plan is never part of a lesson.
+                DraftKind::ActivityPlan => return Ok(None),
+                // The sample answers stay in the draft, so only the content counts.
+                DraftKind::Activity => {
+                    let made = &machine["content"];
+                    let now: Value = serde_json::from_str(content).unwrap_or_default();
+                    let by = compare(&strings(made), "", &strings(&now).join("\n"));
+                    (
+                        Part::Activity,
+                        by.map(|by| if *made == now { by } else { By::AiEdited }),
                     )
                 }
                 kind => {

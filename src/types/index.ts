@@ -348,6 +348,8 @@ export interface Element {
   sources?: LessonSource[]
   /** What AI did in this lesson, worked out by the app. */
   made_with?: MadeWith[]
+  /** A plugin lesson published with its answers: feedback only, no credential. */
+  practice?: boolean
 }
 
 export interface CreateElementRequest {
@@ -4241,9 +4243,9 @@ export interface StudioDocument<T> { id: string; revision: number; value: T }
 export interface StudioRunStep { role: string; connection: StudioConnection; effective_prompt: string; output: string | null }
 export interface StudioRun { id: string; course_id: string; element_id: string; workflow_name: string; workflow_revision: number; target_fingerprint: string; original_content: string | null; context: string; status: string; steps: StudioRunStep[]; error: string | null; created_at: string; applied_fingerprint: string | null; draft?: DraftMeta | null }
 /** Mirrors `DraftKind` in `crates/alexandria-studio/src/model.rs`. */
-export type DraftKind = 'summary' | 'quiz' | 'hint_ladder' | 'flashcards' | 'image_description'
+export type DraftKind = 'summary' | 'quiz' | 'hint_ladder' | 'flashcards' | 'image_description' | 'activity_plan' | 'activity'
 /** Mirrors `DraftMeta`: a run that is an author's draft; unreviewed text is machine-made. */
-export interface DraftMeta { kind: DraftKind; reviewed: boolean; edited: boolean; image_index?: number; reviewed_output?: DraftContent | null; item?: string | null; kept_element_id?: string | null }
+export interface DraftMeta { kind: DraftKind; reviewed: boolean; edited: boolean; image_index?: number; reviewed_output?: DraftContent | null; item?: string | null; kept_element_id?: string | null; brief?: DraftBrief | null }
 /** Mirrors `Summary` in `crates/alexandria-studio/src/drafts/kinds.rs`. */
 export interface DraftSummary { summary: string; key_terms: { term: string; definition: string }[] }
 /** Mirrors `Quiz` in `crates/alexandria-studio/src/drafts/kinds.rs`. */
@@ -4252,8 +4254,20 @@ export interface DraftQuiz { questions: { question: string; options: string[]; c
 export interface DraftHintLadder { hints: string[] }
 /** Mirrors `Flashcards` in `crates/alexandria-studio/src/drafts/kinds.rs`. */
 export interface DraftFlashcards { cards: { front: string; back: string }[] }
+/** Mirrors `ActivityPlugin` in `crates/alexandria-studio/src/drafts/activity.rs`. */
+export interface ActivityPlugin { plugin_id: string; min_version: string }
+/** Mirrors `Activity` in `crates/alexandria-studio/src/guides.rs`; only what the review panel reads. */
+export interface ActivityGuide { id: string; name: string; checked_by: 'grader' | 'instructor' | 'practice'; content_schema: unknown; answer_schema?: unknown }
+/** Mirrors `Brief` in `crates/alexandria-studio/src/drafts/activity.rs`. */
+export type DraftBrief =
+  | { step: 'plan'; choices: { activity: string; name: string }[] }
+  | { step: 'write'; activity: string; plugin: ActivityPlugin; goal: string; guide: ActivityGuide }
+/** Mirrors `Plan` in `crates/alexandria-studio/src/guides.rs`. */
+export interface DraftPlan { suggestions: { activity: string; tests: string; why: string }[] }
+/** Mirrors `Filled` in `crates/alexandria-studio/src/guides.rs`. */
+export interface DraftActivity { title: string; content: unknown; right?: unknown; wrong?: unknown }
 /** Any validated draft body, discriminated by `DraftMeta.kind`. */
-export type DraftContent = DraftSummary | DraftQuiz | DraftHintLadder | DraftFlashcards | { description: string }
+export type DraftContent = DraftSummary | DraftQuiz | DraftHintLadder | DraftFlashcards | DraftPlan | DraftActivity | { description: string }
 /** Mirrors `DraftLabels`: the headings and titles a kept draft is written under. */
 export interface DraftLabels { summary_heading: string; key_terms_heading: string; flashcards_heading?: string; quiz_title?: string }
 export interface TutorMessage { role: 'learner' | 'tutor'; text: string; created_at: string }
