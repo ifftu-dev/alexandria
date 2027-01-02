@@ -852,6 +852,11 @@ pub(crate) async fn prepare_course_document_core(
         .iter()
         .map(|lesson| lesson.id.clone())
         .collect();
+    let uploads = if publish {
+        publish_uploads(node, &mut payload).await?
+    } else {
+        Vec::new()
+    };
     if publish {
         // A package travels like any other file of a published course: its
         // archive goes into the served store, pinned, before the course is
@@ -972,7 +977,18 @@ pub(crate) async fn prepare_course_document_core(
                     params![update_course_id, payload.fingerprint_hash],
                 )
                 .map_err(|e| e.to_string())?;
-            for config in config_pins.iter().chain(&fingerprint) {
+            for upload in &uploads {
+                // The draft plays the published file from now on, so the
+                // device-encrypted copy is not kept twice.
+                db.conn()
+                    .execute(
+                        "UPDATE course_elements SET content_cid = ?1 WHERE id = ?2 AND content_cid = ?3",
+                        params![upload.public.hash, upload.element_id, upload.draft],
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+            let uploaded = uploads.iter().map(|upload| &upload.public);
+            for config in config_pins.iter().chain(&fingerprint).chain(uploaded) {
                 crate::content_store::storage::upsert_pin(
                     db.conn(),
                     &config.hash,
@@ -1026,7 +1042,7 @@ pub(crate) async fn prepare_course_document_core(
         .chapters
         .iter()
         .flat_map(|c| &c.elements)
-        .filter(|e| public_lesson_ids.contains(&e.id))
+        .filter(|e| public_lesson_ids.contains(&e.id) || is_upload(&e.element_type))
         .filter_map(|e| e.content_hash.clone())
         .collect();
     for config_cid in signed
@@ -1047,6 +1063,49 @@ pub(crate) async fn prepare_course_document_core(
         announcement,
         version,
     })
+}
+
+/// A lesson that is a file its author uploaded.
+fn is_upload(element_type: &str) -> bool {
+    matches!(element_type, "video" | "pdf" | "downloadable")
+}
+
+/// An uploaded file as a published course names it.
+struct PublishedUpload {
+    element_id: String,
+    /// The hash the draft named.
+    draft: String,
+    public: crate::content_store::content::AddResult,
+}
+
+/// Stores the course's uploaded files so that learners can open them.
+///
+/// An upload is encrypted with a key that never leaves the author's device, so
+/// a release that named it as stored would only open there. A file this device
+/// does not hold keeps its name.
+async fn publish_uploads(
+    node: &ContentNode,
+    payload: &mut CourseDocumentPayload,
+) -> Result<Vec<PublishedUpload>, String> {
+    use crate::content_store::content::{self, ContentError};
+    let mut uploads = Vec::new();
+    for element in payload.chapters.iter_mut().flat_map(|c| &mut c.elements) {
+        let (true, Some(draft)) = (is_upload(&element.element_type), &element.content_hash) else {
+            continue;
+        };
+        let public = match content::publish_copy(node, draft).await {
+            Ok(public) => public,
+            Err(ContentError::NotFound(_) | ContentError::InvalidHash(_)) => continue,
+            Err(error) => return Err(format!("\"{}\": {error}", element.title)),
+        };
+        let draft = element.content_hash.replace(public.hash.clone());
+        uploads.push(PublishedUpload {
+            element_id: element.id.clone(),
+            draft: draft.unwrap_or_default(),
+            public,
+        });
+    }
+    Ok(uploads)
 }
 
 /// Stores the fingerprint of the course's written lessons beside them.
@@ -1667,6 +1726,71 @@ mod tests {
                     .optional()
                     .unwrap()
             }
+        }
+
+        /// An upload is stored under the author's own key. What a release
+        /// names must open on a device that does not have it.
+        #[tokio::test]
+        async fn an_uploaded_video_is_published_as_a_file_learners_can_open() {
+            use crate::content_store::content::{add_bytes, get_bytes};
+            let author = Author::new().await;
+            author.node.set_content_key([7; 32]).await;
+            let film = b"not really a film";
+            let upload = add_bytes(&author.node, film).await.unwrap().hash;
+            let answers = add_bytes(&author.node, b"the answers").await.unwrap().hash;
+            author.course_with(None);
+            {
+                let db = author.db.lock().unwrap();
+                db.conn()
+                    .execute("UPDATE courses SET licence = 'cc-by'", [])
+                    .unwrap();
+                db.conn()
+                    .execute(
+                        "UPDATE course_elements SET element_type = 'video', content_cid = ?1",
+                        [&upload],
+                    )
+                    .unwrap();
+                db.conn()
+                    .execute(
+                        "INSERT INTO course_elements (id, chapter_id, title, element_type, content_cid, position) \
+                         VALUES ('quiz', 'chapter-1', 'Quiz', 'quiz', ?1, 1)",
+                        [&answers],
+                    )
+                    .unwrap();
+            }
+            let named = |release: &PreparedCourse| {
+                let hash = release.result.content_hash.clone();
+                let node = &author.node;
+                async move {
+                    let document = content_course::resolve_course_document(node, &hash)
+                        .await
+                        .unwrap();
+                    let lessons = document.chapters[0].elements.iter();
+                    lessons
+                        .map(|lesson| lesson.content_hash.clone().unwrap())
+                        .collect::<Vec<_>>()
+                }
+            };
+            let local = author.prepare(false).await.unwrap();
+            assert_eq!(named(&local).await, [upload.clone(), answers.clone()]);
+
+            let release = author.prepare(true).await.unwrap();
+            let public = blake3::hash(film).to_hex().to_string();
+            assert_eq!(
+                named(&release).await,
+                [public.clone(), answers],
+                "the film is readable and the answers are not"
+            );
+            assert!(release.public_lesson_hashes.contains(&public));
+            assert_eq!(author.pin(&public), Some(("course".into(), 0)));
+            author.node.set_content_key([9; 32]).await;
+            assert_eq!(get_bytes(&author.node, &public).await.unwrap(), film);
+            assert!(get_bytes(&author.node, &upload).await.is_err());
+
+            author.node.set_content_key([7; 32]).await;
+            let again = author.prepare(true).await.unwrap();
+            assert_eq!(named(&again).await[0], public, "the draft names it too");
+            author.node.shutdown().await.unwrap();
         }
 
         /// What a learner may do with the course, and who it credits, reach a
