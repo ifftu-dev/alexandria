@@ -310,6 +310,7 @@ it('shows capability summary and saves structured IRL Review rubric, terms, and 
     req: {
       plugin_id: IRL_PLUGIN_ID,
       plugin_min_version: '0.1.0',
+      content_inline: expect.stringContaining('Photograph your soldered board.'),
       plugin_config_cid: 'c'.repeat(64),
     },
   })

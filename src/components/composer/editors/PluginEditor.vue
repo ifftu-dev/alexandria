@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Plugin element editor: bind a plugin (e.g. IRL Review or a code editor) and
-// author its per-element config, stored as a blob → plugin_config_cid. A plugin
+// author its per-element config, stored on the lesson itself (IRL Review also
+// stores its terms as a blob → plugin_config_cid). A plugin
 // that is not on this device yet is held in the draft when picked and stored
 // when the author saves the lesson.
 import { computed, onMounted, ref, watch } from 'vue'
@@ -219,6 +220,7 @@ onMounted(async () => {
     await loadCapabilitySummary(selectedId.value)
   }
   // Load existing config blob for display, best-effort.
+  configJson.value = props.element.content_inline ?? ''
   if (props.element.plugin_config_cid) {
     try {
       configJson.value = await invoke<string>('content_get_text', {
@@ -264,7 +266,7 @@ async function save() {
     }
     const rawConfig = isIrlReview.value ? serializedIrlConfig.value : configJson.value
     let configCid: string | null = keepsPlugin.value ? props.element.plugin_config_cid ?? null : null
-    if (!visualEditor.value && rawConfig.trim()) {
+    if (isIrlReview.value) {
       const bytes = Array.from(new TextEncoder().encode(rawConfig))
       const result = await invoke<{ hash: string }>('content_add', { data: bytes })
       configCid = result.hash
@@ -274,9 +276,8 @@ async function save() {
       req: {
         plugin_id: selectedId.value,
         plugin_min_version: minVersion.value,
-        ...(visualEditor.value
-          ? { content_inline: authorJson.value || '{}' }
-          : { plugin_config_cid: configCid }),
+        content_inline: (visualEditor.value ? authorJson.value : rawConfig) || '{}',
+        ...(isIrlReview.value && { plugin_config_cid: configCid }),
       },
     })
     savedConfigJson = rawConfig
