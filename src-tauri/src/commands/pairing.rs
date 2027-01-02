@@ -13,6 +13,7 @@ use crate::crypto::pairing::{self, PairingCode};
 use crate::db::executor::DatabaseWorkload;
 use crate::domain::sync::SyncResult;
 use crate::p2p::device_sync::{PairedDevice, PairingHandshake, SyncRequest, SyncResponse};
+use crate::p2p::network::NetworkError;
 use crate::p2p::sync;
 use crate::profile::scope::ProfileLease;
 use crate::AppState;
@@ -190,15 +191,12 @@ pub async fn pairing_accept_code(
         }),
     };
 
-    let response = {
-        let node = state.p2p_node.lock().await;
-        let node = node.as_ref().ok_or("start the P2P node before pairing")?;
-        // Best-effort dial; the request itself also triggers dialing.
-        let _ = node.connect_paired_device(peer, addrs).await;
-        node.sync_with_peer(peer, request)
-            .await
-            .map_err(|e| format!("sync with paired device failed: {e}"))?
-    };
+    let response = exchange(&state.p2p_node, peer, addrs, request)
+        .await
+        .map_err(|e| match e {
+            NetworkError::NotRunning => "start the P2P node before pairing".to_string(),
+            e => format!("sync with paired device failed: {e}"),
+        })?;
 
     let sync = finish_exchange(
         &app,
@@ -217,6 +215,25 @@ pub async fn pairing_accept_code(
             workspaces: parsed.workspaces.clone(),
         },
     })
+}
+
+/// Send one sync request to a paired device and wait for its answer. The node
+/// is held only to send: a device that is slow to answer, or gone, must not
+/// keep the rest of the app off the network until the request times out.
+pub(crate) async fn exchange(
+    node: &NodeHandle,
+    peer: libp2p::PeerId,
+    addrs: Vec<libp2p::Multiaddr>,
+    request: SyncRequest,
+) -> Result<SyncResponse, NetworkError> {
+    let reply = {
+        let node = node.lock().await;
+        let node = node.as_ref().ok_or(NetworkError::NotRunning)?;
+        // Best-effort dial; the request itself also triggers dialing.
+        let _ = node.connect_paired_device(peer, addrs).await;
+        node.send_sync_request(peer, request).await?
+    };
+    reply.await.map_err(|_| NetworkError::NotRunning)?
 }
 
 /// Apply a peer's [`SyncResponse`] to the local DB and assemble a
@@ -273,7 +290,12 @@ fn apply_exchange_payload(
 ) -> Result<sync::SyncApplied, String> {
     crate::db::with_transaction(conn, || {
         let applied = sync::apply_sync_payload_with_peer(conn, payload, peer_id)?;
-        sync::record_sync_event(conn, peer_id, "bidirectional", applied.merged())?;
+        // Background sync runs every minute: the history lists the exchanges
+        // that changed something, the device says when the last one was.
+        if applied.merged() > 0 {
+            sync::record_sync_event(conn, peer_id, "bidirectional", applied.merged())?;
+        }
+        sync::record_exchange(conn, peer_id, payload)?;
         Ok(applied)
     })
 }
@@ -335,5 +357,80 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 0, "the inbound row must roll back with its history");
+    }
+
+    #[test]
+    fn applying_an_answer_records_when_the_device_last_synced() {
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO devices (id, device_name, is_local, peer_id) \
+                 VALUES ('dev-2', 'Phone', 0, 'peer-2')",
+                [],
+            )
+            .unwrap();
+        let payload = sync::SyncPayload {
+            settings: vec![],
+            tables: vec![],
+        };
+
+        apply_exchange_payload(db.conn(), "peer-2", &payload).unwrap();
+
+        let status = sync::get_sync_status(db.conn(), &Default::default()).unwrap();
+        assert!(status.devices[0].last_synced.is_some());
+        let history: i64 = db
+            .conn()
+            .query_row("SELECT COUNT(*) FROM sync_log", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(
+            history, 0,
+            "an exchange that changed nothing is not history"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_silent_device_does_not_hold_the_node_while_it_is_waited_for() {
+        use std::time::Duration;
+
+        let (events, _events_rx) = tokio::sync::mpsc::channel(16);
+        let node = crate::p2p::network::start_loopback_node_with_db(
+            libp2p::identity::Keypair::generate_ed25519(),
+            events,
+            None,
+        )
+        .await
+        .unwrap();
+        let handle: NodeHandle = std::sync::Arc::new(tokio::sync::Mutex::new(Some(node)));
+        // Accepts the connection and then never says a word.
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = format!("/ip4/127.0.0.1/tcp/{}", silent.local_addr().unwrap().port());
+        let peer = libp2p::identity::Keypair::generate_ed25519()
+            .public()
+            .to_peer_id();
+
+        let waiting = tokio::spawn({
+            let handle = handle.clone();
+            async move {
+                let request = SyncRequest {
+                    device_id: "this-device".into(),
+                    stake_address: "stake_test".into(),
+                    sealed: vec![],
+                    pairing: None,
+                };
+                exchange(&handle, peer, vec![addr.parse().unwrap()], request).await
+            }
+        });
+        let (_socket, _) = tokio::time::timeout(Duration::from_secs(10), silent.accept())
+            .await
+            .expect("the device is dialled")
+            .unwrap();
+
+        let node = tokio::time::timeout(Duration::from_secs(2), handle.lock())
+            .await
+            .expect("the node is free while the answer is outstanding");
+        assert!(node.is_some());
+        assert!(!waiting.is_finished(), "the exchange is still waiting");
+        waiting.abort();
     }
 }

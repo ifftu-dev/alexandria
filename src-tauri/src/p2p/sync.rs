@@ -23,6 +23,8 @@
 #[path = "sync_backup.rs"]
 pub mod backup;
 
+use std::collections::HashSet;
+
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::crypto::hash::{blake2b_256, entity_id};
@@ -218,30 +220,43 @@ pub fn get_sync_vector(conn: &Connection, device_id: &str) -> Result<Vec<SyncTab
     Ok(states)
 }
 
-/// Update the sync state for a specific table+device.
-pub fn update_sync_state(
+/// Note a completed exchange with a paired device: when it happened, and the
+/// tables its snapshot carried here. Both sides of an exchange record it.
+pub fn record_exchange(
     conn: &Connection,
-    device_id: &str,
-    table_name: &str,
-    last_synced_at: &str,
-    row_count: i64,
+    peer_id: &str,
+    payload: &SyncPayload,
 ) -> Result<(), String> {
-    conn.execute(
-        "INSERT INTO sync_state (device_id, table_name, last_synced_at, row_count) \
-         VALUES (?1, ?2, ?3, ?4) \
-         ON CONFLICT(device_id, table_name) DO UPDATE SET \
-         last_synced_at = ?3, row_count = sync_state.row_count + ?4",
-        params![device_id, table_name, last_synced_at, row_count],
-    )
-    .map_err(|e| e.to_string())?;
-
-    // Update device's last_synced
-    conn.execute(
-        "UPDATE devices SET last_synced = datetime('now') WHERE id = ?1",
-        params![device_id],
-    )
-    .map_err(|e| e.to_string())?;
-
+    let now = crate::clock::now_rfc3339();
+    let device_id: Option<String> = conn
+        .query_row(
+            "UPDATE devices SET last_synced = ?2 WHERE peer_id = ?1 AND is_local = 0 \
+             RETURNING id",
+            params![peer_id, now],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let Some(device_id) = device_id else {
+        return Ok(());
+    };
+    let (policy, _) = backup::ensure_sync_policy_readable(conn)?;
+    if !policy.is_enabled(SyncCategoryId::Learning) {
+        return Ok(());
+    }
+    for (table, rows) in &payload.tables {
+        if !SYNCABLE_TABLES.contains(&table.as_str()) {
+            continue;
+        }
+        conn.execute(
+            "INSERT INTO sync_state (device_id, table_name, last_synced_at, row_count) \
+             VALUES (?1, ?2, ?3, ?4) \
+             ON CONFLICT(device_id, table_name) DO UPDATE SET \
+             last_synced_at = ?3, row_count = ?4",
+            params![device_id, table, now, rows.len() as i64],
+        )
+        .map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -806,8 +821,12 @@ pub fn settings_apply_inbound_with_peer(
     Ok((applied, conflicts))
 }
 
-/// Get overall sync status.
-pub fn get_sync_status(conn: &Connection) -> Result<SyncStatus, String> {
+/// Get overall sync status. A device counts as online while its peer id is in
+/// `connected`.
+pub fn get_sync_status(
+    conn: &Connection,
+    connected: &HashSet<String>,
+) -> Result<SyncStatus, String> {
     let device_count: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM devices WHERE is_local = 0",
@@ -833,7 +852,7 @@ pub fn get_sync_status(conn: &Connection) -> Result<SyncStatus, String> {
     let mut stmt = conn
         .prepare(
             "SELECT d.id, d.device_name, d.last_synced, \
-             (SELECT COUNT(*) FROM sync_state WHERE device_id = d.id) \
+             (SELECT COUNT(*) FROM sync_state WHERE device_id = d.id), d.peer_id \
              FROM devices d WHERE d.is_local = 0 ORDER BY d.last_synced DESC",
         )
         .map_err(|e| e.to_string())?;
@@ -845,7 +864,9 @@ pub fn get_sync_status(conn: &Connection) -> Result<SyncStatus, String> {
                 device_name: row.get(1)?,
                 last_synced: row.get(2)?,
                 tables_synced: row.get(3)?,
-                is_online: false, // Would be set from P2P peer tracking
+                is_online: row
+                    .get::<_, Option<String>>(4)?
+                    .is_some_and(|peer_id| connected.contains(&peer_id)),
             })
         })
         .map_err(|e| e.to_string())?
@@ -933,22 +954,26 @@ pub struct SyncPayload {
 /// `app_settings` key holding the device-local auto-sync toggle.
 pub const AUTO_SYNC_KEY: &str = "sync.auto_enabled";
 
-/// Whether background auto-sync is enabled on this device.
+/// Whether background auto-sync is enabled on this device: this device's own
+/// choice, else the learner's `sync.auto` setting, else its registered default.
+/// A setting that cannot be read counts as off.
 pub fn is_auto_sync_enabled(conn: &Connection) -> bool {
-    if let Ok(v) = conn.query_row(
-        "SELECT value FROM app_settings WHERE key = ?1",
-        params![AUTO_SYNC_KEY],
-        |r| r.get::<_, String>(0),
-    ) {
-        return v == "true";
+    let chosen_here = conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            params![AUTO_SYNC_KEY],
+            |r| r.get::<_, String>(0),
+        )
+        .optional();
+    match chosen_here {
+        Ok(Some(value)) => value == "true",
+        Ok(None) => crate::settings::SettingsStore::try_get(
+            conn,
+            &crate::settings::registry::keys::SYNC_AUTO,
+        )
+        .unwrap_or(false),
+        Err(_) => false,
     }
-    conn.query_row(
-        "SELECT value FROM app_settings WHERE key = ?1",
-        params![crate::settings::registry::keys::SYNC_AUTO.key],
-        |r| r.get::<_, String>(0),
-    )
-    .map(|v| v == "true")
-    .unwrap_or(false)
 }
 
 /// Persist the device-local auto-sync toggle (`scope = 'device'`) and keep the
@@ -1251,8 +1276,7 @@ pub fn complete_pairing(conn: &Connection, code: &PairingCode) -> Result<(), Str
              peer_id = ?4, \
              stake_address = ?5, \
              shared_key = ?6, \
-             paired = 1, \
-             last_synced = datetime('now')",
+             paired = 1",
         params![
             code.device_id,
             code.device_name,
@@ -1656,31 +1680,71 @@ mod tests {
     #[test]
     fn sync_status_empty() {
         let db = test_db();
-        let status = get_sync_status(db.conn()).unwrap();
+        let status = get_sync_status(db.conn(), &HashSet::new()).unwrap();
         assert_eq!(status.device_count, 0);
         assert_eq!(status.queue_length, 0);
         assert!(status.devices.is_empty());
     }
 
     #[test]
-    fn sync_state_tracking() {
+    fn auto_sync_follows_the_registered_default_until_the_learner_chooses() {
         let db = test_db();
+        assert!(is_auto_sync_enabled(db.conn()));
 
+        set_auto_sync(db.conn(), false).unwrap();
+        assert!(!is_auto_sync_enabled(db.conn()));
+    }
+
+    #[test]
+    fn auto_sync_stays_off_when_its_setting_cannot_be_read() {
+        let db = test_db();
+        db.conn()
+            .execute(
+                "INSERT INTO app_settings (key, value, scope) VALUES ('sync.auto', 'maybe', 'sync')",
+                [],
+            )
+            .unwrap();
+        assert!(!is_auto_sync_enabled(db.conn()));
+    }
+
+    #[test]
+    fn recorded_exchange_dates_the_device_and_the_tables_it_received() {
+        let db = test_db();
         super::register_remote_device(db.conn(), "remote-1", None, None, None).unwrap();
+        db.conn()
+            .execute(
+                "UPDATE devices SET peer_id = 'peer-1' WHERE id = 'remote-1'",
+                [],
+            )
+            .unwrap();
+        let payload = |rows: usize| SyncPayload {
+            settings: vec![],
+            tables: vec![(
+                "enrollments".into(),
+                (0..rows)
+                    .map(|n| SyncRow {
+                        row_id: format!("enr_{n}"),
+                        operation: "insert".into(),
+                        data: None,
+                        updated_at: "2026-09-15T00:00:00Z".into(),
+                    })
+                    .collect(),
+            )],
+        };
 
-        update_sync_state(
-            db.conn(),
-            "remote-1",
-            "enrollments",
-            "2025-06-01T00:00:00Z",
-            5,
-        )
-        .unwrap();
+        record_exchange(db.conn(), "peer-1", &payload(5)).unwrap();
+        record_exchange(db.conn(), "peer-1", &payload(2)).unwrap();
+        record_exchange(db.conn(), "peer-unknown", &payload(1)).unwrap();
 
+        let status = get_sync_status(db.conn(), &HashSet::new()).unwrap();
+        let device = &status.devices[0];
+        let synced = device.last_synced.as_deref().expect("last synced is set");
+        assert!(chrono::DateTime::parse_from_rfc3339(synced).is_ok());
+        assert_eq!(device.tables_synced, 1);
         let vector = get_sync_vector(db.conn(), "remote-1").unwrap();
         assert_eq!(vector.len(), 1);
         assert_eq!(vector[0].table_name, "enrollments");
-        assert_eq!(vector[0].row_count, 5);
+        assert_eq!(vector[0].row_count, 2);
     }
 
     #[test]

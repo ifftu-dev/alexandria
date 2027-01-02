@@ -319,10 +319,6 @@ class MainActivity : TauriActivity() {
       systemBarsBehavior =
         WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
-    // Keep the app's process alive in the background so the Rust libp2p
-    // task keeps its peer connections instead of being killed by Doze /
-    // battery optimisation. See P2pForegroundService for details.
-    P2pForegroundService.start(this)
   }
 
   /**
@@ -355,6 +351,11 @@ class MainActivity : TauriActivity() {
 
   override fun onStart() {
     super.onStart()
+    // Keep the app's process alive in the background so the Rust libp2p
+    // task keeps its peer connections instead of being killed by Doze /
+    // battery optimisation. Here rather than in onCreate, so the service
+    // comes back after Android stopped it for running too long.
+    P2pForegroundService.start(this)
     PersonhoodLab.setForeground(true)
   }
 

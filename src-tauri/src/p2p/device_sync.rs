@@ -128,7 +128,11 @@ pub fn handle_sync_request(conn: &Connection, peer_id: &str, req: &SyncRequest) 
         Err(e) => return SyncResponse::Error(format!("open: {e}")).into(),
     };
 
-    let applied = match sync::apply_sync_payload_with_peer(conn, &incoming, peer_id) {
+    let applied = match crate::db::with_transaction(conn, || {
+        let applied = sync::apply_sync_payload_with_peer(conn, &incoming, peer_id)?;
+        sync::record_exchange(conn, peer_id, &incoming)?;
+        Ok(applied)
+    }) {
         Ok(applied) => applied,
         Err(e) => return SyncResponse::Error(format!("apply: {e}")).into(),
     };
@@ -276,6 +280,18 @@ mod tests {
             pairing: None,
         };
         let resp = handle_sync_request(db.conn(), "12D3KooWPeer", &req).response;
+
+        // The device that answered knows when it last synced and with whom.
+        let online = ["12D3KooWPeer".to_string()].into();
+        let status = sync::get_sync_status(db.conn(), &online).unwrap();
+        let device = &status.devices[0];
+        assert!(device.is_online);
+        let synced = device.last_synced.as_deref().expect("last synced is set");
+        assert!(chrono::DateTime::parse_from_rfc3339(synced).is_ok());
+        assert_eq!(status.last_sync.as_deref(), Some(synced));
+        let offline = sync::get_sync_status(db.conn(), &Default::default()).unwrap();
+        assert!(!offline.devices[0].is_online);
+
         match resp {
             SyncResponse::Ok { sealed, .. } => {
                 // The reply must open under the same key.

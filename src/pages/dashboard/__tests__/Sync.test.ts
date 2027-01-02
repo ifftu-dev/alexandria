@@ -601,4 +601,48 @@ describe('Sync.vue (Track 16)', () => {
     await openBtn!.trigger('click')
     expect(mocks.routerPush).toHaveBeenCalledWith('/settings/security')
   })
+
+  it('shows a paired device coming online and syncing while the page is open', async () => {
+    vi.useFakeTimers()
+    try {
+      let online = false
+      let reads = 0
+      setupDefaultInvoke({
+        sync_status: () => {
+          reads += 1
+          return {
+            device_count: 1,
+            queue_length: 0,
+            auto_sync: true,
+            last_sync: null,
+            devices: [
+              {
+                device_id: 'dev-remote',
+                device_name: 'Phone',
+                last_synced: online ? '2026-12-15T01:00:00Z' : null,
+                tables_synced: 0,
+                is_online: online,
+              },
+            ],
+          }
+        },
+      })
+      const wrapper = renderSync()
+      await flushPromises()
+      expect(wrapper.text()).toContain(en.common.status.offline)
+
+      online = true
+      await vi.advanceTimersByTimeAsync(10_000)
+      await flushPromises()
+      expect(wrapper.text()).toContain(en.dashboard.sync.device.online)
+      expect(wrapper.text()).not.toContain(en.common.status.offline)
+
+      wrapper.unmount()
+      const readsWhenLeft = reads
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(reads).toBe(readsWhenLeft)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

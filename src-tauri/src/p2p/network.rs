@@ -3311,13 +3311,14 @@ impl P2pNode {
             .unwrap_or(Err(NetworkError::NotRunning))
     }
 
-    /// Run a sync exchange with a paired peer over `/alexandria/sync/1.0`.
-    /// Resolves with the peer's sealed [`SyncResponse`].
-    pub async fn sync_with_peer(
+    /// Send a sync request to a paired peer over `/alexandria/sync/1.0`. The
+    /// returned channel resolves with the peer's sealed [`SyncResponse`] and
+    /// does not borrow the node, so the caller can release it while it waits.
+    pub async fn send_sync_request(
         &self,
         peer: PeerId,
         request: SyncRequest,
-    ) -> Result<SyncResponse, NetworkError> {
+    ) -> Result<oneshot::Receiver<Result<SyncResponse, NetworkError>>, NetworkError> {
         if !self.running {
             return Err(NetworkError::NotRunning);
         }
@@ -3330,7 +3331,7 @@ impl P2pNode {
             })
             .await
             .map_err(|_| NetworkError::NotRunning)?;
-        reply_rx.await.map_err(|_| NetworkError::NotRunning)?
+        Ok(reply_rx)
     }
 
     /// Reserve transport capacity before the database worker authorizes and dispatches a delivery.
