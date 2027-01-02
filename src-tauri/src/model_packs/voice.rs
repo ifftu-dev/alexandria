@@ -254,6 +254,21 @@ mod tests {
         assert_eq!(&file[48..50], (-i16::MAX).to_le_bytes());
     }
 
+    #[tokio::test]
+    #[ignore = "downloads the 333 MB voice pack"]
+    async fn the_pinned_files_download_and_verify() {
+        let folder = tempfile::tempdir().expect("folder");
+        let pack = VoicePack::new(folder.path());
+        let client = crate::model_packs::download::download_client().expect("client");
+        let outcome = pack
+            .files
+            .install(&client, true, || None, &mut |_| {})
+            .await
+            .expect("downloads");
+        assert_eq!(outcome, crate::model_packs::InstallOutcome::Installed);
+        assert!(pack.files.installed());
+    }
+
     /// `STUDIO_VOICE_MODEL=<folder>` speaks with the real model.
     #[test]
     #[ignore = "needs the 333 MB voice pack"]

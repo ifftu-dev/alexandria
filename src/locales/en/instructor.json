@@ -935,7 +935,8 @@
             "f": "Look 6"
           }
         }
-      }
+      },
+      "keepOpen": "Keep this window in view until it finishes."
     }
   },
   "package": {

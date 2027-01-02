@@ -935,7 +935,8 @@
             "f": "Aspecto 6"
           }
         }
-      }
+      },
+      "keepOpen": "Mantén esta ventana a la vista hasta que termine."
     }
   },
   "package": {

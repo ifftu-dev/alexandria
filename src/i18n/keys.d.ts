@@ -3588,6 +3588,7 @@ export type MessageKey =
   | 'instructor.studio.video.heading'
   | 'instructor.studio.video.incomplete'
   | 'instructor.studio.video.keep'
+  | 'instructor.studio.video.keepOpen'
   | 'instructor.studio.video.language'
   | 'instructor.studio.video.length'
   | 'instructor.studio.video.listen'

@@ -28,14 +28,15 @@ export function useStudioVoice() {
     if (!status.value || status.value.state === 'downloading') return
     error.value = ''; askMetered.value = false; received.value = 0
     status.value = { ...status.value, state: 'downloading' }
-    const stop = await listen<number>('studio-voice-progress', event => { received.value = event.payload })
+    let stop: (() => void) | undefined
     try {
+      stop = await listen<number>('studio-voice-progress', event => { received.value = event.payload })
       const outcome = await invoke<string>('studio_voice_install', { allowMetered })
       askMetered.value = outcome === 'needs_consent' || outcome === 'unknown_cost'
     }
     catch (e) { error.value = String(e) }
     finally {
-      stop()
+      stop?.()
       await refresh()
     }
   }

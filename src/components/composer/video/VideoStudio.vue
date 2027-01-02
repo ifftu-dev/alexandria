@@ -172,6 +172,7 @@ const length = computed(() => { const last = timings.value[timings.value.length 
 
     <div v-else-if="making" class="space-y-3 rounded-xl border border-border bg-card p-6" data-video-making>
       <p role="status">{{ t(making.step === 'voice' ? 'instructor.studio.video.makingVoice' : 'instructor.studio.video.makingPicture') }}</p>
+      <p class="text-sm text-muted-foreground">{{ t('instructor.studio.video.keepOpen') }}</p>
       <progress class="w-full accent-primary" :value="making.share" :aria-label="t('instructor.studio.video.makingPicture')" />
       <AppButton type="button" variant="secondary" size="sm" @click="work?.abort()">{{ t('common.actions.cancel') }}</AppButton>
     </div>
