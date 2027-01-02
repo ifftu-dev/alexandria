@@ -14,6 +14,7 @@ import CoverPicker from '@/components/composer/CoverPicker.vue'
 import OutlinePanel from '@/components/composer/OutlinePanel.vue'
 import NewCourseStart, { type NewCourseStart as StartFrom } from '@/components/composer/NewCourseStart.vue'
 import ElementEditorHost from '@/components/composer/ElementEditorHost.vue'
+import LicencePicker from '@/components/composer/LicencePicker.vue'
 import StudioRunPanel from '@/components/composer/StudioRunPanel.vue'
 import StudioDraftPanel from '@/components/composer/drafts/StudioDraftPanel.vue'
 import StudioDraftSetup from '@/components/composer/drafts/StudioDraftSetup.vue'
@@ -550,6 +551,7 @@ const publishBlockers = computed<string[]>(() => {
   const blockers: string[] = []
   if (editorDirty.value) blockers.push(t('instructor.studio.saveLessonFirst'))
   if (!totalElements.value) blockers.push(t('instructor.compose.blockerNeedElement'))
+  if (course.value && !course.value.licence) blockers.push(t('credits.blockerLicence'))
   const unbound = Object.values(elements.value)
     .flat()
     .filter(e => e.element_type === 'plugin' && !e.plugin_id)
@@ -721,6 +723,7 @@ async function deleteCourse() {
         <header><h2 class="text-xl font-semibold">{{ t('instructor.studio.reviewHeading') }}</h2><p class="mt-2 text-sm text-muted-foreground">{{ t('instructor.studio.reviewHelp') }}</p></header>
         <p class="text-sm">{{ courseStudio?.value.outcome }}</p>
         <div class="flex flex-wrap gap-3"><AppButton type="button" variant="secondary" @click="switchStage('curriculum')">{{ t('instructor.studio.reviewLessons') }}</AppButton><AppButton type="button" variant="secondary" @click="router.push(`/courses/${course.id}`)">{{ t('instructor.studio.preview') }}</AppButton></div>
+        <LicencePicker :course="course" :lessons="chapters.flatMap(ch => elements[ch.id] ?? [])" @updated="course = $event" />
         <div class="rounded-xl border border-border bg-card">
           <div class="border-b border-border p-4"><h3 class="font-semibold">{{ t('instructor.studio.learnerFeedback') }}</h3><p class="mt-1 text-xs text-muted-foreground">{{ t('instructor.studio.learnerFeedbackHelp') }}</p></div>
           <div v-if="lessonFeedback.length" class="divide-y divide-border">

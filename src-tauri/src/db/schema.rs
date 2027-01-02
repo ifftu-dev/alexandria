@@ -326,6 +326,17 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "application_guardian_approval",
         include_str!("application_guardian_approval.sql"),
     ),
+    // What others may do with a course, and the work each lesson credits.
+    // See `crate::domain::course_credit`.
+    (
+        97,
+        "course_credit",
+        "ALTER TABLE courses ADD COLUMN licence TEXT CHECK (licence IS NULL OR licence IN
+             ('cc-by', 'cc0', 'cc-by-sa', 'cc-by-nc', 'all-rights-reserved'));
+         UPDATE courses SET licence = 'cc-by' WHERE status = 'draft';
+         ALTER TABLE course_elements ADD COLUMN sources_json TEXT
+             CHECK (sources_json IS NULL OR json_valid(sources_json));",
+    ),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

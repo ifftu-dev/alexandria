@@ -180,6 +180,36 @@ export interface Course {
   author_username?: string | null
   /** Co-instructors from the course's public teaching roster (no teaching assistants). */
   co_instructors?: PersonRef[]
+  /** What others may do with the course; `null` when it arrived without saying. */
+  licence?: Licence | null
+}
+
+// ---- Licence and credits (src-tauri/src/domain/course_credit.rs) ----
+
+export type Licence = 'cc-by' | 'cc0' | 'cc-by-sa' | 'cc-by-nc' | 'all-rights-reserved'
+export type SourceKind = 'course' | 'paper' | 'book' | 'web' | 'other'
+export type SourceUse = 'quoted' | 'adapted' | 'permission'
+
+/** One work a lesson builds on, as its author credits it. */
+export interface LessonSource {
+  kind: SourceKind
+  /** For a course, the title of the lesson used. */
+  title: string
+  authors?: string
+  year?: number
+  url?: string
+  licence?: Licence
+  use: SourceUse
+  /** The exact lesson of the exact course version, when it was reused here. */
+  ref?: { course_id: string, course_title: string, document: string, lesson_id: string }
+}
+
+/** One lesson as the reuse dialog lists it. Mirrors `commands::reuse::ReusableLesson`. */
+export interface ReusableLesson {
+  id: string
+  title: string
+  refusal: 'permission' | 'kind' | null
+  credit: LessonSource
 }
 
 /**
@@ -265,6 +295,7 @@ export interface UpdateCourseRequest {
   status?: string | null
   /** Replaces the drawn cover; '' removes it. Refused while `thumbnail_cid` is set. */
   thumbnail_svg?: string | null
+  licence?: Licence | null
 }
 
 export interface Chapter {
@@ -303,6 +334,8 @@ export interface Element {
   plugin_min_version?: string | null
   /** CID of per-element plugin configuration passed at `init`. */
   plugin_config_cid?: string | null
+  /** The work this lesson builds on. */
+  sources?: LessonSource[]
 }
 
 export interface CreateElementRequest {
@@ -326,6 +359,8 @@ export interface UpdateElementRequest {
   plugin_id?: string | null
   plugin_min_version?: string | null
   plugin_config_cid?: string | null
+  /** Replaces the lesson's credits; an empty list removes them. */
+  sources?: LessonSource[] | null
 }
 
 export interface PublishCourseResult {

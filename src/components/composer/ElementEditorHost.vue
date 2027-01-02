@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // Hosts the per-type editor plus the fields every element shares:
-// title, duration, and skill tags.
+// title, duration, skill tags and credits.
 import { computed, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { AppButton, StatusBadge, ConfirmDialog } from '@/components/ui'
 import SkillTagPicker from './SkillTagPicker.vue'
+import LessonCreditsEditor from './LessonCreditsEditor.vue'
 import VideoEditor from './editors/VideoEditor.vue'
 import TextEditor from './editors/TextEditor.vue'
 import FileEditor from './editors/FileEditor.vue'
@@ -119,6 +120,7 @@ async function deleteElement() {
       </div>
       <!-- A package element's results are self-reported: no skill tags (the database refuses them too). -->
       <SkillTagPicker v-if="!isPackage" :key="element.id" :element-id="element.id" />
+      <LessonCreditsEditor :element="element" @updated="(el: Element) => emit('updated', el)" />
     </div>
 
     <div class="border-t border-border pt-5">

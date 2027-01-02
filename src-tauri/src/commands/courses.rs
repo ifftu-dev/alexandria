@@ -12,6 +12,7 @@ use crate::content_store::node::ContentNode;
 use crate::crypto::did::Did;
 use crate::crypto::wallet;
 use crate::domain::catalog::CatalogAnnouncement;
+use crate::domain::course_credit::{sources_from_json, Licence};
 use crate::domain::course_document::PACKAGE_ELEMENT_TYPE;
 use crate::domain::course_document::{
     CourseCompletionPolicy, CourseDocumentPayload, DocumentChapter, DocumentElement,
@@ -67,7 +68,7 @@ pub(crate) const COURSE_SELECT: &str = "SELECT c.id, c.title, c.description, c.a
      c.status, c.published_at, c.on_chain_tx, c.created_at, c.updated_at, c.kind, c.provenance, \
      COALESCE(c.creator_did, CASE WHEN c.author_address = li.stake_address \
          THEN NULLIF((SELECT value FROM app_settings WHERE key = 'identity.local_did'), '') END), \
-     c.author_username, c.co_instructors_json \
+     c.author_username, c.co_instructors_json, c.licence \
      FROM courses c LEFT JOIN local_identity li ON li.id = 1";
 
 pub(crate) fn map_course_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Course> {
@@ -103,6 +104,9 @@ pub(crate) fn map_course_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Course
             .get::<_, Option<String>>(20)?
             .and_then(|json| serde_json::from_str(&json).ok())
             .unwrap_or_default(),
+        licence: row
+            .get::<_, Option<String>>(21)?
+            .and_then(|value| Licence::parse(&value)),
     })
 }
 
@@ -151,7 +155,10 @@ pub async fn create_course(
         .await
 }
 
-fn create_course_db(db: &crate::db::Database, req: CreateCourseRequest) -> Result<Course, String> {
+pub(super) fn create_course_db(
+    db: &crate::db::Database,
+    req: CreateCourseRequest,
+) -> Result<Course, String> {
     // Get the local user's stake address
     let author_address: String = db
         .conn()
@@ -188,8 +195,8 @@ fn create_course_db(db: &crate::db::Database, req: CreateCourseRequest) -> Resul
     let author = crate::domain::people::own_snapshot(db.conn());
     db.conn()
         .execute(
-            "INSERT INTO courses (id, title, description, author_address, tags, skill_ids, kind, thumbnail_svg, author_name, author_username) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            "INSERT INTO courses (id, title, description, author_address, tags, skill_ids, kind, thumbnail_svg, author_name, author_username, licence) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 id,
                 req.title,
@@ -201,6 +208,7 @@ fn create_course_db(db: &crate::db::Database, req: CreateCourseRequest) -> Resul
                 thumbnail_svg,
                 author.display_name,
                 author.username,
+                DEFAULT_LICENCE.as_str(),
             ],
         )
         .map_err(|e| e.to_string())?;
@@ -208,6 +216,10 @@ fn create_course_db(db: &crate::db::Database, req: CreateCourseRequest) -> Resul
     // Return the created course
     get_course_by_id(db.conn(), &id)
 }
+
+/// The licence a new draft starts with; the author confirms or changes it
+/// where they publish.
+const DEFAULT_LICENCE: Licence = Licence::CcBy;
 
 /// Largest drawn cover accepted; generated covers are under 8 KiB.
 const MAX_COVER_SVG_BYTES: usize = 64 * 1024;
@@ -295,6 +307,10 @@ fn update_course_db(
         if status == "published" {
             set_clauses.push("published_at = datetime('now')");
         }
+    }
+    if let Some(licence) = req.licence {
+        set_clauses.push("licence = ?");
+        values.push(Box::new(licence.as_str()));
     }
     if let Some(ref svg) = req.thumbnail_svg {
         let has_image: bool = db
@@ -571,6 +587,9 @@ pub(crate) async fn prepare_course_document_core(
             }
             if publish {
                 ensure_drafts_reviewed(db.conn(), &read_course_id)?;
+                if course.licence.is_none() {
+                    return Err("licence_required: choose a licence before publishing".into());
+                }
             }
             let draft_policy_json: Option<String> = db
                 .conn()
@@ -623,7 +642,7 @@ pub(crate) async fn prepare_course_document_core(
                         .conn()
                         .prepare(
                             "SELECT e.id, e.title, e.element_type, e.content_cid, e.position, e.duration_seconds, e.content_inline, \
-                                    e.plugin_id, e.plugin_min_version, e.plugin_config_cid \
+                                    e.plugin_id, e.plugin_min_version, e.plugin_config_cid, e.sources_json \
                                  FROM course_elements e WHERE e.chapter_id = ?1 ORDER BY e.position ASC",
                         )
                         .map_err(|e| e.to_string())?;
@@ -674,6 +693,7 @@ pub(crate) async fn prepare_course_document_core(
                                 plugin,
                                 plugin_config_cid,
                                 video_chapters: Vec::new(),
+                                sources: sources_from_json(row.get(10)?),
                             })
                         })
                         .map_err(|e| e.to_string())?
@@ -747,6 +767,7 @@ pub(crate) async fn prepare_course_document_core(
                     completion_policy,
                     tutor_policy,
                     teaching_roster,
+                    licence: course.licence,
                 },
                 inline_lessons,
                 lesson_plugin_ids,
@@ -1242,8 +1263,8 @@ mod tests {
     fn insert_course(db: &Database, id: &str, title: &str, status: &str) {
         db.conn()
             .execute(
-                "INSERT INTO courses (id, title, author_address, status) \
-                 VALUES (?1, ?2, 'stake_test1uauthor', ?3)",
+                "INSERT INTO courses (id, title, author_address, status, licence) \
+                 VALUES (?1, ?2, 'stake_test1uauthor', ?3, 'cc-by')",
                 params![id, title, status],
             )
             .unwrap();
@@ -1299,6 +1320,7 @@ mod tests {
             skill_ids: None,
             status: None,
             thumbnail_svg: Some(svg.into()),
+            licence: None,
         }
     }
 
@@ -1605,6 +1627,72 @@ mod tests {
                     .optional()
                     .unwrap()
             }
+        }
+
+        /// What a learner may do with the course, and who it credits, reach a
+        /// second profile as the author signed them.
+        #[tokio::test]
+        async fn publishing_needs_a_licence_and_carries_it_with_the_credits() {
+            let author = Author::new().await;
+            author.course_with(None);
+            let credits = r#"[{"kind":"book","title":"Graph Theory","authors":"R. Diestel","use":"adapted"}]"#;
+            {
+                let db = author.db.lock().unwrap();
+                db.conn()
+                    .execute(
+                        "UPDATE course_elements SET element_type = 'text', content_inline = 'Hello', sources_json = ?1",
+                        [credits],
+                    )
+                    .unwrap();
+                db.conn()
+                    .execute("UPDATE courses SET licence = NULL", [])
+                    .unwrap();
+            }
+            let refused = author.prepare(true).await.err().unwrap();
+            assert!(refused.contains("licence_required"), "{refused}");
+            author
+                .prepare(false)
+                .await
+                .expect("a private copy needs no licence");
+
+            author
+                .db
+                .lock()
+                .unwrap()
+                .conn()
+                .execute("UPDATE courses SET licence = 'cc-by-sa'", [])
+                .unwrap();
+            let prepared = author.prepare(true).await.unwrap();
+            let release = content_course::resolve_course_document(
+                &author.node,
+                &prepared.result.content_hash,
+            )
+            .await
+            .unwrap();
+
+            let learner = test_db();
+            crate::commands::catalog::hydrate_catalog_course_db(
+                learner.conn(),
+                &crate::commands::catalog::CatalogHydrateRow {
+                    course_id: release.course_id.clone(),
+                    author_address: release.author_address.clone(),
+                    content_cid: prepared.result.content_hash.clone(),
+                    version: 1,
+                },
+                &release,
+            )
+            .unwrap();
+            let course = get_course_by_id(learner.conn(), &release.course_id).unwrap();
+            assert_eq!(course.licence, Some(Licence::CcBySa));
+            let stored: String = learner
+                .conn()
+                .query_row("SELECT sources_json FROM course_elements", [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            let credit = &sources_from_json(Some(stored))[0];
+            assert_eq!(credit.authors.as_deref(), Some("R. Diestel"));
+            author.node.shutdown().await.unwrap();
         }
 
         #[tokio::test]

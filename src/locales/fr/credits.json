@@ -1,0 +1,99 @@
+{
+  "heading": "Crédits",
+  "editorHelp": "Les apprenants les voient sous la leçon.",
+  "add": "Ajouter un crédit",
+  "removeNamed": "Retirer {title}",
+  "useOf": "Utilisation de {title}",
+  "cardHeading": "Licence et crédits",
+  "licenceHeading": "Licence",
+  "licenceHelp": "Ce que les autres peuvent faire de ce cours. Chaque choix permet aux appareils Alexandria d’en transmettre des copies.",
+  "suggested": "Conseillée",
+  "noLicence": "Aucune licence indiquée",
+  "noLicenceHelp": "Demandez à l’auteur avant de le réutiliser.",
+  "blockerLicence": "Choisissez une licence.",
+  "mismatch": "« {lesson} » adapte « {source} ». Pour l’utiliser, publiez sous {licence}.",
+  "mismatchPermission": "« {lesson} » adapte « {source} », ce qui demande l’accord du titulaire des droits.",
+  "count": "{count} crédit | {count} crédits",
+  "courseBy": "{course}, par {authors}",
+  "dated": "{from}, {year}",
+  "licence": {
+    "cc-by": {
+      "name": "CC BY",
+      "pick": "Chacun peut le partager et le modifier en vous citant.",
+      "allows": "Partagez-le et modifiez-le en citant l’auteur."
+    },
+    "cc0": {
+      "name": "CC0",
+      "pick": "Chacun peut en faire ce qu’il veut, sans vous citer.",
+      "allows": "Utilisez-le comme vous voulez."
+    },
+    "cc-by-sa": {
+      "name": "CC BY-SA",
+      "pick": "Comme CC BY, et les versions modifiées doivent garder cette licence.",
+      "allows": "Partagez-le et modifiez-le en citant l’auteur, sous la même licence."
+    },
+    "cc-by-nc": {
+      "name": "CC BY-NC",
+      "pick": "Comme CC BY, mais pas pour gagner de l’argent.",
+      "allows": "Partagez-le et modifiez-le en citant l’auteur, mais pas pour gagner de l’argent."
+    },
+    "all-rights-reserved": {
+      "name": "Tous droits réservés",
+      "pick": "On peut apprendre avec. Personne ne peut le réutiliser.",
+      "allows": "Apprenez avec. Demandez à l’auteur avant de le réutiliser."
+    }
+  },
+  "kind": {
+    "course": "Cours",
+    "paper": "Article",
+    "book": "Livre",
+    "web": "Page web",
+    "other": "Autre"
+  },
+  "by": {
+    "course": "Cours de {authors}",
+    "paper": "Article de {authors}",
+    "book": "Livre de {authors}",
+    "web": "Page web de {authors}",
+    "other": "De {authors}"
+  },
+  "use": {
+    "adapted": "Adapté",
+    "quoted": "Cité",
+    "permission": "Utilisé avec autorisation"
+  },
+  "usedIn": {
+    "adapted": "Adapté dans la leçon {lessons} | Adapté dans les leçons {lessons}",
+    "quoted": "Cité dans la leçon {lessons} | Cité dans les leçons {lessons}",
+    "permission": "Utilisé avec autorisation dans la leçon {lessons} | Utilisé avec autorisation dans les leçons {lessons}"
+  },
+  "form": {
+    "kind": "Ce que c’est",
+    "use": "Votre usage",
+    "title": "Titre",
+    "authors": "Auteurs",
+    "year": "Année",
+    "link": "Lien",
+    "licence": "Sa licence",
+    "licenceUnknown": "Non indiquée",
+    "needsTitle": "Donnez-lui un titre.",
+    "badYear": "Utilisez des chiffres, comme 1959.",
+    "badLink": "Utilisez une adresse web complète, comme https://example.org."
+  },
+  "reuse": {
+    "open": "Réutiliser une leçon",
+    "lessons": "Leçons",
+    "into": "Copier dans",
+    "draft": "{title} (votre brouillon)",
+    "newCourse": "Un nouveau cours",
+    "added": "Crédit ajouté pour vous",
+    "credit": "{lesson}, tirée de {credit}. {use}.",
+    "copy": "Copier {count} leçon | Copier {count} leçons",
+    "unavailable": "Cette leçon n’a pas pu être téléchargée. Réessayez une fois en ligne.",
+    "refusal": {
+      "permission": "Utilise un contenu avec une autorisation limitée à ce cours.",
+      "kind": "Ce type de leçon ne peut pas être copié."
+    }
+  },
+  "listSeparator": ", "
+}

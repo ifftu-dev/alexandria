@@ -4,6 +4,7 @@ import settings from './settings.json'
 import network from './network.json'
 import credentials from './credentials.json'
 import courses from './courses.json'
+import credits from './credits.json'
 import learn from './learn.json'
 import skills from './skills.json'
 import opinions from './opinions.json'
@@ -31,4 +32,4 @@ import interviews from './interviews.json'
 import interviewBooking from './interviewBooking.json'
 import opportunities from './opportunities.json'
 
-export default { common, onboarding, settings, network, credentials, courses, learn, skills, opinions, governance, tutoring, classrooms, instructor, guardian, plugins, profile, organisations, goals, sentinel, nav, dashboard, omni, update, chat, notifications, speech, interviews, interviewBooking, opportunities, applications, hiring, workspaces }
+export default { common, onboarding, settings, network, credentials, courses, credits, learn, skills, opinions, governance, tutoring, classrooms, instructor, guardian, plugins, profile, organisations, goals, sentinel, nav, dashboard, omni, update, chat, notifications, speech, interviews, interviewBooking, opportunities, applications, hiring, workspaces }

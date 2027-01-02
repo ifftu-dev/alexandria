@@ -187,6 +187,7 @@ mod tests {
             kind: "course".into(),
             completion_policy: None,
             tutor_policy: Default::default(),
+            licence: None,
             teaching_roster: vec![owner],
         };
         serde_json::to_vec(&sign_course_document(&payload, key).unwrap()).unwrap()

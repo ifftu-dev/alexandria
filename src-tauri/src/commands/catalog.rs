@@ -10,6 +10,7 @@ use rusqlite::params;
 use crate::content_store::course as content_course;
 use crate::db::executor::DatabaseWorkload;
 use crate::domain::catalog::CatalogEntry;
+use crate::domain::course_credit::{sources_to_json, Licence};
 use crate::domain::course_document::SignedCourseDocument;
 use crate::domain::people::PersonRef;
 use crate::AppState;
@@ -366,6 +367,7 @@ mod tests {
                     plugin: None,
                     plugin_config_cid: None,
                     video_chapters: vec![],
+                    sources: vec![],
                 }],
             }],
             created_at: 1,
@@ -374,6 +376,7 @@ mod tests {
             completion_policy: None,
             tutor_policy: Default::default(),
             teaching_roster: vec![],
+            licence: None,
             signature: "verified-before-persistence".into(),
             public_key: "verified-before-persistence".into(),
         };
@@ -720,6 +723,7 @@ mod tests {
             completion_policy: None,
             tutor_policy: Default::default(),
             teaching_roster: vec![],
+            licence: None,
             signature: "verified-before-persistence".into(),
             public_key: "verified-before-persistence".into(),
         };
@@ -1016,8 +1020,8 @@ pub(crate) fn hydrate_catalog_course_db(
         // names nobody else, so the previous names are cleared with it.
         let owner = signed_doc.teaching_roster.first();
         conn.execute(
-            "INSERT INTO courses (id, title, description, author_address, content_cid, thumbnail_cid, tags, skill_ids, version, course_document_version, completion_policy_json, creator_did, kind, author_name, author_username, status, published_at, updated_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 'published', datetime('now'), datetime('now')) \
+            "INSERT INTO courses (id, title, description, author_address, content_cid, thumbnail_cid, tags, skill_ids, version, course_document_version, completion_policy_json, creator_did, kind, author_name, author_username, licence, status, published_at, updated_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, 'published', datetime('now'), datetime('now')) \
              ON CONFLICT(id) DO UPDATE SET \
              creator_did = COALESCE(courses.creator_did, excluded.creator_did), \
              author_name = excluded.author_name, author_username = excluded.author_username, \
@@ -1026,7 +1030,7 @@ pub(crate) fn hydrate_catalog_course_db(
              thumbnail_cid = excluded.thumbnail_cid, tags = excluded.tags, \
              skill_ids = excluded.skill_ids, version = excluded.version, \
              course_document_version = excluded.course_document_version, \
-             completion_policy_json = excluded.completion_policy_json, \
+             completion_policy_json = excluded.completion_policy_json, licence = excluded.licence, \
              status = 'published', published_at = datetime('now'), updated_at = datetime('now')",
             params![
                 signed_doc.course_id,
@@ -1044,6 +1048,7 @@ pub(crate) fn hydrate_catalog_course_db(
                 signed_doc.kind,
                 owner.and_then(|owner| owner.display_name.as_deref()),
                 owner.and_then(|owner| owner.username.as_deref()),
+                signed_doc.licence.map(Licence::as_str),
             ],
         )
         .map_err(|e| format!("upsert course failed: {e}"))?;
@@ -1102,11 +1107,12 @@ pub(crate) fn hydrate_catalog_course_db(
                     .as_deref()
                     .filter(|_| element.element_type == "plugin");
                 let updated = conn.execute(
-                    "INSERT INTO course_elements (id, chapter_id, title, element_type, content_cid, position, duration_seconds, plugin_id, plugin_min_version, plugin_config_cid) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                    "INSERT INTO course_elements (id, chapter_id, title, element_type, content_cid, position, duration_seconds, plugin_id, plugin_min_version, plugin_config_cid, sources_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?12)
                      ON CONFLICT(id) DO UPDATE SET chapter_id=excluded.chapter_id, title=excluded.title,
                          element_type=excluded.element_type, content_cid=excluded.content_cid, position=excluded.position,
                          duration_seconds=excluded.duration_seconds, plugin_id=excluded.plugin_id,
                          plugin_min_version=excluded.plugin_min_version, plugin_config_cid=excluded.plugin_config_cid,
+                         sources_json=excluded.sources_json,
                          content_inline=NULL
                      WHERE course_elements.chapter_id IN (SELECT id FROM course_chapters WHERE course_id=?11)",
                     params![
@@ -1121,6 +1127,7 @@ pub(crate) fn hydrate_catalog_course_db(
                         binding.as_ref().map(|b| &b.min_version),
                         plugin_config_cid,
                         signed_doc.course_id,
+                        sources_to_json(&element.sources)?,
                     ],
                 )
                 .map_err(|e| format!("insert element failed: {e}"))?;

@@ -580,6 +580,8 @@ export const TAURI_COMMANDS = [
   "restore_profile_with_mnemonic",
   "resume_lesson",
   "retry_credential_anchor",
+  "reusable_lessons",
+  "reuse_lessons",
   "revoke_credential",
   "revoke_pinboard_commitment",
   "safety_approve_room",

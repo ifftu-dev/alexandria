@@ -300,7 +300,7 @@ pub async fn content_resolve_text(
     decode_utf8(resolve_and_track(&state, &identifier).await?.bytes)
 }
 
-async fn resolve_and_track(
+pub(super) async fn resolve_and_track(
     state: &State<'_, AppState>,
     identifier: &str,
 ) -> Result<resolver::ResolveResult, String> {
@@ -351,7 +351,7 @@ async fn resolve_and_track(
     Ok(result)
 }
 
-fn decode_utf8(bytes: Vec<u8>) -> Result<String, String> {
+pub(super) fn decode_utf8(bytes: Vec<u8>) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|error| format!("content is not valid UTF-8: {error}"))
 }
 

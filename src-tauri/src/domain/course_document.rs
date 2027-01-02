@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use alexandria_studio::model::TutorPolicy;
 
+use crate::domain::course_credit::{LessonSource, Licence};
 use crate::domain::people::TeachingRosterMember;
 use crate::plugins::identity::PluginRef;
 pub use alexandria_verify::course::CourseCompletionPolicy;
@@ -87,6 +88,10 @@ pub struct CourseDocumentPayload {
     /// snapshot they publish. Teaching assistants are never on it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub teaching_roster: Vec<TeachingRosterMember>,
+    /// What others may do with the course. Publishing requires one; a course
+    /// published before licences existed has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence: Option<Licence>,
 }
 
 fn default_kind() -> String {
@@ -141,6 +146,9 @@ pub struct DocumentElement {
     /// Serde-default keeps older documents parseable.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub video_chapters: Vec<VideoChapter>,
+    /// The work this lesson builds on, as its author credits it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<LessonSource>,
 }
 
 /// A single chapter marker within a video element (used for
@@ -182,6 +190,8 @@ pub struct SignedCourseDocument {
     pub tutor_policy: TutorPolicy,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub teaching_roster: Vec<TeachingRosterMember>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence: Option<Licence>,
 
     // -- Cryptographic fields --
     /// Ed25519 signature over the payload JSON (hex-encoded, 128 chars).
@@ -211,6 +221,7 @@ impl SignedCourseDocument {
             completion_policy: self.completion_policy.clone(),
             tutor_policy: self.tutor_policy.clone(),
             teaching_roster: self.teaching_roster.clone(),
+            licence: self.licence,
         }
     }
 }

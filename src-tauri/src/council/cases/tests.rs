@@ -55,6 +55,7 @@ fn course(
         plugin_config_cid: None,
         duration_seconds: None,
         video_chapters: vec![],
+        sources: vec![],
     };
     let payload = CourseDocumentPayload {
         version: COURSE_DOCUMENT_VERSION,
@@ -79,6 +80,7 @@ fn course(
         kind: "course".into(),
         completion_policy: None,
         tutor_policy: Default::default(),
+        licence: None,
         teaching_roster: roster,
     };
     let signed =

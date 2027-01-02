@@ -2140,6 +2140,8 @@ pub fn run() {
             commands::chapters::list_chapters,
             commands::chapters::create_chapter,
             commands::chapters::copy_course_into_chapter,
+            commands::reuse::reusable_lessons,
+            commands::reuse::reuse_lessons,
             commands::chapters::update_chapter,
             commands::chapters::delete_chapter,
             commands::chapters::reorder_chapters,

@@ -2,6 +2,7 @@
 import { ref, useId, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import LessonCredits from '@/components/course/LessonCredits.vue'
 import { useAndroidBack } from '@/composables/useAndroidBack'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useSentinel } from '@/composables/useSentinel'
@@ -1898,7 +1899,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                 ? 'flex-1 min-h-0 overflow-hidden'
                 : isFullBleedElement
                   ? 'flex-1 min-h-0 overflow-y-auto'
-                  : 'flex-none md:flex-1 md:min-h-0 md:overflow-y-auto px-4 md:px-6 py-4 md:py-6 pb-20 md:pb-6'"
+                  : ['flex-none md:flex-1 md:min-h-0 md:overflow-y-auto px-4 md:px-6 py-4 md:py-6 md:pb-6', { 'pb-20': !currentElement.sources?.length }]"
             >
               <component
                 :is="elementBinding!.component"
@@ -1909,6 +1910,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                 v-on="elementBinding.events(elementHostContext)"
               />
             </div>
+            <LessonCredits v-if="currentElement.sources?.length && !focusModeActive" :sources="currentElement.sources" />
         </div>
 
         <!-- Empty state when no element selected -->
