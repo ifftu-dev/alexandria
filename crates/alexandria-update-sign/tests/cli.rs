@@ -116,3 +116,89 @@ fn cli_keygen_sign_verify_roundtrip_and_failure_modes() {
         "wrong public key must fail verification"
     );
 }
+
+#[test]
+fn cli_release_signature_roundtrip_and_refusals() {
+    let dir = TempDir::new().expect("tempdir");
+    let key = dir.path().join("update.sk");
+    let artifact = dir.path().join("app.AppImage");
+    fs::write(&artifact, b"installer").expect("write artifact");
+    let run = |args: &[&str]| {
+        let out = bin().args(args).output().expect("run");
+        (
+            out.status.success(),
+            String::from_utf8(out.stdout).unwrap() + &String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+    let (key, artifact) = (key.to_str().unwrap(), artifact.to_str().unwrap());
+    let (_, out) = run(&["keygen", "--out", key]);
+    let pubkey = out
+        .lines()
+        .find_map(|l| l.strip_prefix("PUBLIC_KEY"))
+        .expect("PUBLIC_KEY line")
+        .trim();
+
+    let named = ["--version", "1.2.3", "--platform", "linux-x86_64"];
+    let sign = [
+        &["sign-release", artifact],
+        &named[..],
+        &["--key-file", key],
+    ]
+    .concat();
+    let (ok, out) = run(&sign);
+    assert!(ok, "{out}");
+    let sig = format!("{artifact}.release.slhdsa.sig");
+    assert!(fs::metadata(&sig).is_ok());
+
+    let verify = |named: &[&str]| {
+        run(&[&["verify-release", artifact], named, &["--pubkey", pubkey]].concat())
+    };
+    assert!(verify(&named).0);
+    for (named, message) in [
+        (
+            &["--version", "1.2.4", "--platform", "linux-x86_64"][..],
+            "not for version 1.2.4 on linux-x86_64",
+        ),
+        (
+            &["--version", "1.2.3", "--platform", "windows-x86_64"],
+            "not for version 1.2.3 on windows-x86_64",
+        ),
+        (
+            &["--version", "1.2.3"],
+            "--version and --platform are required",
+        ),
+        (
+            &["--version", "1.2.3", "--version", "1.2.4"],
+            "--version is given twice",
+        ),
+        (
+            &["--version", "1.2.3\n", "--platform", "linux-x86_64"],
+            "is not a version",
+        ),
+    ] {
+        let (ok, out) = verify(named);
+        assert!(!ok && out.contains(message), "{named:?}: {out}");
+    }
+    let (_, out) = run(&["keygen", "--out", &format!("{key}.other")]);
+    let other_pubkey = out
+        .lines()
+        .find_map(|l| l.strip_prefix("PUBLIC_KEY"))
+        .expect("other PUBLIC_KEY line")
+        .trim();
+    let (ok, out) = run(&[
+        &["verify-release", artifact],
+        &named[..],
+        &["--pubkey", other_pubkey],
+    ]
+    .concat());
+    assert!(!ok && out.contains("not for version 1.2.3"), "{out}");
+
+    let (ok, out) = run(&["verify", artifact, "--sig", &sig, "--pubkey", pubkey]);
+    assert!(!ok && out.contains("unexpected header"), "{out}");
+    let (ok, out) = run(&["sign", artifact, "--version", "1.2.3"]);
+    assert!(!ok && out.contains("unexpected argument"), "{out}");
+
+    fs::write(artifact, b"another installer").expect("change artifact");
+    let (ok, out) = verify(&named);
+    assert!(!ok && out.contains("not for version 1.2.3"), "{out}");
+}

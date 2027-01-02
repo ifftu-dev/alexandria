@@ -8,7 +8,8 @@ then `sign` with the SLH-DSA key. Both work in the current directory:
 
     installers/     every file this run's build jobs uploaded, in one directory
     earlier.json    written by verify: entries kept from an earlier run
-    signatures/     written by sign: one detached signature per installer
+    signatures/     written by sign: two detached signatures per installer, one
+                    over its bytes and one that adds its version and platform
     latest.json     written by sign: the manifest the updater reads
 
 Neither command changes the release.
@@ -42,6 +43,7 @@ PLATFORMS = {
     'linux-aarch64': r'Alexandria-{version}-Linux-ARM64\.AppImage',
 }
 SLHDSA_SUFFIX = '.slhdsa.sig'
+RELEASE_SUFFIX = '.release.slhdsa.sig'
 MAC_ARCHIVE = '.app.tar.gz'
 # Ours is about 2 KB.
 MAX_INFO_PLIST = 64 * 1024
@@ -112,6 +114,13 @@ def verify_minisign(path):
         check('node', VERIFY_MINISIGN, '--signed-name', CONFIG, path)
 
 
+def signer_commands(verb, option, platform, path, directory):
+    """The commands that `sign` or `verify` both detached signatures of an installer."""
+    return ([SIGNER, verb, path, option, directory / (path.name + SLHDSA_SUFFIX)],
+            [SIGNER, f'{verb}-release', path, '--version', version(), '--platform', platform,
+             option, directory / (path.name + RELEASE_SUFFIX)])
+
+
 def built_installers():
     """platform -> the installer this run built for it."""
     built = {}
@@ -158,13 +167,14 @@ def verify_earlier(platform, entry, assets, directory):
     name = entry['url'].rsplit('/', 1)[-1]
     if entry['url'] != asset_url(name) or platform_of(name) != platform:
         raise Refused(f'{entry["url"]} is not the {platform} installer of {tag()}')
-    for needed in (name, name + SLHDSA_SUFFIX):
+    for needed in (name, name + SLHDSA_SUFFIX, name + RELEASE_SUFFIX):
         if needed not in assets:
             raise Refused(f'{needed} is not on the release')
         download(assets[needed], directory / needed)
     (directory / f'{name}.sig').write_text(entry['signature'])
     verify_minisign(directory / name)
-    check(SIGNER, 'verify', directory / name, '--sig', directory / (name + SLHDSA_SUFFIX))
+    for command in signer_commands('verify', '--sig', platform, directory / name, directory):
+        check(*command)
     return {'signature': entry['signature'], 'url': entry['url']}
 
 
@@ -221,9 +231,9 @@ def sign():
     platforms = json.loads(EARLIER.read_text())
     subprocess.run([SIGNER, 'check-key'], check=True)
     for platform, path in built_installers().items():
-        signature = signatures / (path.name + SLHDSA_SUFFIX)
-        subprocess.run([SIGNER, 'sign', path, '--out', signature], check=True)
-        subprocess.run([SIGNER, 'verify', path, '--sig', signature], check=True)
+        for command in (*signer_commands('sign', '--out', platform, path, signatures),
+                        *signer_commands('verify', '--sig', platform, path, signatures)):
+            subprocess.run(command, check=True)
         platforms[platform] = {'signature': path.with_name(f'{path.name}.sig').read_text(),
                                'url': asset_url(path.name)}
     manifest = json.dumps({'version': version(), 'notes': '', 'platforms': platforms}, indent=2)

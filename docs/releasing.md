@@ -1,7 +1,7 @@
 # Releasing Alexandria
 
 Status: live
-Updated: 2027-01-01
+Updated: 2027-01-02
 
 How the CI/CD workflows are laid out, how to cut a release, and the secrets
 they need.
@@ -89,7 +89,7 @@ If a build fails, the prerelease stays public without all its installers.
 Re-run the failed workflow to complete it: **Re-run failed jobs** and **Re-run
 all jobs** both work. A run for some platforms keeps the others in
 `latest.json` if their installers are still on the release, are of this
-version, and both signatures verify. Delete the release only if no store
+version, and all three signatures verify. Delete the release only if no store
 build of that tag was uploaded, because those builds download their screens
 from it.
 
@@ -356,13 +356,16 @@ Set these under **Settings → Secrets and variables → Actions**.
 
 ### Auto-updater
 
-Desktop updates require **both** Tauri's built-in minisign (Ed25519) signature
-in `latest.json` and a detached `SLH-DSA-SHA2-192s` signature at
-`<artifact_url>.slhdsa.sig`. The app's `check_desktop_update` and
-`install_desktop_update` commands verify both signatures over the exact
-downloaded bytes before installation and fail closed if
-`PINNED_UPDATE_PUBLIC_KEY` is unconfigured or either signature is missing or
-invalid.
+Desktop updates require Tauri's minisign (Ed25519) signature in `latest.json`
+and two detached `SLH-DSA-SHA2-192s` signatures:
+
+- `<artifact_url>.slhdsa.sig`, over the file.
+- `<artifact_url>.release.slhdsa.sig`, over its version, updater platform and
+  SHA-512.
+
+The app builds the second statement from the version it was offered and its own
+platform. It refuses the update if any signature is missing or does not match,
+or if `PINNED_UPDATE_PUBLIC_KEY` is not set.
 
 **Minisign (Tauri built-in):**
 
@@ -388,8 +391,10 @@ invalid.
    [`scripts/ci/updater_manifest.py`](../scripts/ci/updater_manifest.py). It
    takes the installers from this run's own build jobs, and checks that the
    release serves the same bytes, that the minisign signature verifies and that
-   they are of this version. It then adds `<artifact>.slhdsa.sig`, verifies it
-   against `PINNED_UPDATE_PUBLIC_KEY`, and writes `latest.json`.
+   they are of this version. It then adds `<artifact>.slhdsa.sig` and
+   `<artifact>.release.slhdsa.sig`, verifies them against
+   `PINNED_UPDATE_PUBLIC_KEY`, and writes `latest.json`. Every release needs
+   both files.
 
 ### iOS code signing (manual)
 

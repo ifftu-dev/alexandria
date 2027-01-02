@@ -188,10 +188,14 @@ jobs:
           SIGNER="./target/release/alexandria-update-sign"
 
           "${SIGNER}" check-key
-          printf 'alexandria slh-dsa updater signing preflight\n' > "${RUNNER_TEMP}/slhdsa-preflight.txt"
-          "${SIGNER}" sign "${RUNNER_TEMP}/slhdsa-preflight.txt"
-          "${SIGNER}" verify "${RUNNER_TEMP}/slhdsa-preflight.txt"
-          rm -f "${RUNNER_TEMP}/slhdsa-preflight.txt" "${RUNNER_TEMP}/slhdsa-preflight.txt.slhdsa.sig"
+          probe="${RUNNER_TEMP}/slhdsa-preflight.txt"
+          release=(--version "${RELEASE_TAG#v}" --platform darwin-aarch64)
+          printf 'alexandria slh-dsa updater signing preflight\n' > "${probe}"
+          "${SIGNER}" sign "${probe}"
+          "${SIGNER}" verify "${probe}"
+          "${SIGNER}" sign-release "${probe}" "${release[@]}"
+          "${SIGNER}" verify-release "${probe}" "${release[@]}"
+          rm -f "${probe}" "${probe}.slhdsa.sig" "${probe}.release.slhdsa.sig"
 
       - name: Create or reuse release
         if: inputs.mode == 'release'
@@ -1576,10 +1580,11 @@ jobs:
             ${{ inputs.include_linux && 'linux-x86_64' || '' }} \
             ${{ needs.build-linux-arm64.result == 'success' && 'linux-aarch64' || '' }}
 
-      # Attach a detached `SLH-DSA-SHA2-192s` signature (`<artifact>.slhdsa.sig`)
-      # to each verified updater artifact, check it against the pinned public
-      # key, and list the artifact under its updater platform key in one
-      # `latest.json`.
+      # Attach two detached `SLH-DSA-SHA2-192s` signatures to each verified
+      # updater artifact: `<artifact>.slhdsa.sig` over its bytes, and
+      # `<artifact>.release.slhdsa.sig`, which adds its version and platform.
+      # Check them against the pinned public key, and list the artifact under its
+      # updater platform key in one `latest.json`.
       - name: Sign updater artifacts with SLH-DSA and build latest.json
         env:
           ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY: ${{ secrets.ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY }}
