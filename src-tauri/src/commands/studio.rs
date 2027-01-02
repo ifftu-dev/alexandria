@@ -724,6 +724,10 @@ pub async fn studio_prepare_activity(
     })
 }
 
+/// Starts the error of a draft its plugin's check refused. The draft panel
+/// explains it; it is not one of the chat's codes.
+const ACTIVITY_CHECK: &str = "activity_check";
+
 /// Runs the plugin's own check on a written activity. Any other draft passes.
 async fn verify_activity(run: &StudioRun, reply: &str) -> Result<(), String> {
     let Some(brief) = run.draft.as_ref().and_then(|meta| meta.brief.clone()) else {
@@ -785,7 +789,7 @@ pub async fn studio_send_draft(
             };
             if let Ok(text) = &reply {
                 if let Err(problem) = verify_activity(run, text).await {
-                    reply = Err(format!("activity_check: {problem}"));
+                    reply = Err(format!("{ACTIVITY_CHECK}: {problem}"));
                 }
             }
         }
@@ -813,7 +817,7 @@ pub async fn studio_keep_draft(
     let run = with_db(&state, |db| store::run(db, &run_id))?.value;
     verify_activity(&run, &text)
         .await
-        .map_err(|problem| format!("activity_check: {problem}"))?;
+        .map_err(|problem| format!("{ACTIVITY_CHECK}: {problem}"))?;
     let terms = review_terms(&run, &text)?;
     let terms = match terms {
         Some(terms) => Some(
