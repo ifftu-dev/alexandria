@@ -262,7 +262,7 @@ watch(() => props.elementId, async () => {
           rows="12"
           :placeholder="submitted ? '' : t('courses.essay.placeholder')"
           :disabled="submitted"
-          class="w-full resize-y rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder-muted-foreground/50 transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
+          class="w-full resize-y rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder-muted-foreground/50 transition-colors disabled:opacity-60"
           @input="onInput"
         />
 

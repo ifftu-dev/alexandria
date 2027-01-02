@@ -300,7 +300,7 @@ onMounted(() => {
           v-model="searchQuery"
           type="search"
           :placeholder="t('learn.notebook.searchPlaceholder')"
-          class="w-44 sm:w-56 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+          class="w-44 sm:w-56 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground"
         >
       </div>
     </div>

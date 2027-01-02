@@ -376,7 +376,7 @@ function formatDate(iso: string) {
               v-model="newRoomTitle"
               type="text"
               :placeholder="$t('tutoring.create.titlePlaceholder')"
-              class="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              class="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted-foreground"
               @keydown.enter="handleCreatePreview"
             />
           </div>
@@ -387,7 +387,7 @@ function formatDate(iso: string) {
               v-model="createDisplayName"
               type="text"
               :placeholder="$t('tutoring.create.namePlaceholder')"
-              class="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              class="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted-foreground"
             />
           </div>
         </div>
@@ -441,7 +441,7 @@ function formatDate(iso: string) {
             <select
               v-if="devices && devices.cameras.length > 0"
               v-model="selectedCamera"
-              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
             >
               <option v-for="cam in devices.cameras" :key="cam.index" :value="cam.index">
                 {{ cam.name }}
@@ -474,7 +474,7 @@ function formatDate(iso: string) {
             <select
               v-if="devices && devices.audio_inputs.length > 0"
               v-model="selectedMicInput"
-              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
             >
               <option v-for="mic in devices.audio_inputs" :key="mic.id" :value="mic.id">
                 {{ mic.name || mic.id }}{{ mic.is_default ? $t('tutoring.device.defaultSuffix') : '' }}
@@ -501,7 +501,7 @@ function formatDate(iso: string) {
             <select
               v-if="devices && devices.audio_outputs.length > 0"
               v-model="selectedAudioOutput"
-              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
             >
               <option v-for="spk in devices.audio_outputs" :key="spk.id" :value="spk.id">
                 {{ spk.name || spk.id }}{{ spk.is_default ? $t('tutoring.device.defaultSuffix') : '' }}
@@ -565,7 +565,7 @@ function formatDate(iso: string) {
               v-model="joinTicket"
               rows="3"
               :placeholder="$t('tutoring.join.ticketPlaceholder')"
-              class="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground font-mono placeholder-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+              class="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground font-mono placeholder-muted-foreground resize-none"
             />
           </div>
           <div>
@@ -575,7 +575,7 @@ function formatDate(iso: string) {
               v-model="joinTitle"
               type="text"
               :placeholder="$t('tutoring.join.labelPlaceholder')"
-              class="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              class="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted-foreground"
             />
           </div>
           <div>
@@ -585,7 +585,7 @@ function formatDate(iso: string) {
               v-model="joinDisplayName"
               type="text"
               :placeholder="$t('tutoring.join.namePlaceholder')"
-              class="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              class="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted-foreground"
             />
           </div>
         </div>
@@ -638,7 +638,7 @@ function formatDate(iso: string) {
             <select
               v-if="devices && devices.cameras.length > 0"
               v-model="selectedCamera"
-              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
             >
               <option v-for="cam in devices.cameras" :key="cam.index" :value="cam.index">
                 {{ cam.name }}
@@ -671,7 +671,7 @@ function formatDate(iso: string) {
             <select
               v-if="devices && devices.audio_inputs.length > 0"
               v-model="selectedMicInput"
-              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
             >
               <option v-for="mic in devices.audio_inputs" :key="mic.id" :value="mic.id">
                 {{ mic.name || mic.id }}{{ mic.is_default ? $t('tutoring.device.defaultSuffix') : '' }}
@@ -698,7 +698,7 @@ function formatDate(iso: string) {
             <select
               v-if="devices && devices.audio_outputs.length > 0"
               v-model="selectedAudioOutput"
-              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              class="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
             >
               <option v-for="spk in devices.audio_outputs" :key="spk.id" :value="spk.id">
                 {{ spk.name || spk.id }}{{ spk.is_default ? $t('tutoring.device.defaultSuffix') : '' }}

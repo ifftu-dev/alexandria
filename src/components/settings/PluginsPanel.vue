@@ -651,7 +651,7 @@ async function loadMySubmissions() {
             v-model="pluginQuery"
             type="text"
             :placeholder="$t('settings.plugins.searchPlaceholder')"
-            class="w-full rounded-lg border border-border bg-background py-2 ps-9 pe-8 text-sm text-foreground outline-none focus:border-primary"
+            class="w-full rounded-lg border border-border bg-background py-2 ps-9 pe-8 text-sm text-foreground"
           >
           <button
             v-if="pluginQuery"

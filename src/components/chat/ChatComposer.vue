@@ -187,12 +187,12 @@ defineExpose({ focus: () => input.value?.focus() })
 
 <template>
   <div class="composer" :class="{ 'composer--sheet': variant === 'sheet' }">
-    <div class="composer-box">
+    <div class="composer-box field-shell">
       <textarea
         ref="input"
         :value="chat.draft.value"
         rows="1"
-        class="composer-input"
+        class="composer-input field-bare"
         :placeholder="placeholder"
         :aria-label="placeholder"
         @input="chat.setDraft(($event.target as HTMLTextAreaElement).value)"
@@ -249,7 +249,7 @@ defineExpose({ focus: () => input.value?.focus() })
                 v-model="noteSearch"
                 type="search"
                 :placeholder="t('chat.context.searchNotes')"
-                class="w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                class="w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground"
               >
             </div>
             <button
@@ -407,8 +407,7 @@ defineExpose({ focus: () => input.value?.focus() })
 .composer { padding: 0.5rem 0.75rem 0.75rem; }
 .composer--sheet { padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px)); }
 .composer-box { border: 1px solid var(--app-border); background: var(--app-card); border-radius: 1.25rem; padding: 0.75rem 0.625rem 0.5rem 0.875rem; transition: border-color var(--duration-fast), box-shadow var(--duration-fast); }
-.composer-box:focus-within { border-color: color-mix(in srgb, var(--app-primary) 60%, var(--app-border)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 14%, transparent); }
-.composer-input { display: block; width: 100%; max-height: 12.5rem; resize: none; background: transparent; font-size: 0.875rem; line-height: 1.55; color: var(--app-foreground); outline: none; }
+.composer-input { display: block; width: 100%; max-height: 12.5rem; resize: none; background: transparent; font-size: 0.875rem; line-height: 1.55; color: var(--app-foreground); }
 .composer--sheet .composer-input { font-size: 0.9375rem; }
 .composer-input::placeholder { color: var(--app-muted-foreground); }
 .composer-tools { display: flex; align-items: center; gap: 0.375rem; margin-top: 0.625rem; }

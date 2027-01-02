@@ -109,7 +109,6 @@ defineExpose({ focus })
 .search-field { position: relative; display: flex; align-items: center; }
 .search-icon { position: absolute; inset-inline-start: 11px; width: 15px; height: 15px; color: var(--app-muted-foreground); pointer-events: none; }
 .search-field input { width: 100%; min-height: 44px; padding: 8px 36px; border: 1px solid var(--app-input); border-radius: 9px; background: var(--app-card); color: var(--app-foreground); font: inherit; font-size: 14px; min-width: 0; }
-.search-field input:focus-visible { outline: 3px solid var(--app-ring); outline-offset: 2px; }
 .search-key { position: absolute; inset-inline-end: 9px; min-width: 20px; padding: 1px 6px; border: 1px solid var(--app-border); border-radius: 5px; background: var(--app-muted); color: var(--app-muted-foreground); font: inherit; font-size: 11px; line-height: 1.5; text-align: center; pointer-events: none; }
 .search-popup { position: absolute; z-index: 5; inset-block-start: calc(100% + 6px); inset-inline: 0; max-height: min(60vh, 420px); overflow: auto; padding: 4px; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-card); box-shadow: 0 10px 28px color-mix(in srgb, var(--app-foreground) 14%, transparent); }
 .search-popup ul { list-style: none; margin: 0; padding: 0; }

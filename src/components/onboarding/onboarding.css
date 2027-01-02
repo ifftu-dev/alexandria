@@ -89,7 +89,6 @@
   font-size: 1rem;
   transition: border-color var(--duration-fast);
 }
-.onb-input:focus { outline: 2px solid var(--app-ring); outline-offset: 2px; }
 .onb-input[aria-invalid="true"] { border-color: var(--app-error); }
 .onb-note, .onb-err { min-height: 1.25rem; margin: 0.4375rem 0 0; font-size: 0.8125rem; line-height: 1.45; color: var(--app-muted-foreground); }
 .onb-err { color: var(--app-error); }

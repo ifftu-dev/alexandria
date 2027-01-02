@@ -294,7 +294,7 @@ function pct(v: number | null): string {
         :value="effectiveDefaultTab"
         :disabled="!childOverridesPref.available.value || childOverridesPref.saving.value"
         data-testid="child-default-tab-select"
-        class="min-h-9 rounded-lg border border-border bg-muted px-2.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
+        class="min-h-9 rounded-lg border border-border bg-muted px-2.5 py-1 text-xs text-foreground disabled:opacity-60"
         @change="setChildDefaultTab(($event.target as HTMLSelectElement).value as GuardianChildTab)"
       >
         <option v-for="tabKey in GUARDIAN_CHILD_TAB_VALUES" :key="tabKey" :value="tabKey">

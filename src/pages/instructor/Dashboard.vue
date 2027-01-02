@@ -221,7 +221,7 @@ function score(c: CourseOverview): string {
             :value="sortPref.value.value"
             :disabled="!sortPref.available.value || sortPref.saving.value"
             data-testid="instructor-sort-select"
-            class="w-full min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
+            class="w-full min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground disabled:opacity-60"
             @change="runPref('sort', () => sortPref.set(($event.target as HTMLSelectElement).value as InstructorDashboardSort))"
           >
             <option v-for="option in INSTRUCTOR_SORT_VALUES" :key="option" :value="option">
@@ -251,7 +251,7 @@ function score(c: CourseOverview): string {
             :value="densityPref.value.value"
             :disabled="!densityPref.available.value || densityPref.saving.value"
             data-testid="instructor-density-select"
-            class="w-full min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
+            class="w-full min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground disabled:opacity-60"
             @change="runPref('density', () => densityPref.set(($event.target as HTMLSelectElement).value as InstructorDashboardDensity))"
           >
             <option v-for="option in INSTRUCTOR_DENSITY_VALUES" :key="option" :value="option">

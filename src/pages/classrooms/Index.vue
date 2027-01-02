@@ -245,7 +245,7 @@ async function handleCreate() {
             spellcheck="false"
             autocapitalize="off"
             :placeholder="$t('classrooms.join.invitePlaceholder')"
-            class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-base sm:text-sm font-mono focus:outline-none focus:border-primary resize-none break-all"
+            class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-base sm:text-sm font-mono resize-none break-all"
           />
         </div>
         <div>
@@ -255,7 +255,7 @@ async function handleCreate() {
             v-model="joinForm.message"
             type="text"
             maxlength="500"
-            class="w-full min-h-10 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm focus:outline-none focus:border-primary"
+            class="w-full min-h-10 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm"
           />
         </div>
         <p v-if="joinError" role="alert" class="text-sm text-destructive">{{ joinError }}</p>
@@ -288,7 +288,7 @@ async function handleCreate() {
             v-model="form.name"
             type="text"
             :placeholder="$t('classrooms.create.namePlaceholder')"
-            class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-sm focus:outline-none focus:border-primary"
+            class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-sm"
           />
         </div>
 
@@ -298,7 +298,7 @@ async function handleCreate() {
             v-model="form.description"
             :placeholder="$t('classrooms.create.descriptionPlaceholder')"
             rows="3"
-            class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-sm focus:outline-none focus:border-primary resize-none"
+            class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-sm resize-none"
           />
         </div>
 
@@ -309,7 +309,7 @@ async function handleCreate() {
             type="text"
             placeholder="🏫"
             maxlength="4"
-            class="w-24 px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-sm focus:outline-none focus:border-primary"
+            class="w-24 px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-sm"
           />
         </div>
       </div>

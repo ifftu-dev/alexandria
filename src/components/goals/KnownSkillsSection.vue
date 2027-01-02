@@ -342,9 +342,9 @@ onBeforeUnmount(() => { docRequest++; profileGeneration++; removeLockListener() 
     </template>
 
     <template v-else>
-      <label class="ogs-search">
+      <label class="ogs-search field-shell">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z" /></svg>
-        <input
+        <input class="field-bare"
           v-model="skillQuery"
           type="search"
           :aria-label="young ? $t('onboarding.goals.skillSearchYoung') : $t('onboarding.goals.skillSearch')"

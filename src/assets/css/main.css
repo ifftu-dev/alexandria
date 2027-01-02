@@ -129,6 +129,11 @@
   /* Focus Ring — WCAG 2.1 AA */
   --focus-ring: 0 0 0 2px var(--app-background), 0 0 0 4px var(--app-ring);
 
+  /* A field being typed in is focused on every click, so it stays quiet: a
+     darker neutral edge and a faint halo. High contrast sets the strong ring. */
+  --field-focus-border: color-mix(in srgb, var(--app-foreground) 55%, var(--app-background));
+  --field-focus-shadow: 0 0 0 3px color-mix(in srgb, var(--app-foreground) 7%, transparent);
+
   /* Motion. useMotion reads these for script-driven effects and timers, so
      an animation and the timer that waits for it share one token. */
   --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
@@ -575,6 +580,8 @@
   --app-border: rgb(75, 85, 99);
   --app-muted-foreground: rgb(31, 41, 55);
   --focus-ring: 0 0 0 3px var(--app-background), 0 0 0 6px var(--app-ring);
+  --field-focus-border: var(--app-ring);
+  --field-focus-shadow: var(--focus-ring);
 }
 .dark[data-contrast="high"] {
   --app-border: #a3a3a3;
@@ -846,6 +853,21 @@ body > :not(#app) *,
   outline-offset: 3px;
   box-shadow: var(--focus-ring);
 }
+
+/* Fields, and boxes drawn around a field (`.field-shell`) whose own field has
+   no edge (`.field-bare`). One rule for the whole app: fields carry no focus
+   classes of their own. The clear outline shows in forced-colours mode. */
+:root :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'], [type='reset']), textarea, select):focus {
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--field-focus-shadow);
+}
+:root :is(input, textarea, select):focus:not(:is([aria-invalid='true'], .input-error, .input-success)),
+:root .field-shell:has(:is(input, textarea):focus) {
+  border-color: var(--field-focus-border);
+}
+:root .field-shell:has(:is(input, textarea):focus) { box-shadow: var(--field-focus-shadow); }
+:root .field-bare.field-bare.field-bare:focus { box-shadow: none; }
 
 /* Selection */
 ::selection {
@@ -1202,12 +1224,6 @@ select optgroup {
   color: var(--app-muted-foreground);
 }
 
-.input:focus {
-  border-color: var(--app-primary);
-  box-shadow: var(--focus-ring);
-  outline: none;
-}
-
 .input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1218,17 +1234,9 @@ select optgroup {
   background-color: color-mix(in srgb, var(--app-error) 5%, transparent);
 }
 
-.input-error:focus {
-  box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--app-error);
-}
-
 .input-success {
   border-color: var(--app-success);
   background-color: color-mix(in srgb, var(--app-success) 5%, transparent);
-}
-
-.input-success:focus {
-  box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--app-success);
 }
 
 /* Labels */

@@ -427,7 +427,7 @@ async function handleLeave() {
               :value="effectiveChannelType"
               :disabled="!overridesPref.available.value"
               data-testid="classroom-pref-channel-type"
-              class="w-full sm:w-64 min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
+              class="w-full sm:w-64 min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground disabled:opacity-60"
               @change="updateRoomOverride('channel-type', { default_channel_type: ($event.target as HTMLSelectElement).value as ClassroomChannelType })"
             >
               <option v-for="option in CLASSROOM_CHANNEL_TYPE_VALUES" :key="option" :value="option">
@@ -479,7 +479,7 @@ async function handleLeave() {
               type="text"
               maxlength="100"
               required
-              class="w-full min-h-10 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm focus:outline-none focus:border-primary"
+              class="w-full min-h-10 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm"
             />
           </div>
           <div>
@@ -489,7 +489,7 @@ async function handleLeave() {
               v-model="details.description"
               rows="3"
               maxlength="1000"
-              class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm focus:outline-none focus:border-primary resize-none"
+              class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm resize-none"
             />
           </div>
           <div>
@@ -499,7 +499,7 @@ async function handleLeave() {
               v-model="details.iconEmoji"
               type="text"
               maxlength="4"
-              class="w-24 min-h-10 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm focus:outline-none focus:border-primary"
+              class="w-24 min-h-10 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm"
             />
           </div>
           <div class="flex flex-wrap items-center gap-3">
