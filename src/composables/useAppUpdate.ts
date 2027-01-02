@@ -14,10 +14,11 @@ const { invoke } = useLocalApi()
  * The Rust side owns the entire check/download/verify/install pipeline via
  * `check_desktop_update` and `install_desktop_update` (requiring Tauri's
  * minisign signature and two detached SLH-DSA-SHA2-192s signatures, over the
- * downloaded bytes and over their version and platform, before calling install). This composable is the frontend
- * half: a silent check on launch that surfaces a banner when an update is
- * available, plus a manual "Check for updates" control in Settings. Nothing
- * downloads or installs without the user asking.
+ * downloaded bytes and over their version and platform, before calling
+ * install). This composable is the frontend half: a silent check on launch
+ * that surfaces a banner when an update is available, plus a manual "Check for
+ * updates" control in Settings. Nothing downloads or installs without the user
+ * asking.
  *
  * Guarded so it is inert outside a desktop Tauri runtime — the browser dev
  * server and mobile builds (which update through their app stores) never call
