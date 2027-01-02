@@ -5,6 +5,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { AppButton, AppSpinner } from '@/components/ui'
+import SharedPassages from '@/components/course/SharedPassages.vue'
 import { creditLine } from '@/utils/credits'
 import { timeAgo } from '@/utils/timeAgo'
 import type { CourseMatches, Element, LessonMatch, SourceUse } from '@/types'
@@ -98,13 +99,7 @@ defineExpose({ check, open })
         data-open-match
       >
         <h4 class="break-words text-sm font-semibold">{{ $t('credits.matches.uncredited', { lesson: match.lesson_title }, match.total) }}</h4>
-        <div v-for="(passage, index) in match.passages" :key="index" class="mt-3 grid gap-3 sm:grid-cols-2 sm:gap-4">
-          <div v-for="side in (['ours', 'theirs'] as const)" :key="side" class="min-w-0">
-            <p v-if="!index" class="mb-1 break-words text-xs font-medium text-muted-foreground">{{ side === 'ours' ? $t('credits.matches.yours') : creditLine(match.credit, $t) }}</p>
-            <p class="break-words text-sm leading-6" dir="auto"><span class="text-muted-foreground">{{ passage[side].before }}</span><mark class="match">{{ passage[side].passage }}</mark><span class="text-muted-foreground">{{ passage[side].after }}</span></p>
-          </div>
-        </div>
-        <p v-if="match.total > match.passages.length" class="mt-2 text-xs text-muted-foreground">{{ $t('credits.matches.morePassages', { count: match.total - match.passages.length }, match.total - match.passages.length) }}</p>
+        <SharedPassages :passages="match.passages" :total="match.total" :ours="$t('credits.matches.yours')" :theirs="creditLine(match.credit, $t)" />
         <div class="mt-4 flex flex-wrap gap-2">
           <AppButton size="sm" :loading="saving === match" :disabled="saving !== null" @click="credit(match, match.credit.use)">{{ $t('credits.add') }}</AppButton>
           <AppButton size="sm" variant="outline" :disabled="saving !== null" @click="credit(match, 'permission')">{{ $t('credits.matches.permission') }}</AppButton>
@@ -127,13 +122,3 @@ defineExpose({ check, open })
     </template>
   </section>
 </template>
-
-<style scoped>
-.match {
-  padding-block: 0.1em;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--app-primary) 20%, transparent);
-  color: inherit;
-  box-decoration-break: clone;
-}
-</style>

@@ -160,6 +160,8 @@ export const TAURI_COMMANDS = [
   "course_note_update",
   "course_notes_list",
   "course_notes_list_all",
+  "course_overlap",
+  "course_overlap_passages",
   "course_required_plugins",
   "course_staff_get_list",
   "course_staff_list_my_courses",

@@ -207,6 +207,12 @@ export interface LessonSource {
 /** A shared passage as written, with a little of the text around it. */
 export interface MatchExcerpt { before: string, passage: string, after: string }
 
+/** One passage as each lesson has it. Mirrors `overlap::compare::SharedPassage`. */
+export interface SharedPassage {
+  ours: MatchExcerpt
+  theirs: MatchExcerpt
+}
+
 /** Two lessons that share passages. Mirrors `overlap::compare::LessonMatch`. */
 export interface LessonMatch {
   lesson_id: string
@@ -216,7 +222,7 @@ export interface LessonMatch {
   /** The credit that would cover it. */
   credit: LessonSource
   credited: boolean
-  passages: { ours: MatchExcerpt, theirs: MatchExcerpt }[]
+  passages: SharedPassage[]
   /** All of them, with those not shown. */
   total: number
   letters: number
@@ -231,6 +237,16 @@ export interface CourseMatches {
   waiting: number
   /** Uncredited first, then the longest. */
   matches: LessonMatch[]
+}
+
+/** A course most of this one's text is also in, uncredited. Mirrors `overlap::arrival::CourseOverlap`. */
+export interface CourseOverlap {
+  other_id: string
+  other_title: string
+  other_author: string | null
+  /** When this device first saw each, in Unix seconds. */
+  first_seen: number
+  other_first_seen: number
 }
 
 /** One lesson as the reuse dialog lists it. Mirrors `commands::reuse::ReusableLesson`. */

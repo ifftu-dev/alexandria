@@ -26,6 +26,7 @@ export const NOTIFICATION_KINDS = [
   "interview_feedback_sent",
   "interview_feedback_overdue",
   "council_report",
+  "course_match",
   "generic",
 ] as const
 

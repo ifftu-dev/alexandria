@@ -17,6 +17,7 @@ import EnrollPluginDialog, {
   type PluginProgress,
 } from '@/components/course/EnrollPluginDialog.vue'
 import CourseCopyingNote from '@/components/course/CourseCopyingNote.vue'
+import CourseMatchNote from '@/components/course/CourseMatchNote.vue'
 import CourseCreditsCard from '@/components/course/CourseCreditsCard.vue'
 import LeaveCourseDialog from '@/components/course/LeaveCourseDialog.vue'
 import { useNetwork } from '@/composables/useNetwork'
@@ -710,6 +711,11 @@ function elementTypeLabel(elementType: string): string {
         {{ enrollmentError.includes('course.stopped_by_council') ? $t('governance.courseRuling.closed') : enrollmentError }}
       </p>
       <CourseCopyingNote v-if="copying?.ruling" :ruling="copying.ruling" />
+      <CourseMatchNote
+        v-if="course.status === 'published'" :key="`${course.id} ${route.query.compare ?? ''}`"
+        :course-id="course.id" :course-title="course.title" :quiet="!!copying?.ruling"
+        :compare-with="typeof route.query.compare === 'string' ? route.query.compare : undefined"
+      />
 
       <!-- Mobile Compact Metadata Strip (keeps Course Content above the fold) -->
       <section class="flex flex-wrap items-center gap-1.5 md:hidden" :aria-label="$t('courses.detail.details')">

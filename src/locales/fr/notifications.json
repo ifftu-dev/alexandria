@@ -101,6 +101,10 @@
       "title": "Signalement de copie",
       "body": "Un signalement sur le contenu d’un cours demande votre attention."
     },
+    "course_match": {
+      "title": "Un cours correspond au vôtre",
+      "body": "Un autre cours contient des passages qui sont aussi dans le vôtre. Ouvrez-le pour les comparer."
+    },
     "generic": {
       "title": "Nouvelle activité",
       "body": "Ouvrez Alexandria pour consulter la mise à jour."

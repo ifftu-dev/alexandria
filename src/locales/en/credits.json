@@ -115,5 +115,17 @@
     "credited": "Credited",
     "note": "You can publish with matches. Only written lessons are compared.",
     "confirm": "{count} match with another course has no credit yet. | {count} matches with other courses have no credit yet."
+  },
+  "overlap": {
+    "title": "Most of this text is also in another course",
+    "bodyBy": "{course} by {author}. This course gives no credit for it. We don't know who wrote it first.",
+    "body": "{course}. This course gives no credit for it. We don't know who wrote it first.",
+    "firstSeen": "First seen on this device: {other} on {otherDate}, this course on {date}.",
+    "compare": "Compare the passages",
+    "passages": "Matching passages",
+    "neutral": "A match is not proof of copying.",
+    "comparing": "Comparing the two courses…",
+    "none": "These courses share no passages now.",
+    "failed": "The comparison did not finish. Try again when you are online."
   }
 }

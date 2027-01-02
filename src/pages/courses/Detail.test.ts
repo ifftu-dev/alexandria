@@ -11,7 +11,7 @@ vi.mock('@/composables/useSkillAtlas', () => ({ useSkillAtlas: () => ({
     { skill: { id: 'skill-sql', name: 'Parameterized SQL', bloom_level: 'apply' }, status: 'ready' },
   ] } },
 }) }))
-vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 'course-1' } }), useRouter: () => ({ push: mocks.push }) }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 'course-1' }, query: {} }), useRouter: () => ({ push: mocks.push }) }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@/composables/useProfiles', () => ({ useProfiles: () => ({ stakeAddress: { value: 'author' } }), onProfileLocked: vi.fn() }))

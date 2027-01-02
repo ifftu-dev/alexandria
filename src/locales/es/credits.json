@@ -115,5 +115,17 @@
     "credited": "Con crédito",
     "note": "Puedes publicar aunque haya coincidencias. Solo se comparan las lecciones escritas.",
     "confirm": "{count} coincidencia con otro curso aún no tiene crédito. | {count} coincidencias con otros cursos aún no tienen crédito."
+  },
+  "overlap": {
+    "title": "La mayor parte de este texto también está en otro curso",
+    "bodyBy": "{course}, de {author}. Este curso no le da crédito. No sabemos quién lo escribió primero.",
+    "body": "{course}. Este curso no le da crédito. No sabemos quién lo escribió primero.",
+    "firstSeen": "Visto por primera vez en este dispositivo: {other} el {otherDate}, este curso el {date}.",
+    "compare": "Comparar los fragmentos",
+    "passages": "Fragmentos que coinciden",
+    "neutral": "Una coincidencia no es prueba de copia.",
+    "comparing": "Comparando los dos cursos…",
+    "none": "Estos cursos ya no comparten fragmentos.",
+    "failed": "La comparación no ha terminado. Inténtalo de nuevo cuando tengas conexión."
   }
 }

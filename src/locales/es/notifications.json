@@ -101,6 +101,10 @@
       "title": "Informe de copia",
       "body": "Un informe sobre el contenido de un curso requiere tu atención."
     },
+    "course_match": {
+      "title": "Un curso coincide con el tuyo",
+      "body": "Otro curso tiene fragmentos que también están en el tuyo. Ábrelo para compararlos."
+    },
     "generic": {
       "title": "Nueva actividad",
       "body": "Abre Alexandria para ver la actualización."

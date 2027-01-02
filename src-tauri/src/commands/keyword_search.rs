@@ -1,6 +1,7 @@
 use crate::council::effects::stopped_courses;
 use crate::db::executor::DatabaseWorkload;
 use crate::keyword_search::{search, KeywordHit};
+use crate::overlap::arrival::later_matches;
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
 
@@ -18,16 +19,18 @@ pub async fn keyword_search(
             move |db| {
                 let mut hits = search(db.conn(), &query).map_err(|err| err.to_string())?;
                 let stopped = stopped_courses(db.conn()).map_err(|err| err.to_string())?;
-                hits.retain(|hit| !is_stopped(&stopped, hit));
+                hits.retain(|hit| !is_one_of(&stopped, hit));
+                let later = later_matches(db.conn()).map_err(|err| err.to_string())?;
+                hits.sort_by_key(|hit| is_one_of(&later, hit));
                 Ok(hits)
             },
         )
         .await
 }
 
-/// Whether a followed council keeps this hit out of search.
-pub(super) fn is_stopped(stopped: &std::collections::BTreeSet<String>, hit: &KeywordHit) -> bool {
-    matches!(hit.kind.as_str(), "course" | "catalog") && stopped.contains(&hit.id)
+/// Whether this hit is one of `courses`.
+pub(super) fn is_one_of(courses: &std::collections::BTreeSet<String>, hit: &KeywordHit) -> bool {
+    matches!(hit.kind.as_str(), "course" | "catalog") && courses.contains(&hit.id)
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 import { councilBackend } from './councilBackend'
-import type { DiscussionItem, PersonRef, SubjectFieldInfo } from '@/types'
+import type { CourseOverlap, DiscussionItem, LessonMatch, PersonRef, SubjectFieldInfo } from '@/types'
 
 // Discussions for the shell fixture, plus the councils of `councilBackend`.
 // `community=filled` gives a full discussion feed, `community=empty` gives
@@ -56,10 +56,26 @@ const comments: DiscussionItem[] = [
   item('m1', 't-merge', 't-merge', 'cs', people.mei, 20, 'Nice summary. The recurrence diagram helps.', 2),
 ]
 
+/** `?overlap=1`: most of Graph search is also in another course. `failed`: the passages cannot be read. */
+function overlapOf(command: string, courseId: string): CourseOverlap | LessonMatch[] | null {
+  const kind = new URLSearchParams(location.search).get('overlap')
+  if (command === 'course_overlap') return kind && courseId === 'course-graphs'
+    ? { other_id: 'course-beginners', other_title: 'Graphs for beginners', other_author: 'Sana Malik', first_seen: Date.UTC(2026, 11, 28, 12) / 1000, other_first_seen: Date.UTC(2026, 10, 12, 12) / 1000 }
+    : null
+  if (kind === 'failed') throw new Error('matches_unavailable')
+  const passage = 'Breadth-first search visits every vertex one step away before any vertex two steps away. A queue keeps the order: the vertex that has waited longest is always the next to leave.'
+  return [{
+    lesson_id: 'lesson-bfs', lesson_title: 'Breadth-first search', course_id: 'course-beginners', course_title: 'Graphs for beginners',
+    credit: { kind: 'course', title: 'Visiting a graph', authors: 'Sana Malik', licence: 'cc-by', use: 'quoted', ref: { course_id: 'course-beginners', course_title: 'Graphs for beginners', document: 'cd'.repeat(32), lesson_id: 'lesson-visit' } },
+    credited: false, passages: [{ ours: { before: '', passage, after: ' Mark each vertex as you add it.' }, theirs: { before: 'In one line: ', passage, after: '' } }], total: 2, letters: 148,
+  }]
+}
+
 export function withCommunity(base: Invoke, feed: string | null, viewer: string | null, reports = false): Invoke {
   const council = councilBackend((viewer ?? 'member') as Parameters<typeof councilBackend>[0], reports)
   return async (command, args) => {
     if (command.startsWith('council_')) return council(command, args)
+    if (command.startsWith('course_overlap')) return overlapOf(command, String(args?.courseId))
     if (!feed) return base(command, args)
     switch (command) {
       case 'list_subject_fields': return structuredClone(fields)

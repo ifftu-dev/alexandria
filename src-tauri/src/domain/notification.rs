@@ -50,6 +50,8 @@ vocabulary! {
         /// A copying report before a council needs an answer from this person,
         /// or was decided.
         CouncilReport => "council_report",
+        /// Another course shares passages with one of this author's.
+        CourseMatch => "course_match",
         /// The fallback for a stored kind this build does not know.
         Generic => "generic",
     }

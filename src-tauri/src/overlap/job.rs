@@ -70,6 +70,11 @@ pub(crate) async fn start(state: &ProfileState<'_, AppState>) {
             let _run = run;
             if let Err(error) = index_waiting(&db, &node, resolver.as_ref()).await {
                 log::debug!("course fingerprints stopped: {error}");
+                return;
+            }
+            if let Err(error) = super::arrival::compare_waiting(&db, &node, resolver.as_ref()).await
+            {
+                log::debug!("course comparison stopped: {error}");
             }
         })
         .await;

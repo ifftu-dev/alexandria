@@ -7,6 +7,7 @@ use futures::stream::{self, StreamExt};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
+use super::course::CourseFingerprint;
 use super::index::{self, LessonBody};
 use super::{covered, job, passages, Passage, Span, Text};
 use crate::content_store::node::ContentNode;
@@ -77,14 +78,20 @@ pub struct Excerpt {
 }
 
 /// A lesson of the author's course.
-struct OurLesson {
+pub(super) struct OurLesson {
     title: String,
     sources: Vec<LessonSource>,
 }
 
+impl OurLesson {
+    pub(super) fn credits(&self, wanted: &LessonSource) -> bool {
+        self.sources.iter().any(|source| covers(source, wanted))
+    }
+}
+
 /// Another course, as far as a match names it.
-struct TheirCourse {
-    id: String,
+pub(super) struct TheirCourse {
+    pub(super) id: String,
     title: String,
     author: Option<String>,
     licence: Option<Licence>,
@@ -121,13 +128,9 @@ pub async fn course_matches(
             read_course(db.conn(), &id).map_err(|e| e.to_string())
         })
         .await?;
-    let mut texts = Vec::with_capacity(bodies.len());
-    for (lesson, body) in &bodies {
-        let text = job::lesson_text(node, resolver, body)
-            .await
-            .ok_or("matches_unavailable: a lesson of this course is not on this device")?;
-        texts.push((lesson.clone(), text));
-    }
+    let texts = texts_of(node, resolver, &bodies)
+        .await
+        .ok_or("matches_unavailable: a lesson of this course is not on this device")?;
     let print = job::fingerprint_of(texts.clone()).await.unwrap_or_default();
 
     let for_index = print.clone();
@@ -137,92 +140,180 @@ pub async fn course_matches(
         })
         .await?;
     for their in others {
-        let their_print = match job::own(node, &their.lessons).await {
-            Some(print) => Some(print),
-            None => job::published(resolver, their.fingerprint_cid.as_deref()).await,
-        };
-        let Some(their_print) = their_print else {
+        let Some(shared) = shared_with(node, resolver, &texts, &print, &their).await? else {
             found.waiting += 1;
             continue;
         };
-        let mut pairs = print.pairs(&their_print);
-        pairs.truncate(MAX_PAIRS);
-
-        let needed: Vec<(String, LessonBody)> = their
-            .lessons
-            .iter()
-            .filter(|(id, _)| pairs.iter().any(|pair| pair.theirs == *id))
-            .cloned()
-            .collect();
-        let wanted = needed.len();
-        let mut fetches = Vec::with_capacity(wanted);
-        for (id, body) in needed {
-            fetches.push(named_text(node, resolver, id, body));
-        }
-        let read: Vec<Option<(String, String)>> = stream::iter(fetches)
-            .buffer_unordered(PARALLEL_FETCHES)
-            .collect()
-            .await;
-        let their_texts: HashMap<String, String> = read.into_iter().flatten().collect();
-        if their_texts.len() < wanted {
-            found.waiting += 1;
-        }
-
-        let our_texts: HashMap<String, String> = texts
-            .iter()
-            .filter(|(id, _)| pairs.iter().any(|pair| pair.ours == *id))
-            .cloned()
-            .collect();
-        let matched = tokio::task::spawn_blocking(move || {
-            let read = |texts: HashMap<String, String>| -> HashMap<String, Lesson> {
-                let lessons = texts.into_iter();
-                lessons.map(|(id, text)| (id, Lesson::new(&text))).collect()
-            };
-            let (our_texts, their_texts) = (read(our_texts), read(their_texts));
-            let mut matched = Vec::new();
-            for pair in pairs {
-                let (Some(a), Some(b)) = (our_texts.get(&pair.ours), their_texts.get(&pair.theirs))
-                else {
-                    continue;
-                };
-                let shared = passages(&a.text, &b.text);
-                if !shared.is_empty() {
-                    let most = covered(&a.text, &shared) > 0.5;
-                    matched.push((
-                        pair.ours,
-                        pair.theirs,
-                        most,
-                        excerpts(a, b, &shared),
-                        shared,
-                    ));
-                }
-            }
-            matched
-        })
-        .await
-        .map_err(|e| e.to_string())?;
-        for (our_id, their_id, most, shown, shared) in matched {
-            let Some(lesson) = ours.get(&our_id) else {
-                continue;
-            };
-            let credit = their.credit(&their_id, most);
-            found.matches.push(LessonMatch {
-                credited: lesson.sources.iter().any(|source| covers(source, &credit)),
-                lesson_id: our_id,
-                lesson_title: lesson.title.clone(),
-                course_id: their.id.clone(),
-                course_title: their.title.clone(),
-                credit,
-                passages: shown,
-                total: shared.len() as u32,
-                letters: shared.iter().map(|passage| passage.letters).sum(),
-            });
-        }
+        found.waiting += u32::from(shared.partial);
+        found.matches.extend(named(shared.pairs, &ours, &their));
     }
     found
         .matches
         .sort_by_key(|m| (m.credited, std::cmp::Reverse(m.letters)));
     Ok(found)
+}
+
+/// Two lessons and what they share.
+pub(super) struct SharedPair {
+    pub ours: String,
+    pub theirs: String,
+    /// Whether it is most of our lesson.
+    most: bool,
+    shown: Vec<SharedPassage>,
+    pub total: u32,
+    pub letters: u32,
+}
+
+pub(super) struct Shared {
+    pub pairs: Vec<SharedPair>,
+    /// Some of their lessons could not be read.
+    pub partial: bool,
+    /// Letters in all of their lessons.
+    pub their_letters: u64,
+}
+
+/// What `texts` share with another course. `None` when nothing of it can be
+/// read.
+pub(super) async fn shared_with(
+    node: &ContentNode,
+    resolver: Option<&ContentResolver>,
+    texts: &[(String, String)],
+    print: &CourseFingerprint,
+    their: &TheirCourse,
+) -> Result<Option<Shared>, String> {
+    let their_print = match job::own(node, &their.lessons).await {
+        Some(print) => Some(print),
+        None => job::published(resolver, their.fingerprint_cid.as_deref()).await,
+    };
+    let Some(their_print) = their_print else {
+        return Ok(None);
+    };
+    let mut pairs = print.pairs(&their_print);
+    pairs.truncate(MAX_PAIRS);
+
+    let needed: Vec<(String, LessonBody)> = their
+        .lessons
+        .iter()
+        .filter(|(id, _)| pairs.iter().any(|pair| pair.theirs == *id))
+        .cloned()
+        .collect();
+    let wanted = needed.len();
+    let mut fetches = Vec::with_capacity(wanted);
+    for (id, body) in needed {
+        fetches.push(named_text(node, resolver, id, body));
+    }
+    let read: Vec<Option<(String, String)>> = stream::iter(fetches)
+        .buffer_unordered(PARALLEL_FETCHES)
+        .collect()
+        .await;
+    let their_texts: HashMap<String, String> = read.into_iter().flatten().collect();
+    let partial = their_texts.len() < wanted;
+    let our_texts: HashMap<String, String> = texts
+        .iter()
+        .filter(|(id, _)| pairs.iter().any(|pair| pair.ours == *id))
+        .cloned()
+        .collect();
+    let pairs = tokio::task::spawn_blocking(move || {
+        let read = |texts: HashMap<String, String>| -> HashMap<String, Lesson> {
+            let lessons = texts.into_iter();
+            lessons.map(|(id, text)| (id, Lesson::new(&text))).collect()
+        };
+        let (our_texts, their_texts) = (read(our_texts), read(their_texts));
+        let mut matched = Vec::new();
+        for pair in pairs {
+            let (Some(a), Some(b)) = (our_texts.get(&pair.ours), their_texts.get(&pair.theirs))
+            else {
+                continue;
+            };
+            let shared = passages(&a.text, &b.text);
+            if !shared.is_empty() {
+                matched.push(SharedPair {
+                    ours: pair.ours,
+                    theirs: pair.theirs,
+                    most: covered(&a.text, &shared) > 0.5,
+                    shown: excerpts(a, b, &shared),
+                    total: shared.len() as u32,
+                    letters: shared.iter().map(|passage| passage.letters).sum(),
+                });
+            }
+        }
+        matched
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(Some(Shared {
+        pairs,
+        partial,
+        their_letters: their_print.letters(),
+    }))
+}
+
+fn named(
+    pairs: Vec<SharedPair>,
+    ours: &HashMap<String, OurLesson>,
+    their: &TheirCourse,
+) -> Vec<LessonMatch> {
+    let named = pairs.into_iter().filter_map(|pair| {
+        let lesson = ours.get(&pair.ours)?;
+        let credit = their.credit(&pair.theirs, pair.most);
+        Some(LessonMatch {
+            credited: lesson.credits(&credit),
+            lesson_id: pair.ours,
+            lesson_title: lesson.title.clone(),
+            course_id: their.id.clone(),
+            course_title: their.title.clone(),
+            credit,
+            passages: pair.shown,
+            total: pair.total,
+            letters: pair.letters,
+        })
+    });
+    named.collect()
+}
+
+/// The passages two courses share, for a reader who wants to compare them.
+pub async fn between(
+    db: &impl PackageDb,
+    node: &ContentNode,
+    resolver: Option<&ContentResolver>,
+    course_id: String,
+    other_id: String,
+) -> Result<Vec<LessonMatch>, String> {
+    let (bodies, ours, their) = db
+        .run("matches.between", move |db| {
+            let read = || -> rusqlite::Result<_> {
+                let (bodies, ours) = read_course(db.conn(), &course_id)?;
+                Ok((bodies, ours, their_course(db.conn(), other_id)?))
+            };
+            read().map_err(|e| e.to_string())
+        })
+        .await?;
+    let their = their.ok_or("matches_unavailable: the other course is not on this device")?;
+    let texts = texts_of(node, resolver, &bodies)
+        .await
+        .ok_or("matches_unavailable: a lesson of this course is not on this device")?;
+    let print = job::fingerprint_of(texts.clone()).await.unwrap_or_default();
+    let shared = shared_with(node, resolver, &texts, &print, &their)
+        .await?
+        .ok_or("matches_unavailable: the other course could not be read")?;
+    let mut matches = named(shared.pairs, &ours, &their);
+    matches.sort_by_key(|m| std::cmp::Reverse(m.letters));
+    Ok(matches)
+}
+
+pub(super) async fn texts_of(
+    node: &ContentNode,
+    resolver: Option<&ContentResolver>,
+    bodies: &[(String, LessonBody)],
+) -> Option<Vec<(String, String)>> {
+    let mut texts = Vec::with_capacity(bodies.len());
+    for (lesson, body) in bodies {
+        texts.push((
+            lesson.clone(),
+            job::lesson_text(node, resolver, body).await?,
+        ));
+    }
+    Some(texts)
 }
 
 async fn named_text(
@@ -234,9 +325,9 @@ async fn named_text(
     Some((id, job::lesson_text(node, resolver, &body).await?))
 }
 
-type Bodies = Vec<(String, LessonBody)>;
+pub(super) type Bodies = Vec<(String, LessonBody)>;
 
-fn read_course(
+pub(super) fn read_course(
     conn: &Connection,
     course_id: &str,
 ) -> rusqlite::Result<(Bodies, HashMap<String, OurLesson>)> {
@@ -272,10 +363,10 @@ fn people(conn: &Connection, course_id: &str) -> rusqlite::Result<BTreeSet<Strin
 
 /// How far the comparison reaches, and the courses likely to match. Work of
 /// the same author, or of their co-authors, is never a match.
-fn look_up(
+pub(super) fn look_up(
     conn: &Connection,
     course_id: &str,
-    print: &super::course::CourseFingerprint,
+    print: &CourseFingerprint,
 ) -> rusqlite::Result<(CourseMatches, Vec<TheirCourse>)> {
     let ours = people(conn, course_id)?;
     let known: Vec<(String, bool, Option<i64>)> = conn
@@ -319,7 +410,7 @@ fn look_up(
     Ok((found, courses))
 }
 
-fn their_course(conn: &Connection, id: String) -> rusqlite::Result<Option<TheirCourse>> {
+pub(super) fn their_course(conn: &Connection, id: String) -> rusqlite::Result<Option<TheirCourse>> {
     let course = conn
         .query_row(
             "SELECT title, author_name, licence, content_cid, fingerprint_cid
@@ -358,7 +449,7 @@ fn their_course(conn: &Connection, id: String) -> rusqlite::Result<Option<TheirC
 impl TheirCourse {
     /// The credit for one of its lessons: adapted when it is most of the
     /// author's lesson, otherwise quoted.
-    fn credit(&self, lesson_id: &str, most: bool) -> LessonSource {
+    pub(super) fn credit(&self, lesson_id: &str, most: bool) -> LessonSource {
         LessonSource {
             kind: SourceKind::Course,
             title: self
@@ -458,21 +549,21 @@ fn tail(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::db::Database;
     use std::sync::Mutex;
 
     const SHARED: &str = "Breadth-first search visits every vertex one step away before any vertex two steps away. A queue keeps the order: the vertex that has waited longest is always the next to leave.";
 
-    struct World {
-        db: Mutex<Option<Database>>,
-        node: ContentNode,
+    pub(in crate::overlap) struct World {
+        pub db: Mutex<Option<Database>>,
+        pub node: ContentNode,
         _folder: tempfile::TempDir,
     }
 
     impl World {
-        async fn new() -> Self {
+        pub async fn new() -> Self {
             let folder = tempfile::tempdir().unwrap();
             let node = ContentNode::new(folder.path());
             node.start_on_loopback_for_test().await.unwrap();
@@ -486,12 +577,12 @@ mod tests {
             }
         }
 
-        fn sql<P: rusqlite::Params>(&self, sql: &str, params: P) {
+        pub fn sql<P: rusqlite::Params>(&self, sql: &str, params: P) {
             let db = self.db.lock().unwrap();
             db.as_ref().unwrap().conn().execute(sql, params).unwrap();
         }
 
-        fn course(&self, id: &str, author: &str, status: &str, lesson: &str) {
+        pub fn course(&self, id: &str, author: &str, status: &str, lesson: &str) {
             self.sql(
                 "INSERT INTO courses (id, title, author_address, author_name, content_cid, status, licence)
                  VALUES (?1, 'Course ' || ?1, ?2, 'Name of ' || ?2, ?4, ?3, 'cc-by')",
@@ -518,7 +609,7 @@ mod tests {
         }
     }
 
-    fn lesson(around: &str) -> String {
+    pub(in crate::overlap) fn lesson(around: &str) -> String {
         format!("<p>{around} starts here.</p><p>In short: {SHARED} {around} ends here.</p>")
     }
 
