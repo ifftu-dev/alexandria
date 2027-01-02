@@ -9,7 +9,7 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 98 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Schema**: 99 migrations from a baseline, family `alexandria.profile`, epoch 1.
 **Objects**: 235 tables, 168 indexes, 3 views, 33 triggers.
 
 ---
@@ -121,6 +121,7 @@ and requires a database's history to be an exact prefix of this list:
 96. `application_guardian_approval`
 97. `course_credit`
 98. `course_overlap`
+99. `course_overlap_whole`
 
 A database is stamped with its schema family before any normal query runs:
 

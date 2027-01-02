@@ -95,5 +95,25 @@
       "kind": "This kind of lesson cannot be copied."
     }
   },
-  "listSeparator": ", "
+  "listSeparator": ", ",
+  "matches": {
+    "heading": "Matches with other courses",
+    "compared": "Compared with Alexandria courses only: {count} on this device, updated {when}. | Compared with Alexandria courses only: {count} on this device, updated {when}.",
+    "nothingYet": "There are no other courses on this device to compare with yet.",
+    "waiting": "{count} more course could not be read yet. | {count} more courses could not be read yet.",
+    "again": "Check again",
+    "checking": "Comparing with other courses…",
+    "failed": "The comparison did not finish. Check again, or publish without it.",
+    "none": "No matching passages found.",
+    "uncredited": "“{lesson}” has no credit for this passage | “{lesson}” has no credit for these passages",
+    "yours": "Your lesson",
+    "permission": "I have permission",
+    "edit": "Edit my lesson",
+    "morePassages": "And {count} more passage. | And {count} more passages.",
+    "showAll": "Show all {count}",
+    "matches": "{lesson} matches {source}",
+    "credited": "Credited",
+    "note": "You can publish with matches. Only written lessons are compared.",
+    "confirm": "{count} match with another course has no credit yet. | {count} matches with other courses have no credit yet."
+  }
 }

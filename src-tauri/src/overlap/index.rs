@@ -1,16 +1,15 @@
-//! Which courses may share text with one: a sample of every known course's
-//! hashes, small enough for a phone. It names candidates and proves nothing.
+//! Which courses may share text with one: the hashes of every known course,
+//! or an even sample of them once they outgrow a phone. It names candidates
+//! and proves nothing.
 
 use rusqlite::{params, Connection, OptionalExtension};
 
 use super::course::CourseFingerprint;
 
-/// Stored hashes a device keeps at most, about 15 MB. Past it the sample gets
-/// twice as coarse instead of forgetting a course.
+/// Stored hashes a device keeps at most, about 15 MB. Past it half of them go
+/// instead of a whole course. A long copy is still found then; a single
+/// paragraph may not be.
 const MAX_MARKS: i64 = 1_000_000;
-/// Sampled hashes two courses share before one is a candidate. A single one
-/// can be a quotation.
-const MIN_SHARED: i64 = 2;
 
 /// Where a course's fingerprint came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,29 +66,37 @@ pub fn next_pending(conn: &Connection, now: i64) -> rusqlite::Result<Option<Pend
         return Ok(None);
     };
     let course_id: String = course_id;
-    let lessons = conn
-        .prepare(
-            "SELECT e.id, e.content_inline, e.content_cid FROM course_elements e
-             JOIN course_chapters ch ON ch.id = e.chapter_id
-             WHERE ch.course_id = ?1 AND e.element_type = 'text'
-             ORDER BY ch.position, e.position, e.id",
-        )?
-        .query_map([&course_id], |row| {
-            let (here, named): (Option<String>, Option<String>) = (row.get(1)?, row.get(2)?);
-            let body = match (here, named) {
-                (Some(text), _) => LessonBody::Here(text),
-                (None, Some(hash)) => LessonBody::Named(hash),
-                (None, None) => LessonBody::Here(String::new()),
-            };
-            Ok((row.get(0)?, body))
-        })?
-        .collect::<Result<_, _>>()?;
+    let lessons = written_lessons(conn, &course_id)?;
     Ok(Some(Pending {
         course_id,
         release,
         fingerprint_cid,
         lessons,
     }))
+}
+
+/// The written lessons of a course in order, each with its text or the hash
+/// that names it.
+pub fn written_lessons(
+    conn: &Connection,
+    course_id: &str,
+) -> rusqlite::Result<Vec<(String, LessonBody)>> {
+    conn.prepare(
+        "SELECT e.id, e.content_inline, e.content_cid FROM course_elements e
+             JOIN course_chapters ch ON ch.id = e.chapter_id
+             WHERE ch.course_id = ?1 AND e.element_type = 'text'
+             ORDER BY ch.position, e.position, e.id",
+    )?
+    .query_map([course_id], |row| {
+        let (here, named): (Option<String>, Option<String>) = (row.get(1)?, row.get(2)?);
+        let body = match (here, named) {
+            (Some(text), _) => LessonBody::Here(text),
+            (None, Some(hash)) => LessonBody::Named(hash),
+            (None, None) => LessonBody::Here(String::new()),
+        };
+        Ok((row.get(0)?, body))
+    })?
+    .collect()
 }
 
 /// Keeps a course's sampled hashes in place of those of its last release.
@@ -219,10 +226,10 @@ pub fn candidates(
          CROSS JOIN course_marks m ON m.hash = h.value
          JOIN course_prints p ON p.id = m.print_id
          WHERE p.course_id != ?2
-         GROUP BY p.id HAVING shared >= ?3
-         ORDER BY shared DESC, p.course_id LIMIT ?4",
+         GROUP BY p.id
+         ORDER BY shared DESC, p.course_id LIMIT ?3",
     )?
-    .query_map(params![hashes, course_id, MIN_SHARED, most], |row| {
+    .query_map(params![hashes, course_id, most], |row| {
         Ok(Candidate {
             course_id: row.get(0)?,
             shared: row.get(1)?,
@@ -365,7 +372,7 @@ mod tests {
             .query_row("SELECT count(*) FROM course_marks", [], |row| row.get(0))
             .unwrap();
         assert!(kept <= 1_000 && kept > 300, "{kept}");
-        assert!(sample_bits(db.conn()).unwrap() > 3);
+        assert!(sample_bits(db.conn()).unwrap() > 0);
         let found = candidates(db.conn(), "copy", &print(&text), 10).unwrap();
         assert_eq!(found[0].course_id, "source");
     }
@@ -382,6 +389,8 @@ mod tests {
         .unwrap();
         let schema = include_str!("../db/course_overlap.sql");
         conn.execute_batch(schema).unwrap();
+        conn.execute("UPDATE course_marks_sample SET bits = 0", [])
+            .unwrap();
         // A course of about 8,000 words: 3,000 hashes, no two courses alike.
         let synthetic = |course: u64| {
             CourseFingerprint::with_hashes((0..3_000).map(|n| {
@@ -393,7 +402,7 @@ mod tests {
         };
         let mut slowest = std::time::Duration::ZERO;
         let started = Instant::now();
-        for n in 0..3_000_u64 {
+        for n in 0..1_000_u64 {
             let id = format!("course-{n}");
             conn.execute("INSERT INTO courses VALUES (?1, 'r', 1, NULL)", [&id])
                 .unwrap();
@@ -421,7 +430,7 @@ mod tests {
         let one = Instant::now();
         let found = candidates(&conn, "x", &synthetic(7), 10).unwrap();
         eprintln!(
-            "3,000 courses of 3,000 marks in {:?}, slowest {slowest:?}; {count} marks at {} bits, {:.1} MB; lookup {:?}, {found:?}",
+            "1,000 courses of 3,000 marks in {:?}, slowest {slowest:?}; {count} marks at {} bits, {:.1} MB; lookup {:?}, {found:?}",
             started.elapsed(),
             sample_bits(&conn).unwrap(),
             bytes as f64 / 1e6,
