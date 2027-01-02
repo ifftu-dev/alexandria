@@ -154,6 +154,7 @@ export const TAURI_COMMANDS = [
   "council_report_options",
   "council_set_up",
   "council_vote",
+  "course_matches",
   "course_note_create",
   "course_note_delete",
   "course_note_update",

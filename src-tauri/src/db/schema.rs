@@ -340,16 +340,24 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Fingerprints of published courses, and the sampled index that finds
     // courses sharing text. See `crate::overlap::index`.
     (98, "course_overlap", include_str!("course_overlap.sql")),
-    // What AI did in each lesson. See `alexandria_studio::credit`.
+    // Keep every hash until the index is full, so that a course sharing one
+    // paragraph is found. Courses are indexed again.
     (
         99,
+        "course_overlap_whole",
+        "DELETE FROM course_prints;
+         UPDATE course_marks_sample SET bits = 0;",
+    ),
+    // What AI did in each lesson. See `alexandria_studio::credit`.
+    (
+        100,
         "lesson_made_with",
         "ALTER TABLE course_elements ADD COLUMN made_with_json TEXT
              CHECK (made_with_json IS NULL OR json_valid(made_with_json));",
     ),
     // A plugin lesson whose answers are published with it earns no credential.
     (
-        100,
+        101,
         "practice_lessons",
         "ALTER TABLE course_elements ADD COLUMN practice INTEGER NOT NULL DEFAULT 0
              CHECK (practice IN (0, 1));",
