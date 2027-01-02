@@ -13,10 +13,10 @@ val tauriProperties = Properties().apply {
     }
 }
 
-// Release signing. CI writes this file from the ANDROID_KEYSTORE secrets before
-// building (see .github/workflows/mobile-shared.yml); it is gitignored and
-// absent on developer machines, where release builds stay unsigned as before.
-// A single `password` covers both the store and the key, matching what CI writes.
+// Release signing on a developer machine, from a gitignored file. Without it
+// Gradle leaves release builds unsigned, as CI does: the workflow signs the
+// outputs after the build with scripts/ci/sign-android.sh.
+// A single `password` covers both the store and the key.
 val keystoreProperties = Properties().apply {
     val propFile = rootProject.file("keystore.properties")
     if (propFile.exists()) {

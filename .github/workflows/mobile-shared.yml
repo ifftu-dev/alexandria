@@ -54,7 +54,6 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  TAURI_CLI_VERSION: 2.10.0
   RELEASE_TAG: ${{ inputs.tag }}
   BUILD_REF: ${{ inputs.source_sha != '' && inputs.source_sha || format('refs/tags/{0}', inputs.tag) }}
   # Release caches are written only by validation builds on the default
@@ -131,6 +130,13 @@ jobs:
           echo "Release mode does not support ios_export_method=debugging. Use Validate (Mobile) for simulator builds." >&2
           exit 1
 
+      - name: Install App Store Connect tools
+        if: inputs.include_ios == true && inputs.ios_export_method != 'debugging'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/store-tools"
+          "$RUNNER_TEMP/store-tools/bin/python" -m pip install --quiet --only-binary :all: \
+            --require-hashes -r ci-tools/scripts/ci/store-requirements.txt
+
       - name: Detect Android signing mode
         if: inputs.include_android == true
         id: android-signing
@@ -184,9 +190,7 @@ jobs:
           APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_P8 }}
           BUNDLE_ID: org.alexandria.node
         run: |
-          set -euo pipefail
-          python3 -m pip install --quiet pyjwt cryptography
-          python3 - <<'PY'
+          "$RUNNER_TEMP/store-tools/bin/python" - <<'PY'
           import os, sys, time, json, urllib.request, urllib.error, jwt
 
           key = os.environ["APPLE_API_KEY_CONTENT"]
@@ -361,6 +365,7 @@ jobs:
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+          persist-credentials: false
 
       - name: Checkout release build tooling
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -427,19 +432,18 @@ jobs:
       - name: Install CMake
         run: brew install cmake
 
-      - name: Install Tauri CLI
-        working-directory: alexandria
-        run: npm install --no-save @tauri-apps/cli@${TAURI_CLI_VERSION}
-
       - name: Verify repo-local Tauri CLI
         working-directory: alexandria
         run: |
           test -x node_modules/.bin/tauri
           ./node_modules/.bin/tauri --version
 
-      - name: Write Apple API Key
+      - name: Install App Store Connect tools
         if: inputs.ios_export_method != 'debugging'
-        run: echo "${{ secrets.APPLE_API_KEY_P8 }}" > $RUNNER_TEMP/AuthKey.p8
+        run: |
+          python3 -m venv "$RUNNER_TEMP/store-tools"
+          "$RUNNER_TEMP/store-tools/bin/python" -m pip install --quiet --only-binary :all: \
+            --require-hashes -r ci-tools/scripts/ci/store-requirements.txt
 
       # The Tauri CLI signs manually only when handed a certificate and a
       # profile. Guarantee an ACTIVE App Store profile that is bound to the
@@ -456,10 +460,7 @@ jobs:
           BUNDLE_ID: org.alexandria.node
           PROFILE_NAME: Alexandria iOS App Store (CI)
         run: |
-          set -euo pipefail
-          python3 -m pip install --quiet --break-system-packages pyjwt cryptography \
-            || python3 -m pip install --quiet pyjwt cryptography
-          python3 - <<'PY'
+          "$RUNNER_TEMP/store-tools/bin/python" - <<'PY'
           import base64, json, os, pathlib, sys, time, urllib.error, urllib.request, jwt
 
           bundle_id = os.environ["BUNDLE_ID"]
@@ -674,7 +675,7 @@ jobs:
         env:
           IOS_EXPORT_METHOD: ${{ inputs.ios_export_method }}
         run: |
-          npx tauri ios build ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --config src-tauri/tauri.ios.conf.json --target aarch64-sim
+          ./node_modules/.bin/tauri ios build ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --config src-tauri/tauri.ios.conf.json --target aarch64-sim
 
       # Manual signing. Given IOS_CERTIFICATE and IOS_MOBILE_PROVISION the Tauri
       # CLI imports the certificate into a keychain and emits a manual-signing
@@ -694,7 +695,7 @@ jobs:
           # IOS_MOBILE_PROVISION is exported by "Ensure an App Store
           # provisioning profile".
         run: |
-          npx tauri ios build ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --config src-tauri/tauri.ios.conf.json --export-method "${IOS_EXPORT_METHOD}"
+          ./node_modules/.bin/tauri ios build ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --config src-tauri/tauri.ios.conf.json --export-method "${IOS_EXPORT_METHOD}"
 
       - name: Record build metrics
         if: always() && env.MOBILE_BUILD_STARTED_AT != ''
@@ -726,6 +727,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-ios
+          overwrite: true
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
@@ -739,11 +741,19 @@ jobs:
           python3 ci-tools/scripts/ci/size_limits.py --platform ios --profile "$RELEASE_PROFILE" \
             --artifact "IPA=alexandria/src-tauri/gen/apple/build/**/*.ipa"
 
+      # For the uploads below; the build itself does not use it.
+      - name: Write Apple API Key
+        if: inputs.ios_export_method != 'debugging'
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+
       - name: Upload iOS validation artifacts
         if: inputs.mode == 'validate' && inputs.upload_artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: mobile-ios
+          overwrite: true
           path: alexandria/src-tauri/gen/apple/build/**/*
           if-no-files-found: error
 
@@ -794,7 +804,7 @@ jobs:
           set -euo pipefail
           ipa_file=$(find alexandria/src-tauri/gen/apple/build -name '*.ipa' -type f | head -1)
           # The log's last line names the processed build for the size report.
-          python3 alexandria/scripts/check_testflight.py "$ipa_file" \
+          "$RUNNER_TEMP/store-tools/bin/python" alexandria/scripts/check_testflight.py "$ipa_file" \
             | tee "$RUNNER_TEMP/testflight-processing.log"
 
       # Last, so it never delays publishing. Apple publishes per-device sizes
@@ -812,7 +822,9 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
         run: |
-          python3 ci-tools/scripts/ci/app_sizes.py ios --platform "$PLATFORM" \
+          python="$RUNNER_TEMP/store-tools/bin/python"
+          [ -x "$python" ] || python=python3
+          "$python" ci-tools/scripts/ci/app_sizes.py ios --platform "$PLATFORM" \
             --profile "$RELEASE_PROFILE" --source-sha "$(git -C alexandria rev-parse HEAD)" \
             --testflight-log "$RUNNER_TEMP/testflight-processing.log" \
             --out "$RUNNER_TEMP/size-metrics/$PLATFORM-device-sizes.json"
@@ -824,6 +836,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-ios-device-sizes
+          overwrite: true
           path: ${{ runner.temp }}/size-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
@@ -870,6 +883,7 @@ jobs:
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+          persist-credentials: false
 
       - name: Checkout release build tooling
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -898,11 +912,13 @@ jobs:
           printf '%s\n' "${FIREBASE_JSON:?Set FIREBASE_ANDROID_JSON for mobile releases}" > "$config"
           jq -e '.project_info.project_id | strings | length > 0' "$config" > /dev/null
 
+      # Temurin 21.0.13.1+2, by the version Adoptium's API lists it under.
       - name: Setup Java 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
-          java-version: '21'
+          java-version: '21.0.13+100000002.0.LTS'
           distribution: temurin
+          verify-signature: true
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4
@@ -912,7 +928,7 @@ jobs:
           # runner's cmdline-tools 20.0 answers "Failed to find package" and
           # the whole release job fails in setup. CI's Android job already
           # pins it this way; the release path did not.
-          packages: platform-tools
+          packages: platform-tools build-tools;36.0.0
 
       - name: Install CMake
         run: |
@@ -935,11 +951,7 @@ jobs:
         run: |
           NDK_DIR="$ANDROID_SDK_ROOT/ndk/26.3.11579264"
           if [ ! -d "$NDK_DIR" ]; then
-            NDK_DIR="$(find "$ANDROID_SDK_ROOT/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-            echo "NDK r26.3 was not installed; falling back to $NDK_DIR" >&2
-          fi
-          if [ -z "$NDK_DIR" ]; then
-            echo "No Android NDK installation was found under $ANDROID_SDK_ROOT/ndk." >&2
+            echo "Android NDK r26.3 was not installed at $NDK_DIR." >&2
             exit 1
           fi
           SYSROOT_DIR="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
@@ -1006,10 +1018,6 @@ jobs:
         working-directory: alexandria
         run: node scripts/prepare-tauri-config.mjs sync-version "${RELEASE_TAG}"
 
-      - name: Install Tauri CLI
-        working-directory: alexandria
-        run: npm install --no-save @tauri-apps/cli@${TAURI_CLI_VERSION}
-
       - name: Create cargo-tauri shim for Android Gradle tasks
         run: |
           SHIM_DIR="$RUNNER_TEMP/tauri-cargo-shim"
@@ -1031,39 +1039,6 @@ jobs:
           test -x node_modules/.bin/tauri
           ./node_modules/.bin/tauri --version
           cargo-tauri --version
-          npx tauri --version
-
-      - name: Decode Android keystore
-        if: needs.prepare.outputs.android_signing_mode == 'secret'
-        run: echo "${{ secrets.ANDROID_KEYSTORE }}" | base64 --decode > $RUNNER_TEMP/release.jks
-
-      - name: Create secret keystore.properties
-        if: needs.prepare.outputs.android_signing_mode == 'secret'
-        run: |
-          cat > alexandria/src-tauri/gen/android/keystore.properties <<EOF
-          password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
-          storeFile=${{ runner.temp }}/release.jks
-          EOF
-
-      - name: Create temporary Android validation keystore
-        if: needs.prepare.outputs.android_signing_mode == 'validation'
-        run: |
-          VALIDATION_KEYSTORE="$RUNNER_TEMP/validation-release.jks"
-          keytool -genkeypair \
-            -alias validation \
-            -keystore "$VALIDATION_KEYSTORE" \
-            -storepass android \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 3650 \
-            -dname "CN=Alexandria Validation, OU=CI, O=Alexandria, L=CI, S=CI, C=US"
-          cat > alexandria/src-tauri/gen/android/keystore.properties <<EOF
-          password=android
-          keyAlias=validation
-          storeFile=$VALIDATION_KEYSTORE
-          EOF
 
       - name: Set Android API 28 toolchain
         run: |
@@ -1138,7 +1113,7 @@ jobs:
             "CC_aarch64-linux-android=${ANDROID_AARCH64_CC}" \
             "CFLAGS_aarch64_linux_android=${ANDROID_AARCH64_CFLAGS}" \
             "CFLAGS_aarch64-linux-android=${ANDROID_AARCH64_CFLAGS}" \
-            npx tauri android build ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target aarch64 --config src-tauri/tauri.android.conf.json
+            ./node_modules/.bin/tauri android build ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target aarch64 --config src-tauri/tauri.android.conf.json
 
       - name: Record build metrics
         if: always() && env.MOBILE_BUILD_STARTED_AT != ''
@@ -1170,6 +1145,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-android-aarch64
+          overwrite: true
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
@@ -1186,9 +1162,8 @@ jobs:
         working-directory: alexandria/src-tauri/gen/android
         run: ./gradlew :tauri-plugin-mobile-push:testDebugUnitTest :tauri-plugin-notification:testDebugUnitTest --console=plain
 
-      # Stop the daemon first so no Gradle process holds the cache files open.
-      - name: Stop Gradle before caching
-        if: env.SAVE_NATIVE_CACHES == 'true' && steps.gradle-cache.outputs.cache-hit != 'true' && steps.build-android.outcome == 'success'
+      # No Gradle process may hold the cache files open or outlive the build.
+      - name: Stop Gradle
         working-directory: alexandria/src-tauri/gen/android
         run: ./gradlew --stop
 
@@ -1201,11 +1176,54 @@ jobs:
             /mnt/gradle/wrapper/dists
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
+      # Gradle leaves the release outputs unsigned. Validation signs them with a
+      # throwaway key, releases with the key whose certificate is named here,
+      # both through the same script once nothing is left to build.
+      - name: Create temporary Android validation keystore
+        if: needs.prepare.outputs.android_signing_mode == 'validation'
+        run: |
+          keytool -genkeypair \
+            -alias validation \
+            -keystore "$RUNNER_TEMP/validation-release.jks" \
+            -storepass android \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 3650 \
+            -dname "CN=Alexandria Validation, OU=CI, O=Alexandria, L=CI, S=CI, C=US"
+
+      - name: Sign Android validation outputs
+        if: needs.prepare.outputs.android_signing_mode == 'validation'
+        env:
+          ANDROID_KEYSTORE_PASSWORD: android
+          ANDROID_KEY_ALIAS: validation
+        run: |
+          export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/36.0.0"
+          bash ci-tools/scripts/ci/sign-android.sh \
+            alexandria/src-tauri/gen/android/app/build/outputs "$RUNNER_TEMP/validation-release.jks"
+
+      - name: Sign Android release outputs
+        if: needs.prepare.outputs.android_signing_mode == 'secret'
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # As published in docs/deeplink/well-known/assetlinks.json.
+          CERT_SHA256: 81aaf52c59d10be8ec10de07cdd95c99882ff4e6421d779ad665858fd6448987
+        run: |
+          export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/36.0.0"
+          keystore="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s\n' "$ANDROID_KEYSTORE" | base64 --decode > "$keystore"
+          bash ci-tools/scripts/ci/sign-android.sh \
+            alexandria/src-tauri/gen/android/app/build/outputs "$keystore" "$CERT_SHA256"
+
       - name: Upload Android validation artifacts
         if: inputs.mode == 'validate' && inputs.upload_artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: mobile-android
+          overwrite: true
           path: |
             alexandria/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
             alexandria/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
@@ -1265,6 +1283,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-android-aarch64-device-sizes
+          overwrite: true
           path: ${{ runner.temp }}/size-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30

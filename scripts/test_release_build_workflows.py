@@ -14,9 +14,15 @@ WORKFLOWS = ROOT / '.github/workflows'
 TOOL = ROOT / 'scripts/ci/release_build.py'
 SHARED = ['desktop-shared.yml', 'mobile-shared.yml']
 
-spec = importlib.util.spec_from_file_location('release_build', TOOL)
-release_build = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(release_build)
+
+def load(path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+release_build = load(TOOL)
 
 
 def read(name):
@@ -38,6 +44,20 @@ def step(job, name):
     if len(found) != 1:
         raise AssertionError(f'expected one "{name}" step, found {len(found)}')
     return found[0]
+
+
+def script(step_text):
+    """The shell script of a step with one `run: |` block."""
+    body = step_text.split('        run: |\n', 1)[1]
+    # A less indented line, such as a comment on the next step, ends the block.
+    body = re.split(r'^(?! {10}|$)', body, maxsplit=1, flags=re.M)[0]
+    return '\n'.join(line[10:] for line in body.splitlines())
+
+
+def fake_command(directory, name, text):
+    path = directory / name
+    path.write_text(f'#!/usr/bin/env bash\n{text}\n')
+    path.chmod(0o755)
 
 
 def run_tool(*args, env=None):
@@ -331,34 +351,45 @@ class SharedWorkflowTests(unittest.TestCase):
         self.assertIn('set -euo pipefail', verify)
         self.assertIn('| tee "$RUNNER_TEMP/testflight-processing.log"', verify)
 
-    def test_installers_are_renamed_past_the_first_page_of_release_assets(self):
-        # Plugin screen files fill GitHub's 30-asset first page. An installer
-        # that keeps its Tauri name is left out of latest.json on Windows.
+    def test_collected_installers_reach_the_release_under_friendly_names(self):
         _, by_name = jobs('desktop-shared.yml')
-        for job_name, label, old, new in (
-                ('build-macos', 'macOS', '_aarch64.dmg', 'macOS-Apple-Silicon.dmg'),
-                ('build-linux-x64', 'Linux x64', '_amd64.AppImage.sig', 'Linux-x86_64.AppImage.sig'),
-                ('build-linux-arm64', 'Linux ARM64', '_aarch64.AppImage.sig', 'Linux-ARM64.AppImage.sig'),
-                ('build-windows', 'Windows', '_x64-setup.exe.sig', 'Windows-x64-Setup.exe.sig')):
-            with self.subTest(job=job_name), tempfile.TemporaryDirectory() as tmp:
+        mac = 'alexandria/target/aarch64-apple-darwin/release/bundle'
+        linux = 'mnt/target/{}-unknown-linux-gnu/release/bundle'
+        x64, arm64 = linux.format('x86_64'), linux.format('aarch64')
+        for job_name, collect, label, built, expected in (
+                ('build-macos', 'Collect macOS artifacts', 'macOS',
+                 [f'{mac}/dmg/Alexandria_1.2.3_aarch64.dmg', f'{mac}/dmg/bundle_dmg.sh',
+                  f'{mac}/macos/Alexandria.app.tar.gz', f'{mac}/macos/Alexandria.app.tar.gz.sig'],
+                 ['Alexandria-1.2.3-macOS-Apple-Silicon.dmg', 'Alexandria_aarch64.app.tar.gz',
+                  'Alexandria_aarch64.app.tar.gz.sig']),
+                ('build-macos', 'Collect macOS artifacts', 'macOS',
+                 [f'{mac}/dmg/Alexandria_1.2.3_aarch64.dmg', f'{mac}/macos/Alexandria.app.tar.gz'],
+                 ['Alexandria-1.2.3-macOS-Apple-Silicon.dmg']),
+                ('build-linux-x64', 'Collect and rename Linux x64 artifacts', 'Linux',
+                 [f'{x64}/appimage/Alexandria_1.2.3_amd64.AppImage', f'{x64}/deb/Alexandria_1.2.3_amd64.deb'],
+                 ['Alexandria-1.2.3-Linux-x86_64.AppImage', 'Alexandria-1.2.3-Linux-x86_64.deb']),
+                ('build-linux-arm64', 'Collect and rename Linux ARM64 artifacts', 'Linux ARM64',
+                 [f'{arm64}/appimage/Alexandria_1.2.3_aarch64.AppImage',
+                  f'{arm64}/deb/Alexandria_1.2.3_arm64.deb'],
+                 ['Alexandria-1.2.3-Linux-ARM64.AppImage', 'Alexandria-1.2.3-Linux-ARM64.deb'])):
+            with self.subTest(job=job_name, files=len(built)), tempfile.TemporaryDirectory() as tmp:
                 tmp = pathlib.Path(tmp)
-                body = step(by_name[job_name], f'Rename {label} release assets')
-                body = body.split('        run: |\n', 1)[1]
-                body = '\n'.join(line[10:] for line in body.splitlines())
-                body = body.replace('${{ needs.prepare.outputs.release_id }}', '7')
-                fake = tmp / 'gh'
-                fake.write_text('#!/usr/bin/env bash\ncase "$*" in\n'
-                                '  *PATCH*) echo "$*" >> "$RENAMES" ;;\n'
-                                '  *--paginate*) echo "1 screen"; echo "42 Alexandria_1.2.3$OLD" ;;\n'
-                                '  *) echo "1 screen" ;;\nesac\n')
-                fake.chmod(0o755)
-                renames = tmp / 'renames'
-                renames.touch()
-                env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}', RENAMES=str(renames),
-                           OLD=old, RELEASE_TAG='v1.2.3', GITHUB_REPOSITORY='o/r')
-                subprocess.run(['bash', '-e', '-c', body], env=env, check=True, capture_output=True)
-                self.assertIn(f'releases/assets/42 -f name=Alexandria-1.2.3-{new} ',
-                              renames.read_text())
+                for name in built:
+                    (tmp / name).parent.mkdir(parents=True, exist_ok=True)
+                    (tmp / name).write_text(name)
+                fake_command(tmp, 'gh', 'printf "%s\\n" "$@" > "$UPLOADS"')
+                env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}', RUNNER_TEMP=str(tmp),
+                           GITHUB_OUTPUT=str(tmp / 'output'), UPLOADS=str(tmp / 'uploads'),
+                           RELEASE_TAG='v1.2.3', GITHUB_REPOSITORY='o/r')
+                body = script(step(by_name[job_name], collect)).replace('/mnt/target', 'mnt/target')
+                subprocess.run(['bash', '-c', body], env=env, cwd=tmp, check=True)
+                env['ARTIFACT_DIR'] = (tmp / 'output').read_text().strip().split('=', 1)[1]
+                upload = step(by_name[job_name], f'Upload {label} installers to the release')
+                subprocess.run(['bash', '-e', '-c', script(upload)], env=env, cwd=tmp, check=True)
+                uploads = (tmp / 'uploads').read_text().splitlines()
+                self.assertEqual(uploads[:3], ['release', 'upload', 'v1.2.3'])
+                self.assertEqual([pathlib.Path(u).name for u in uploads[3:-3]], expected)
+                self.assertEqual(uploads[-3:], ['--clobber', '--repo', 'o/r'])
 
     def test_mobile_jobs_take_their_own_resolved_profile(self):
         header, by_name = jobs('mobile-shared.yml')
@@ -400,8 +431,8 @@ class SharedWorkflowTests(unittest.TestCase):
         self.assertIn("env.SAVE_NATIVE_CACHES == 'true'", save)
         self.assertIn("steps.build-android.outcome == 'success'", save)
         self.assertIn('key: ${{ steps.gradle-cache.outputs.cache-primary-key }}', save)
-        self.assertLess(job.index('name: Restore Gradle dependencies'),
-                        job.index('name: Decode Android keystore'))
+        self.assertLess(job.index('name: Save Gradle dependencies'),
+                        job.index('name: Sign Android release outputs'))
 
 
 class CallerTests(unittest.TestCase):

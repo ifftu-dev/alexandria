@@ -1,0 +1,9 @@
+# Python packages the mobile release uses to talk to App Store Connect.
+# store-requirements.txt pins these and everything they need, with hashes. To
+# update it, run this here and review the versions it picks:
+#
+#   uv pip compile --no-config --universal --python-version 3.11 --upgrade \
+#     --generate-hashes --custom-compile-command "see store-requirements.in" \
+#     store-requirements.in -o store-requirements.txt
+pyjwt
+cryptography

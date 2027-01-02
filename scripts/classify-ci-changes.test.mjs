@@ -216,3 +216,16 @@ test("release-sensitive inputs retain their release classification", () => {
   }
   assert.equal(classifyChangedFiles(["src-tauri/src/tutoring/manager.rs"]).release, false)
 })
+
+test("files that pin what a release downloads run the release gates", () => {
+  for (const path of [
+    ".github/workflows/plugin-screens.yml",
+    "Cargo.lock",
+    "crates/tauri-plugin-mobile-push/ios/Package.swift",
+    "docs/deeplink/well-known/assetlinks.json",
+    "patches/ffmpeg-sys-next/build.rs",
+    "src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties",
+  ]) {
+    assert.equal(classifyChangedFiles([path]).release, true, path)
+  }
+})

@@ -61,7 +61,6 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  TAURI_CLI_VERSION: 2.10.0
   RELEASE_TAG: ${{ inputs.tag }}
   BUILD_REF: ${{ inputs.source_sha != '' && inputs.source_sha || format('refs/tags/{0}', inputs.tag) }}
   # Release caches are written only by validation builds on the default
@@ -127,39 +126,52 @@ jobs:
             exit 1
           fi
 
-      - name: Setup Node.js for updater signing preflight
-        if: inputs.mode == 'release' && inputs.sign_updater == true
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24.22.1'
-
-      - name: Validate updater signing key
-        if: inputs.mode == 'release' && inputs.sign_updater == true
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          if [ -z "${TAURI_SIGNING_PRIVATE_KEY}" ]; then
-            echo "TAURI_SIGNING_PRIVATE_KEY is required for signed desktop releases." >&2
-            exit 1
-          fi
-
-          printf 'alexandria updater signing preflight\n' > "${RUNNER_TEMP}/updater-signing.txt"
-          npx -y @tauri-apps/cli@${TAURI_CLI_VERSION} signer sign "${RUNNER_TEMP}/updater-signing.txt" >/dev/null
-          rm -f "${RUNNER_TEMP}/updater-signing.txt" "${RUNNER_TEMP}/updater-signing.txt.sig"
-
-      - name: Checkout alexandria for SLH-DSA preflight
+      - name: Checkout alexandria for the signing preflight
         if: inputs.mode == 'release' && inputs.sign_updater == true
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+          persist-credentials: false
 
-      - name: Setup Rust 1.91.0 for SLH-DSA preflight
+      - name: Setup Node.js for the signing preflight
+        if: inputs.mode == 'release' && inputs.sign_updater == true
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.1'
+
+      - name: Setup Rust 1.91.0 for the signing preflight
         if: inputs.mode == 'release' && inputs.sign_updater == true
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
         with:
           toolchain: 1.91.0
+
+      # Install and build both signers before any step holds a signing key.
+      - name: Prepare the updater signers
+        if: inputs.mode == 'release' && inputs.sign_updater == true
+        working-directory: alexandria
+        run: |
+          npm ci --ignore-scripts
+          cargo build --release --locked -p alexandria-update-sign
+
+      - name: Validate updater signing key
+        if: inputs.mode == 'release' && inputs.sign_updater == true
+        working-directory: alexandria
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY}" ]; then
+            echo "TAURI_SIGNING_PRIVATE_KEY is required for signed desktop releases." >&2
+            exit 1
+          fi
+
+          probe="${RUNNER_TEMP}/updater-signing.txt"
+          printf 'alexandria updater signing preflight\n' > "${probe}"
+          ./node_modules/.bin/tauri signer sign "${probe}" >/dev/null
+          node ../ci-tools/scripts/ci/verify-minisign.mjs src-tauri/tauri.conf.json "${probe}"
+          rm -f "${probe}" "${probe}.sig"
 
       - name: Validate SLH-DSA updater signing key
         if: inputs.mode == 'release' && inputs.sign_updater == true
@@ -173,7 +185,6 @@ jobs:
             exit 1
           fi
 
-          cargo build --release --locked -p alexandria-update-sign
           SIGNER="./target/release/alexandria-update-sign"
 
           "${SIGNER}" check-key
@@ -248,6 +259,7 @@ jobs:
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+          persist-credentials: false
 
       - name: Checkout release build tooling
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -299,28 +311,6 @@ jobs:
         working-directory: alexandria
         run: node scripts/prepare-tauri-config.mjs desktop-validation
 
-      - name: Import Apple Certificate
-        if: inputs.mode == 'release' && inputs.sign_updater == true
-        working-directory: alexandria
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_MAC_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_MAC_CERTIFICATE_PASSWORD }}
-          KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
-        run: |
-          echo "$APPLE_CERTIFICATE" | base64 --decode > certificate.p12
-          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
-          security default-keychain -s build.keychain
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
-          security import certificate.p12 \
-            -k build.keychain \
-            -P "$APPLE_CERTIFICATE_PASSWORD" \
-            -T /usr/bin/codesign
-          security set-key-partition-list \
-            -S apple-tool:,apple:,codesign: \
-            -s -k "$KEYCHAIN_PASSWORD" build.keychain
-          security set-keychain-settings build.keychain
-          rm certificate.p12
-
       - name: Install FFmpeg and autotools
         # ffmpeg@9, not ffmpeg. The bindings track a major version — see the
         # `ffmpeg-next` pin in crates/moq-media/Cargo.toml — and an unpinned
@@ -353,9 +343,9 @@ jobs:
               shutil.copy2(source, destination)
           PYTHON
 
-      - name: Write Apple API Key
-        if: inputs.mode == 'release' && inputs.sign_updater == true
-        run: echo "${{ secrets.APPLE_API_KEY_P8 }}" > $RUNNER_TEMP/AuthKey.p8
+      # The app and the CLI link this libsodium through SODIUM_LIB_DIR.
+      - name: Prepare pinned libsodium
+        run: python3 ci-tools/scripts/ci/setup_libsodium.py --dest "$RUNNER_TEMP"
 
       - name: Build CLI sidecar
         working-directory: alexandria
@@ -383,18 +373,70 @@ jobs:
         if: inputs.mode == 'release' && inputs.sign_updater != true
         uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PKG_CONFIG_PATH: /opt/homebrew/lib/pkgconfig
           LIBRARY_PATH: /opt/homebrew/lib
         with:
           projectPath: alexandria
-          releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target aarch64-apple-darwin --bundles dmg --config src-tauri/tauri.desktop.macos.conf.json
+          args: --target aarch64-apple-darwin --bundles dmg --config src-tauri/tauri.desktop.macos.conf.json
           includeUpdaterJson: false
 
-      - name: Build signed macOS release
+      # Compile first, then bundle: dependencies download and build scripts run
+      # in this step, and the signing keys are only in the steps after it. Those
+      # use the system's own shell and tools, not Homebrew's.
+      - name: Compile signed macOS release
         if: inputs.mode == 'release' && inputs.sign_updater == true
-        uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
+        working-directory: alexandria
+        env:
+          PKG_CONFIG_PATH: /opt/homebrew/lib/pkgconfig
+          LIBRARY_PATH: /opt/homebrew/lib
+        run: |
+          ./node_modules/.bin/tauri build --no-bundle \
+            --target aarch64-apple-darwin --config src-tauri/tauri.desktop.macos.conf.json
+          bash scripts/stage-macos-dylibs.sh aarch64-apple-darwin
+
+      - name: Import Apple Certificate
+        if: inputs.mode == 'release' && inputs.sign_updater == true
+        shell: /bin/bash -e {0}
+        working-directory: alexandria
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_MAC_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_MAC_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
+        run: |
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+          trap 'rm -f certificate.p12' EXIT
+          echo "$APPLE_CERTIFICATE" | base64 --decode > certificate.p12
+          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security import certificate.p12 \
+            -k build.keychain \
+            -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign
+          security set-key-partition-list \
+            -S apple-tool:,apple:,codesign: \
+            -s -k "$KEYCHAIN_PASSWORD" build.keychain
+          security set-keychain-settings build.keychain
+
+      - name: Write Apple API Key
+        if: inputs.mode == 'release' && inputs.sign_updater == true
+        shell: /bin/bash -e {0}
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+
+      # `app` alongside `dmg` so the signed .app is emitted for the updater
+      # tarball (createUpdaterArtifacts in tauri.conf.json); the DMG stays the
+      # human download. latest.json is NOT emitted per-platform here — the
+      # `finalize` job aggregates every platform's signed updater artifact into
+      # one manifest (see below).
+      #
+      # The compile step already ran the beforeBundleCommand hook, so this turns
+      # it off. Tauri needs node and cargo; everything else is the system's.
+      - name: Bundle and sign macOS release
+        if: inputs.mode == 'release' && inputs.sign_updater == true
+        shell: /bin/bash -e {0}
+        working-directory: alexandria
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_MAC_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_MAC_CERTIFICATE_PASSWORD }}
@@ -404,19 +446,25 @@ jobs:
           APPLE_API_KEY_PATH: ${{ format('{0}/AuthKey.p8', runner.temp) }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PKG_CONFIG_PATH: /opt/homebrew/lib/pkgconfig
-          LIBRARY_PATH: /opt/homebrew/lib
-        with:
-          projectPath: alexandria
-          releaseId: ${{ needs.prepare.outputs.release_id }}
-          # `app` alongside `dmg` so the signed .app is emitted for the updater
-          # tarball (createUpdaterArtifacts in tauri.conf.json); the DMG stays
-          # the human download. latest.json is NOT emitted per-platform here —
-          # the `finalize` job aggregates every platform's signed updater
-          # artifact into one manifest (see below).
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target aarch64-apple-darwin --bundles app,dmg --config src-tauri/tauri.desktop.macos.conf.json
-          includeUpdaterJson: false
+          # Lay out the DMG window, as tauri-action does for its builds.
+          TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
+        run: |
+          export PATH="$(dirname "$(command -v node)"):$HOME/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          ./node_modules/.bin/tauri bundle --bundles app,dmg \
+            --target aarch64-apple-darwin --config src-tauri/tauri.desktop.macos.conf.json \
+            --config '{"build":{"beforeBundleCommand":""}}'
+
+      # Nothing after this signs: later steps measure, collect and upload.
+      - name: Remove macOS signing files
+        if: always() && inputs.mode == 'release' && inputs.sign_updater == true
+        continue-on-error: true
+        shell: /bin/bash {0}
+        run: |
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+          rm -f "$RUNNER_TEMP/AuthKey.p8" alexandria/certificate.p12
+          security default-keychain -s login.keychain
+          security delete-keychain build.keychain
+          exit 0
 
       - name: Record build metrics
         if: always()
@@ -450,6 +498,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-macos-arm64
+          overwrite: true
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
@@ -464,29 +513,6 @@ jobs:
             --artifact "Updater archive=alexandria/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz" \
             --contents "DMG=alexandria/target/aarch64-apple-darwin/release/bundle/macos/Alexandria.app" \
             --optional "Updater archive"
-
-      - name: Rename macOS release assets
-        if: inputs.mode == 'release'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION="${RELEASE_TAG#v}"
-          RELEASE_ID="${{ needs.prepare.outputs.release_id }}"
-          rename_asset() {
-            local old_pattern="$1" new_name="$2"
-            local assets
-            assets=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"')
-            echo "$assets" | while read -r id name; do
-              if [ "$name" = "$new_name" ]; then
-                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/$id" --silent || true
-              fi
-            done
-            echo "$assets" | while read -r id name; do
-              case "$name" in $old_pattern) gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/assets/$id" -f name="$new_name" --silent ;; esac
-            done
-          }
-          rename_asset '*_aarch64.dmg' "Alexandria-${VERSION}-macOS-Apple-Silicon.dmg"
-          rename_asset '*_aarch64.dmg.sig' "Alexandria-${VERSION}-macOS-Apple-Silicon.dmg.sig"
 
       - name: Smoke-test macOS validation startup
         if: inputs.mode == 'validate'
@@ -520,26 +546,15 @@ jobs:
         run: |
           set -euo pipefail
           ARTIFACT_DIR="$RUNNER_TEMP/desktop-macos-arm64"
+          BUNDLE_DIR="alexandria/target/aarch64-apple-darwin/release/bundle"
           mkdir -p "$ARTIFACT_DIR"
-          for candidate in \
-            "alexandria/target/aarch64-apple-darwin/release/bundle/dmg" \
-            "alexandria/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg"; do
-            if [ -d "$candidate" ]; then
-              find "$candidate" -type f -exec cp {} "$ARTIFACT_DIR"/ \;
-            fi
-          done
-          if [ -z "$(find "$ARTIFACT_DIR" -type f -print -quit)" ]; then
-            echo "No macOS artifacts were produced." >&2
-            exit 1
-          fi
           # Rename for user-friendly download names
-          VERSION="${RELEASE_TAG#v}"
-          for f in "$ARTIFACT_DIR"/*.dmg; do
-            [ -f "$f" ] && mv "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-macOS-Apple-Silicon.dmg"
-          done
-          for f in "$ARTIFACT_DIR"/*.dmg.sig; do
-            [ -f "$f" ] && mv "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-macOS-Apple-Silicon.dmg.sig"
-          done
+          cp "$BUNDLE_DIR"/dmg/*.dmg "$ARTIFACT_DIR/Alexandria-${RELEASE_TAG#v}-macOS-Apple-Silicon.dmg"
+          # The updater archive, which only a signed release makes.
+          if [ -f "$BUNDLE_DIR/macos/Alexandria.app.tar.gz.sig" ]; then
+            cp "$BUNDLE_DIR/macos/Alexandria.app.tar.gz" "$ARTIFACT_DIR/Alexandria_aarch64.app.tar.gz"
+            cp "$BUNDLE_DIR/macos/Alexandria.app.tar.gz.sig" "$ARTIFACT_DIR/Alexandria_aarch64.app.tar.gz.sig"
+          fi
           echo "artifact_dir=$ARTIFACT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Upload macOS validation artifacts
@@ -547,14 +562,25 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-macos-arm64
+          overwrite: true
           path: ${{ steps.macos-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
+
+      - name: Upload macOS installers to the release
+        if: inputs.mode == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACT_DIR: ${{ steps.macos-artifacts.outputs.artifact_dir }}
+        run: |
+          gh release upload "${RELEASE_TAG}" "${ARTIFACT_DIR}"/Alexandria* \
+            --clobber --repo "${GITHUB_REPOSITORY}"
 
       - name: Upload macOS release artifacts for finalization
         if: inputs.mode == 'release' && inputs.sign_updater == true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-macos-arm64
+          overwrite: true
           path: ${{ steps.macos-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -618,6 +644,7 @@ jobs:
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+          persist-credentials: false
 
       - name: Checkout release build tooling
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -674,6 +701,10 @@ jobs:
         working-directory: alexandria
         run: node scripts/prepare-tauri-config.mjs desktop-validation
 
+      # The app and the CLI link this libsodium through SODIUM_LIB_DIR.
+      - name: Prepare pinned libsodium
+        run: python3 ci-tools/scripts/ci/setup_libsodium.py --dest "$RUNNER_TEMP"
+
       - name: Build CLI sidecar
         working-directory: alexandria
         run: |
@@ -681,29 +712,24 @@ jobs:
           scripts/build-cli-sidecar.sh x86_64-unknown-linux-gnu
           echo "DESKTOP_CLI_BUILD_SECONDS=$(( $(date +%s) - started ))" >> "$GITHUB_ENV"
 
+      # Tauri's bundler uses the tools it finds under these names and packs the
+      # AppImage with them. scripts/ci/release_inputs.py fixes their bytes.
+      - name: Install pinned AppImage tools
+        run: |
+          python3 ci-tools/scripts/ci/release_inputs.py fetch appimage-tools-x86_64 \
+            --dest "${XDG_CACHE_HOME:-$HOME/.cache}/tauri"
+          echo "LDAI_RUNTIME_FILE=${XDG_CACHE_HOME:-$HOME/.cache}/tauri/appimage-runtime" >> "$GITHUB_ENV"
+
       - name: Start app build timer
         shell: bash
         run: echo "DESKTOP_APP_BUILD_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
-      - name: Build Linux validation artifacts
-        if: inputs.mode == 'validate'
+      # Without signing keys: a later step signs the finished installers.
+      - name: Build Linux installers
         uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
         with:
           projectPath: alexandria
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target x86_64-unknown-linux-gnu --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
-          includeUpdaterJson: false
-
-      - name: Build Linux release
-        if: inputs.mode == 'release'
-        uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.sign_updater && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.sign_updater && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          projectPath: alexandria
-          releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target x86_64-unknown-linux-gnu --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
+          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --no-sign --target x86_64-unknown-linux-gnu --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
           includeUpdaterJson: false
 
       - name: Record build metrics
@@ -738,6 +764,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-linux-x86_64
+          overwrite: true
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
@@ -752,50 +779,16 @@ jobs:
             --artifact "Deb=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb" \
             --contents "AppImage=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppDir"
 
-      - name: Rename Linux x64 release assets
-        if: inputs.mode == 'release'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION="${RELEASE_TAG#v}"
-          RELEASE_ID="${{ needs.prepare.outputs.release_id }}"
-          rename_asset() {
-            local old_pattern="$1" new_name="$2"
-            local assets
-            assets=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"')
-            echo "$assets" | while read -r id name; do
-              if [ "$name" = "$new_name" ]; then
-                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/$id" --silent || true
-              fi
-            done
-            echo "$assets" | while read -r id name; do
-              case "$name" in $old_pattern) gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/assets/$id" -f name="$new_name" --silent ;; esac
-            done
-          }
-          rename_asset '*_amd64.AppImage' "Alexandria-${VERSION}-Linux-x86_64.AppImage"
-          rename_asset '*_amd64.AppImage.sig' "Alexandria-${VERSION}-Linux-x86_64.AppImage.sig"
-          rename_asset '*_amd64.deb' "Alexandria-${VERSION}-Linux-x86_64.deb"
-          rename_asset '*_amd64.deb.sig' "Alexandria-${VERSION}-Linux-x86_64.deb.sig"
-
       - name: Collect and rename Linux x64 artifacts
         id: linux-x64-artifacts
         run: |
           set -euo pipefail
           ARTIFACT_DIR="$RUNNER_TEMP/desktop-linux-x86_64"
+          BUNDLE_DIR="/mnt/target/x86_64-unknown-linux-gnu/release/bundle"
+          NAME="Alexandria-${RELEASE_TAG#v}-Linux-x86_64"
           mkdir -p "$ARTIFACT_DIR"
-          VERSION="${RELEASE_TAG#v}"
-          for f in /mnt/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*_amd64.AppImage; do
-            [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-x86_64.AppImage"
-          done
-          for f in /mnt/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*_amd64.AppImage.sig; do
-            [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-x86_64.AppImage.sig"
-          done
-          for f in /mnt/target/x86_64-unknown-linux-gnu/release/bundle/deb/*_amd64.deb; do
-            [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-x86_64.deb"
-          done
-          for f in /mnt/target/x86_64-unknown-linux-gnu/release/bundle/deb/*_amd64.deb.sig; do
-            [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-x86_64.deb.sig"
-          done
+          cp "$BUNDLE_DIR"/appimage/*_amd64.AppImage "$ARTIFACT_DIR/$NAME.AppImage"
+          cp "$BUNDLE_DIR"/deb/*_amd64.deb "$ARTIFACT_DIR/$NAME.deb"
           echo "artifact_dir=$ARTIFACT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Upload Linux validation artifacts
@@ -803,14 +796,41 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-linux-x86_64
+          overwrite: true
           path: ${{ steps.linux-x64-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
+
+      # The updater signature is the last change to the collected files. The
+      # locked Tauri CLI that `npm ci` installed makes it, as the bundler would.
+      - name: Sign Linux installers for the updater
+        if: inputs.mode == 'release' && inputs.sign_updater == true
+        working-directory: alexandria
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          ARTIFACT_DIR: ${{ steps.linux-x64-artifacts.outputs.artifact_dir }}
+        run: |
+          set -euo pipefail
+          for installer in "${ARTIFACT_DIR}"/Alexandria*; do
+            ./node_modules/.bin/tauri signer sign "$installer" >/dev/null
+            node ../ci-tools/scripts/ci/verify-minisign.mjs src-tauri/tauri.conf.json "$installer"
+          done
+
+      - name: Upload Linux installers to the release
+        if: inputs.mode == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACT_DIR: ${{ steps.linux-x64-artifacts.outputs.artifact_dir }}
+        run: |
+          gh release upload "${RELEASE_TAG}" "${ARTIFACT_DIR}"/Alexandria* \
+            --clobber --repo "${GITHUB_REPOSITORY}"
 
       - name: Upload Linux release artifacts for finalization
         if: inputs.mode == 'release' && inputs.sign_updater == true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-linux-x86_64
+          overwrite: true
           path: ${{ steps.linux-x64-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -877,6 +897,7 @@ jobs:
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+          persist-credentials: false
 
       - name: Checkout release build tooling
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -933,6 +954,10 @@ jobs:
         working-directory: alexandria
         run: node scripts/prepare-tauri-config.mjs desktop-validation
 
+      # The app and the CLI link this libsodium through SODIUM_LIB_DIR.
+      - name: Prepare pinned libsodium
+        run: python3 ci-tools/scripts/ci/setup_libsodium.py --dest "$RUNNER_TEMP"
+
       - name: Build CLI sidecar
         working-directory: alexandria
         run: |
@@ -940,29 +965,24 @@ jobs:
           scripts/build-cli-sidecar.sh aarch64-unknown-linux-gnu
           echo "DESKTOP_CLI_BUILD_SECONDS=$(( $(date +%s) - started ))" >> "$GITHUB_ENV"
 
+      # Tauri's bundler uses the tools it finds under these names and packs the
+      # AppImage with them. scripts/ci/release_inputs.py fixes their bytes.
+      - name: Install pinned AppImage tools
+        run: |
+          python3 ci-tools/scripts/ci/release_inputs.py fetch appimage-tools-aarch64 \
+            --dest "${XDG_CACHE_HOME:-$HOME/.cache}/tauri"
+          echo "LDAI_RUNTIME_FILE=${XDG_CACHE_HOME:-$HOME/.cache}/tauri/appimage-runtime" >> "$GITHUB_ENV"
+
       - name: Start app build timer
         shell: bash
         run: echo "DESKTOP_APP_BUILD_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
-      - name: Build Linux ARM64 validation artifacts
-        if: inputs.mode == 'validate'
+      # Without signing keys: a later step signs the finished installers.
+      - name: Build Linux ARM64 installers
         uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
         with:
           projectPath: alexandria
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target aarch64-unknown-linux-gnu --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
-          includeUpdaterJson: false
-
-      - name: Build Linux ARM64 release
-        if: inputs.mode == 'release'
-        uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.sign_updater && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.sign_updater && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          projectPath: alexandria
-          releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target aarch64-unknown-linux-gnu --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
+          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --no-sign --target aarch64-unknown-linux-gnu --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
           includeUpdaterJson: false
 
       - name: Record build metrics
@@ -997,6 +1017,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-linux-arm64
+          overwrite: true
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
@@ -1011,50 +1032,16 @@ jobs:
             --artifact "Deb=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/deb/*.deb" \
             --contents "AppImage=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*.AppDir"
 
-      - name: Rename Linux ARM64 release assets
-        if: inputs.mode == 'release'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION="${RELEASE_TAG#v}"
-          RELEASE_ID="${{ needs.prepare.outputs.release_id }}"
-          rename_asset() {
-            local old_pattern="$1" new_name="$2"
-            local assets
-            assets=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"')
-            echo "$assets" | while read -r id name; do
-              if [ "$name" = "$new_name" ]; then
-                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/$id" --silent || true
-              fi
-            done
-            echo "$assets" | while read -r id name; do
-              case "$name" in $old_pattern) gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/assets/$id" -f name="$new_name" --silent ;; esac
-            done
-          }
-          rename_asset '*_aarch64.AppImage' "Alexandria-${VERSION}-Linux-ARM64.AppImage"
-          rename_asset '*_aarch64.AppImage.sig' "Alexandria-${VERSION}-Linux-ARM64.AppImage.sig"
-          rename_asset '*_arm64.deb' "Alexandria-${VERSION}-Linux-ARM64.deb"
-          rename_asset '*_arm64.deb.sig' "Alexandria-${VERSION}-Linux-ARM64.deb.sig"
-
       - name: Collect and rename Linux ARM64 artifacts
         id: linux-arm64-artifacts
         run: |
           set -euo pipefail
           ARTIFACT_DIR="$RUNNER_TEMP/desktop-linux-arm64"
+          BUNDLE_DIR="/mnt/target/aarch64-unknown-linux-gnu/release/bundle"
+          NAME="Alexandria-${RELEASE_TAG#v}-Linux-ARM64"
           mkdir -p "$ARTIFACT_DIR"
-          VERSION="${RELEASE_TAG#v}"
-          for f in /mnt/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*_aarch64.AppImage; do
-            [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-ARM64.AppImage"
-          done
-          for f in /mnt/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*_aarch64.AppImage.sig; do
-            [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-ARM64.AppImage.sig"
-          done
-          for f in /mnt/target/aarch64-unknown-linux-gnu/release/bundle/deb/*_arm64.deb; do
-            [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-ARM64.deb"
-          done
-          for f in /mnt/target/aarch64-unknown-linux-gnu/release/bundle/deb/*_arm64.deb.sig; do
-            [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-ARM64.deb.sig"
-          done
+          cp "$BUNDLE_DIR"/appimage/*_aarch64.AppImage "$ARTIFACT_DIR/$NAME.AppImage"
+          cp "$BUNDLE_DIR"/deb/*_arm64.deb "$ARTIFACT_DIR/$NAME.deb"
           echo "artifact_dir=$ARTIFACT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Upload Linux ARM64 validation artifacts
@@ -1062,14 +1049,41 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-linux-arm64
+          overwrite: true
           path: ${{ steps.linux-arm64-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
+
+      # The updater signature is the last change to the collected files. The
+      # locked Tauri CLI that `npm ci` installed makes it, as the bundler would.
+      - name: Sign Linux ARM64 installers for the updater
+        if: inputs.mode == 'release' && inputs.sign_updater == true
+        working-directory: alexandria
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          ARTIFACT_DIR: ${{ steps.linux-arm64-artifacts.outputs.artifact_dir }}
+        run: |
+          set -euo pipefail
+          for installer in "${ARTIFACT_DIR}"/Alexandria*; do
+            ./node_modules/.bin/tauri signer sign "$installer" >/dev/null
+            node ../ci-tools/scripts/ci/verify-minisign.mjs src-tauri/tauri.conf.json "$installer"
+          done
+
+      - name: Upload Linux ARM64 installers to the release
+        if: inputs.mode == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACT_DIR: ${{ steps.linux-arm64-artifacts.outputs.artifact_dir }}
+        run: |
+          gh release upload "${RELEASE_TAG}" "${ARTIFACT_DIR}"/Alexandria* \
+            --clobber --repo "${GITHUB_REPOSITORY}"
 
       - name: Upload Linux ARM64 release artifacts for finalization
         if: inputs.mode == 'release' && inputs.sign_updater == true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-linux-arm64
+          overwrite: true
           path: ${{ steps.linux-arm64-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -1091,6 +1105,7 @@ jobs:
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+          persist-credentials: false
 
       - name: Checkout release build tooling
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -1103,34 +1118,25 @@ jobs:
       - name: Setup MSVC developer environment
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
 
+      # scripts/ci/release_inputs.py names the FFmpeg build and its SHA-256, and
+      # says how to move to another. It checks the archive before this unpacks it.
       - name: Download pre-built FFmpeg for Windows
         id: windows-ffmpeg
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          # Track the latest BtbN `n9.x-latest` release-branch build matching
-          # the ffmpeg 9.x line that `ffmpeg-next 9.0.x` targets. BtbN prunes
-          # older minor branches (e.g. n9.0 -> n9.1) on its `latest` tag, so
-          # resolve the newest `n9.<minor>` win64-gpl-shared asset dynamically
-          # without ever pulling `master` or a future `n10.x` breaking major.
-          $assets = (gh release view latest -R BtbN/FFmpeg-Builds --json assets | ConvertFrom-Json).assets
-          $match = $assets |
-            Where-Object { $_.name -match '^ffmpeg-n9\.(\d+)-latest-win64-gpl-shared-9\.\d+\.zip$' } |
-            Sort-Object { [int]($_.name -replace '^ffmpeg-n9\.(\d+)-.*$', '$1') } -Descending |
-            Select-Object -First 1
-          if (-not $match) {
-            throw "No ffmpeg-n9.x win64-gpl-shared asset found on BtbN/FFmpeg-Builds latest release"
-          }
-          $url = $match.url
-          Write-Host "Downloading $($match.name) from $url"
-          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\ffmpeg.zip"
-          Expand-Archive -Path "$env:RUNNER_TEMP\ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP\ffmpeg-extracted"
+          python ci-tools/scripts/ci/release_inputs.py fetch ffmpeg-windows-x64 --dest "$env:RUNNER_TEMP\ffmpeg"
+          if ($LASTEXITCODE -ne 0) { throw "FFmpeg download failed" }
+          Expand-Archive -Path "$env:RUNNER_TEMP\ffmpeg\ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP\ffmpeg-extracted"
           $ffmpegDir = (Get-ChildItem "$env:RUNNER_TEMP\ffmpeg-extracted" -Directory | Select-Object -First 1).FullName
           Add-Content -Path $env:GITHUB_OUTPUT -Value "root_dir=$ffmpegDir"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "bin_dir=$ffmpegDir\bin"
           echo "FFMPEG_DIR=$ffmpegDir" >> $env:GITHUB_ENV
           echo "$ffmpegDir\bin" >> $env:GITHUB_PATH
+
+      # The app and the CLI link this libsodium through SODIUM_LIB_DIR.
+      - name: Prepare pinned libsodium
+        shell: bash
+        run: python ci-tools/scripts/ci/setup_libsodium.py --dest "$RUNNER_TEMP"
 
       - name: Setup Rust 1.91.0 (MSRV)
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
@@ -1268,8 +1274,8 @@ jobs:
         shell: bash
         run: echo "DESKTOP_APP_BUILD_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
-      - name: Build Windows validation artifacts
-        if: inputs.mode == 'validate'
+      # Without signing keys: later steps sign the finished installer.
+      - name: Build Windows installer
         uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
         env:
           PATH: ${{ steps.windows-build-env.outputs.path }}
@@ -1279,25 +1285,7 @@ jobs:
           PERL: C:\Strawberry\perl\bin\perl.exe
         with:
           projectPath: alexandria
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --bundles nsis --config src-tauri/tauri.desktop.windows.conf.json --config '{"bundle":{"resources":{"ffmpeg-dlls/*":"./"}}}'
-          includeUpdaterJson: false
-
-      - name: Build Windows release
-        if: inputs.mode == 'release'
-        uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.sign_updater && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.sign_updater && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PATH: ${{ steps.windows-build-env.outputs.path }}
-          FFMPEG_DIR: ${{ steps.windows-build-env.outputs.ffmpeg_dir }}
-          MSYS2_BASH_EXE: ${{ env.MSYS2_BASH_EXE }}
-          MSYS2_USR_BIN: ${{ env.MSYS2_USR_BIN }}
-          PERL: C:\Strawberry\perl\bin\perl.exe
-        with:
-          projectPath: alexandria
-          releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --bundles nsis --config src-tauri/tauri.desktop.windows.conf.json --config '{"bundle":{"resources":{"ffmpeg-dlls/*":"./"}}}'
+          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --no-sign --bundles nsis --config src-tauri/tauri.desktop.windows.conf.json --config '{"bundle":{"resources":{"ffmpeg-dlls/*":"./"}}}'
           includeUpdaterJson: false
 
       - name: Record build metrics
@@ -1330,6 +1318,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-metrics-windows-x86_64
+          overwrite: true
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
@@ -1352,32 +1341,6 @@ jobs:
           }
           ./scripts/ci/smoke-windows-startup.ps1 -InstallerPath $installers[0].FullName
 
-      - name: Rename Windows release assets
-        if: inputs.mode == 'release'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          VERSION="${RELEASE_TAG#v}"
-          RELEASE_ID="${{ needs.prepare.outputs.release_id }}"
-          rename_asset() {
-            local old_pattern="$1" new_name="$2"
-            local assets
-            assets=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"')
-            # Delete any existing asset with the target name (from a previous run)
-            echo "$assets" | while read -r id name; do
-              if [ "$name" = "$new_name" ]; then
-                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/$id" --silent || true
-              fi
-            done
-            # Rename the Tauri-named asset
-            echo "$assets" | while read -r id name; do
-              case "$name" in $old_pattern) gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/assets/$id" -f name="$new_name" --silent ;; esac
-            done
-          }
-          rename_asset '*_x64-setup.exe' "Alexandria-${VERSION}-Windows-x64-Setup.exe"
-          rename_asset '*_x64-setup.exe.sig' "Alexandria-${VERSION}-Windows-x64-Setup.exe.sig"
-
       - name: Collect Windows artifacts
         id: windows-artifacts
         shell: pwsh
@@ -1398,8 +1361,7 @@ jobs:
           if (-not $bundleRoot) {
             throw "No Windows bundle directory was found. Checked: $($bundleCandidates -join ', ')"
           }
-          $files = Get-ChildItem -Path $bundleRoot -Recurse -File |
-            Where-Object { $_.Extension -in @('.exe', '.msi', '.zip', '.sig') }
+          $files = Get-ChildItem -Path $bundleRoot -Recurse -File -Filter '*_x64-setup.exe'
           if (-not $files) {
             throw "No Windows artifacts were produced under $bundleRoot."
           }
@@ -1411,23 +1373,14 @@ jobs:
           Get-ChildItem -Path $artifactDir -Filter '*_x64-setup.exe' | ForEach-Object {
             Rename-Item $_.FullName "Alexandria-${version}-Windows-x64-Setup.exe"
           }
-          Get-ChildItem -Path $artifactDir -Filter '*_x64-setup.exe.sig' | ForEach-Object {
-            Rename-Item $_.FullName "Alexandria-${version}-Windows-x64-Setup.exe.sig"
-          }
-          Get-ChildItem -Path $artifactDir -Filter '*_x64-setup.nsis.zip' | ForEach-Object {
-            Rename-Item $_.FullName "Alexandria-${version}-Windows-x64-Setup.nsis.zip"
-          }
-          Get-ChildItem -Path $artifactDir -Filter '*_x64-setup.nsis.zip.sig' | ForEach-Object {
-            Rename-Item $_.FullName "Alexandria-${version}-Windows-x64-Setup.nsis.zip.sig"
-          }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "artifact_dir=$artifactDir"
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "bundle_root=$bundleRoot"
 
       - name: Upload Windows validation artifacts
         if: inputs.mode == 'validate' && inputs.upload_artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-windows-x86_64
+          overwrite: true
           path: ${{ steps.windows-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -1441,36 +1394,51 @@ jobs:
           $certBytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE)
           $certPath = Join-Path $env:RUNNER_TEMP "certificate.pfx"
           [IO.File]::WriteAllBytes($certPath, $certBytes)
-          $installers = Get-ChildItem `
-            -Path (Join-Path '${{ steps.windows-artifacts.outputs.bundle_root }}' 'nsis') `
-            -Filter "*_x64-setup.exe" -Recurse
+          $installers = Get-ChildItem -Path '${{ steps.windows-artifacts.outputs.artifact_dir }}' -Filter '*-Setup.exe'
           foreach ($installer in $installers) {
             & signtool sign `
               /fd SHA256 /td SHA256 `
               /tr http://timestamp.digicert.com `
               /f $certPath /p $env:WINDOWS_CERTIFICATE_PASSWORD `
               $installer.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed for $($installer.Name)" }
             Write-Host "Signed: $($installer.Name)"
           }
           Remove-Item -Force $certPath
 
-      - name: Re-upload signed installer with friendly name
-        if: inputs.mode == 'release' && env.HAS_WINDOWS_CERT == 'true'
+      # The updater signature is the last change to the collected files. The
+      # locked Tauri CLI that `npm ci` installed makes it, as the bundler would.
+      - name: Sign Windows installers for the updater
+        if: inputs.mode == 'release' && inputs.sign_updater == true
+        shell: bash
+        working-directory: alexandria
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          ARTIFACT_DIR: ${{ steps.windows-artifacts.outputs.artifact_dir }}
+        run: |
+          set -euo pipefail
+          for installer in "${ARTIFACT_DIR//\\//}"/Alexandria*; do
+            ./node_modules/.bin/tauri signer sign "$installer" >/dev/null
+            node ../ci-tools/scripts/ci/verify-minisign.mjs src-tauri/tauri.conf.json "$installer"
+          done
+
+      - name: Upload Windows installers to the release
+        if: inputs.mode == 'release'
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
+          ARTIFACT_DIR: ${{ steps.windows-artifacts.outputs.artifact_dir }}
         run: |
-          VERSION="${RELEASE_TAG#v}"
-          FRIENDLY_NAME="Alexandria-${VERSION}-Windows-x64-Setup.exe"
-          # Copy signed exe from original location with friendly name
-          cp alexandria/src-tauri/target/release/bundle/nsis/*_x64-setup.exe "/tmp/${FRIENDLY_NAME}"
-          gh release upload "${RELEASE_TAG}" "/tmp/${FRIENDLY_NAME}" --clobber --repo "${GITHUB_REPOSITORY}"
+          gh release upload "${RELEASE_TAG}" "${ARTIFACT_DIR//\\//}"/Alexandria* \
+            --clobber --repo "${GITHUB_REPOSITORY}"
 
       - name: Upload Windows release artifacts for finalization
         if: inputs.mode == 'release' && inputs.sign_updater == true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-windows-x86_64
+          overwrite: true
           path: ${{ steps.windows-artifacts.outputs.artifact_dir }}/*
           if-no-files-found: error
 
@@ -1499,6 +1467,7 @@ jobs:
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+          persist-credentials: false
 
       - name: Setup Rust 1.91.0 (MSRV)
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
@@ -1543,6 +1512,7 @@ jobs:
     if: |
       inputs.mode == 'release' &&
       inputs.sign_updater == true &&
+      (inputs.include_macos == true || inputs.include_linux == true || inputs.include_windows == true) &&
       !cancelled() &&
       needs.plugin-screens.result == 'success' &&
       (inputs.include_macos != true || needs.build-macos.result == 'success') &&
@@ -1554,6 +1524,20 @@ jobs:
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+          persist-credentials: false
+
+      - name: Checkout release build tooling
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: ci-tools
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.1'
 
       - name: Setup Rust 1.91.0 for SLH-DSA signing
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
@@ -1562,97 +1546,49 @@ jobs:
 
       - name: Build SLH-DSA updater signer
         working-directory: alexandria
-        env:
-          ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY: ${{ secrets.ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY }}
-        run: |
-          set -euo pipefail
-          if [ -z "${ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY}" ]; then
-            echo "ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY is required for signed desktop releases." >&2
-            exit 1
-          fi
-          cargo build --release --locked -p alexandria-update-sign
-          ./target/release/alexandria-update-sign check-key
+        run: cargo build --release --locked -p alexandria-update-sign
 
-      # Aggregate every platform's signed updater artifact into one `latest.json`
-      # and attach a detached `SLH-DSA-SHA2-192s` signature (`<artifact>.slhdsa.sig`)
-      # computed over the final release asset bytes.
-      #
-      # Each build (mac/win/linux) that ran with the signing key uploaded its
-      # updater artifact + minisign `.sig` to the release; we read those `.sig`
-      # assets, sign each final artifact with SLH-DSA-SHA2-192s, verify against
-      # the pinned public key, upload `<artifact>.slhdsa.sig`, and map each to a
-      # tauri updater platform key in `latest.json`. Whichever platforms are
-      # present get included — a macOS-only run yields darwin-aarch64 only; a
-      # full matrix includes each built architecture.
-      #
-      # macOS must use the `.app.tar.gz` (the format the macOS updater installs —
-      # a dmg is not updater-installable); Windows the signed NSIS installer; Linux the
-      # `.AppImage`. We key off the minisign `.sig` filename to select the right one.
-      - name: Sign updater artifacts with SLH-DSA and build latest.json
+      # The installers the build jobs of this run uploaded, all in one
+      # directory whether the run built one platform or every one. The release
+      # itself is never an input to signing.
+      - name: Download this run's installers
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: release-*
+          path: installers
+          merge-multiple: true
+
+      # Every `.sig` must be a minisign signature by the updater key pinned in
+      # tauri.conf.json, every platform this run was asked for must have one, and
+      # the release must serve the same bytes, because latest.json points at its
+      # assets. ARM64 Linux counts when its job succeeded; its failure does not
+      # hold back the release. A run for some platforms keeps the others as an
+      # earlier run published them, if they are of this version and both their
+      # signatures still verify.
+      - name: Verify installers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY: ${{ secrets.ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
         run: |
-          set -euo pipefail
-          SIGNER="$(pwd)/alexandria/target/release/alexandria-update-sign"
-          BASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
-          mkdir -p sigs && cd sigs
+          python3 ci-tools/scripts/ci/updater_manifest.py verify --expect \
+            ${{ inputs.include_macos && 'darwin-aarch64' || '' }} \
+            ${{ inputs.include_windows && 'windows-x86_64' || '' }} \
+            ${{ inputs.include_linux && 'linux-x86_64' || '' }} \
+            ${{ needs.build-linux-arm64.result == 'success' && 'linux-aarch64' || '' }}
 
-          # Every minisign-signed updater artifact uploaded a companion `<artifact>.sig`.
-          # Exclude `.slhdsa.sig` so re-running finalize never mistakes a detached
-          # post-quantum signature for a Tauri minisign file.
-          sigs=$(gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" \
-                   --json assets --jq '.assets[].name | select(endswith(".sig") and (endswith(".slhdsa.sig") | not))')
+      # Attach a detached `SLH-DSA-SHA2-192s` signature (`<artifact>.slhdsa.sig`)
+      # to each verified updater artifact, check it against the pinned public
+      # key, and list the artifact under its updater platform key in one
+      # `latest.json`.
+      - name: Sign updater artifacts with SLH-DSA and build latest.json
+        env:
+          ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY: ${{ secrets.ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY }}
+        run: python3 ci-tools/scripts/ci/updater_manifest.py sign
 
-          PLATFORMS='{}'
-          COUNT=0
-          declare -A SEEN
-          add_platform() {  # key, artifact-name
-            local key="$1" artifact="$2"
-            [ -n "${SEEN[$key]:-}" ] && return 0
-            gh release download "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" \
-              --pattern "${artifact}.sig" --dir . --clobber
-            local sig; sig=$(cat "${artifact}.sig")
-
-            # Download the exact final release artifact bytes, write the detached
-            # SLH-DSA-SHA2-192s signature, verify it against the pinned public key,
-            # and attach `<artifact>.slhdsa.sig` before publishing `latest.json`.
-            gh release download "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" \
-              --pattern "${artifact}" --dir . --clobber
-            "${SIGNER}" sign "${artifact}" --out "${artifact}.slhdsa.sig"
-            "${SIGNER}" verify "${artifact}" --sig "${artifact}.slhdsa.sig"
-            gh release upload "${RELEASE_TAG}" "${artifact}.slhdsa.sig" --clobber --repo "${GITHUB_REPOSITORY}"
-            rm -f "${artifact}"
-
-            PLATFORMS=$(echo "$PLATFORMS" | jq \
-              --arg sig "$sig" --arg url "${BASE_URL}/${artifact}" \
-              ".\"$key\" = {signature: \$sig, url: \$url}")
-            SEEN[$key]=1
-            COUNT=$((COUNT + 1))
-            echo "  + $key -> $artifact (minisign + SLH-DSA-SHA2-192s)"
-          }
-
-          while IFS= read -r signame; do
-            [ -z "$signame" ] && continue
-            artifact="${signame%.sig}"
-            case "$artifact" in
-              *.app.tar.gz)            add_platform "darwin-aarch64" "$artifact" ;;
-              *Windows-x64-Setup.exe|*.nsis.zip) add_platform "windows-x86_64" "$artifact" ;;
-              *ARM64*.AppImage|*aarch64*.AppImage|*ARM64*.AppImage.tar.gz|*aarch64*.AppImage.tar.gz) add_platform "linux-aarch64" "$artifact" ;;
-              *x86_64*.AppImage|*amd64*.AppImage|*x86_64*.AppImage.tar.gz|*amd64*.AppImage.tar.gz) add_platform "linux-x86_64" "$artifact" ;;
-            esac
-          done <<< "$sigs"
-
-          if [ "$COUNT" -eq 0 ]; then
-            echo "ERROR: no signed updater artifacts found on ${RELEASE_TAG}." >&2
-            exit 1
-          fi
-
-          VERSION="${RELEASE_TAG#v}"
-          jq -n --arg version "$VERSION" --arg notes "" \
-                --argjson platforms "$PLATFORMS" \
-            '{version: $version, notes: $notes, platforms: $platforms}' > ../latest.json
-          cat ../latest.json
+      - name: Upload SLH-DSA signatures
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${RELEASE_TAG}" signatures/*.slhdsa.sig --clobber --repo "${GITHUB_REPOSITORY}"
 
       - name: Upload latest.json
         env:

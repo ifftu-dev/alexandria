@@ -928,7 +928,9 @@ jobs:
 
       - name: Release workflow regression tests
         working-directory: alexandria
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+          node --test scripts/verify-minisign.test.mjs
 
   security:
     name: Security Audit
