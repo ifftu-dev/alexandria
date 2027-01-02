@@ -73,6 +73,7 @@ Open work, tracked as described in [agents/issue-tracker.md](agents/issue-tracke
 | [plugin-store-spec.md](plugin-store-spec.md) | A free store of reviewed community plugins |
 | [relay-transport-hint-spec.md](relay-transport-hint-spec.md) | Which transports each relay in the network profile serves, so the app, relays and monitoring dial only those, with [tickets](relay-transport-hint/) |
 | [research-and-peer-review-spec.md](research-and-peer-review-spec.md) | Publishing papers, named journals with public reviews, and reviewing papers hosted elsewhere, free for everyone |
+| [offline-courses-spec.md](offline-courses-spec.md) | Keeping a whole course on a device, saving it to a file and opening it without internet |
 | [search-history-spec.md](search-history-spec.md) | Remembering past searches on this device, with removal one by one or all at once |
 | [sentinel-federation.md](sentinel-federation.md) | Federated Sentinel threat model and privacy budget |
 | [sentinel-trust-profiles-spec.md](sentinel-trust-profiles-spec.md) | Sentinel trust profiles, verification rungs and measured signals, with [tickets](sentinel-trust-profiles/) |
