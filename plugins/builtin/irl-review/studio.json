@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "activities": [
+    {
+      "id": "reviewed_work",
+      "name": "Work the instructor reviews",
+      "evidence": "The learner can produce something and have it judged by a person against a rubric.",
+      "use_when": "The lesson ends in a judgement, a piece of writing, a design, a recording or anything done away from the screen.",
+      "avoid_when": "A program could check the answer, or the instructor should not have to mark it.",
+      "checked_by": "instructor",
+      "content_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "prompt",
+          "accept",
+          "rubric"
+        ],
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "accept": {
+            "type": "string",
+            "enum": [
+              "*/*",
+              "image/*",
+              "audio/*",
+              "video/*",
+              "application/pdf",
+              "image/*,application/pdf"
+            ]
+          },
+          "rubric": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "title",
+                "description",
+                "weight",
+                "levels"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 400
+                },
+                "weight": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 10
+                },
+                "levels": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "label",
+                      "description",
+                      "score"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "description": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 400
+                      },
+                      "score": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  },
+                  "minItems": 2,
+                  "maxItems": 5
+                }
+              }
+            },
+            "minItems": 2,
+            "maxItems": 5
+          }
+        }
+      },
+      "rules": [
+        "Say who the work is for, what to hand in and how long it should be.",
+        "Each criterion describes something the instructor can point at in the work.",
+        "Level descriptions say what the work shows, not how good the learner is. Scores rise from 0 to 1.",
+        "Ids are short, lower-case and different from each other."
+      ],
+      "example": {
+        "content": {
+          "prompt": "You manage a small shop. In one page, recommend whether to repeat last month's discount. Use the sales table from the lesson and name one thing you still do not know.",
+          "accept": "application/pdf",
+          "rubric": [
+            {
+              "id": "evidence",
+              "title": "Uses the evidence",
+              "description": "Compares the discount with a fair alternative.",
+              "weight": 2,
+              "levels": [
+                {
+                  "id": "none",
+                  "label": "Missing",
+                  "description": "No comparison.",
+                  "score": 0
+                },
+                {
+                  "id": "partial",
+                  "label": "Partly",
+                  "description": "Compares with last month only.",
+                  "score": 0.5
+                },
+                {
+                  "id": "full",
+                  "label": "Clearly",
+                  "description": "Compares with similar shops or customers.",
+                  "score": 1
+                }
+              ]
+            },
+            {
+              "id": "limits",
+              "title": "Says what is unknown",
+              "description": "Names a gap that could change the decision.",
+              "weight": 1,
+              "levels": [
+                {
+                  "id": "none",
+                  "label": "Missing",
+                  "description": "No gap named.",
+                  "score": 0
+                },
+                {
+                  "id": "full",
+                  "label": "Clearly",
+                  "description": "Names a gap and how to close it.",
+                  "score": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

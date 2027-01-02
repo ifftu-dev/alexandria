@@ -6,6 +6,7 @@ pub mod credit;
 pub mod drafts;
 pub mod gate;
 pub mod grants;
+pub mod guides;
 pub mod integrity;
 pub mod jd_parser;
 pub mod keyword_search;
