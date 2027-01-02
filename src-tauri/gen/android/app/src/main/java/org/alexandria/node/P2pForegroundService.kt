@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 
 /**
@@ -32,10 +33,28 @@ class P2pForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startInForeground()
-        // START_STICKY: if Android kills the service under memory pressure,
-        // it will be restarted with a null intent once memory is available.
-        return START_STICKY
+        try {
+            startInForeground()
+        } catch (e: IllegalStateException) {
+            // Android refuses a foreground service it was not expecting, or
+            // one whose time for the day is used up. The app works without it.
+            Log.w(TAG, "foreground service refused", e)
+            stopSelf()
+        }
+        // Not sticky: a process Android restarts for the service alone has no
+        // unlocked profile and no P2P node to keep alive.
+        return START_NOT_STICKY
+    }
+
+    /**
+     * Android 15+ gives a dataSync service six hours in the background per
+     * day, then calls this and crashes the app if the service is still up a
+     * few seconds later. The time starts over when the app is opened, and
+     * MainActivity.onStart starts the service again.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.i(TAG, "background time used up, stopping")
+        stopSelf()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -91,19 +110,24 @@ class P2pForegroundService : Service() {
     }
 
     companion object {
+        private const val TAG = "P2pForegroundService"
         private const val CHANNEL_ID = "p2p_network"
         private const val NOTIFICATION_ID = 1001
 
         /**
-         * Convenience starter — call once from MainActivity.onCreate.
-         * Idempotent; Android collapses duplicate startService calls.
+         * Call from MainActivity.onStart, when the app is on screen and may
+         * start services. Idempotent: starting a running service only calls
+         * onStartCommand again.
+         *
+         * Not startForegroundService: that crashes the app if the service
+         * stops before it reaches the foreground, as it must when refused.
          */
         fun start(context: Context) {
             val intent = Intent(context, P2pForegroundService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
+            try {
                 context.startService(intent)
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "service not started: the app is not on screen", e)
             }
         }
 
