@@ -5,7 +5,7 @@ import interviews from '@/locales/en/interviews.json'
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), push: vi.fn() }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }), useRoute: () => ({ query: {} }) }))
 
 function session(id: string, title: string, status: string) {
   return {

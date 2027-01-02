@@ -159,7 +159,7 @@
     "shortcutsModalTitle": "Atajos de teclado",
     "shortcutsModalHint": "Reasigna cualquiera de estos en Ajustes → Personalización.",
     "shortcutNames": {
-      "search": "Buscar",
+      "search": "Ir a",
       "toggle-sidebar": "Mostrar u ocultar barra lateral",
       "settings": "Abrir ajustes",
       "nav-back": "Ir atrás",
@@ -168,7 +168,10 @@
       "switch-profile": "Cambiar de usuario",
       "shortcuts-help": "Mostrar atajos de teclado",
       "toggle-chat": "Abrir o cerrar el chat",
-      "next-workspace": "Ir al siguiente espacio"
+      "next-workspace": "Ir al siguiente espacio",
+      "commands": "Comandos",
+      "find": "Buscar en esta página",
+      "quick-note": "Nota rápida"
     },
     "input": {
       "shortcutsSyncNote": "Sincronizado entre tus dispositivos para este perfil.",
@@ -209,7 +212,8 @@
       "saveShortcutError": "No se pudieron guardar los atajos de teclado: {msg}",
       "saveGestureError": "No se pudieron guardar los ajustes de gestos táctiles: {msg}",
       "gestureUnavailableError": "Los ajustes de gestos táctiles aún no están listos en este dispositivo."
-    }
+    },
+    "shortcutTaken": "Sin asignar. {other} usa estas teclas."
   },
   "storage": {
     "title": "Almacenamiento",

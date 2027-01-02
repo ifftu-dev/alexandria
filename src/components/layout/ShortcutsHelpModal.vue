@@ -21,7 +21,7 @@ defineProps<{ open: boolean }>()
 defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
-const { shortcuts, formatCombo } = useKeyboardShortcuts()
+const { shortcuts, activeKeys } = useKeyboardShortcuts()
 const { enabled: gesturesEnabled, bindings: gestureBindings, definitions: gestureDefinitions, gestureName } =
   useTouchGestures()
 
@@ -29,7 +29,7 @@ const rows = computed(() =>
   Object.values(shortcuts).map((def) => ({
     id: def.id,
     name: shortcutName(def),
-    combo: formatCombo(def.keys),
+    combo: activeKeys(def.id) || '—',
   })),
 )
 
@@ -44,7 +44,7 @@ const activeGestureRows = computed(() => {
         id: def.id,
         gesture: gestureName(def.id),
         action: shortcutDef ? shortcutName(shortcutDef) : actionId,
-        combo: shortcutDef ? formatCombo(shortcutDef.keys) : null,
+        combo: shortcutDef ? activeKeys(shortcutDef.id) : null,
       }
     })
     .filter((row): row is NonNullable<typeof row> => row !== null)

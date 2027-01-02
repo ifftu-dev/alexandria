@@ -1,4 +1,19 @@
+// The palette: one field that goes to a place (Go to) or runs a command
+// (Commands), with a second step for commands that ask which.
+
 import { ref, shallowRef, computed, readonly } from 'vue'
+import { i18n } from '@/i18n'
+import type { ThumbCourse } from '@/components/course/CourseThumb.vue'
+import { listCommands, named, type Command, type CommandChoice } from '@/composables/useCommands'
+import { useCourseTimings } from '@/composables/useCourseTimings'
+import { activeKeys } from '@/composables/useKeyboardShortcuts'
+import { belongsTo, NAV_DESTINATIONS, type NavDestination } from '@/composables/useNavigationLayout'
+import { useP2P } from '@/composables/useP2P'
+import { useSetting } from '@/composables/useSettings'
+import { useWorkspace } from '@/composables/useWorkspace'
+import { resumeCourses } from '@/utils/resumeCourses'
+import { FOUND_ELSEWHERE, matchTitle } from '@/utils/titleMatch'
+import { WORKSPACES } from '@/workspaces/registry'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { onProfileLocked } from '@/composables/useProfiles'
 import {
@@ -6,25 +21,54 @@ import {
   openPalettePack, packOffer,
 } from './paletteSearchPack'
 import { courseLead, courseTeamNames, personName } from '@/utils/byline'
-import type { Course, CatalogEntry, SkillInfo, Classroom, DecisionJudgment, OpenedItem, SearchHistory } from '@/types'
+import type {
+  CatalogEntry, Classroom, Course, DecisionJudgment, Enrollment, LessonTitle, NotesPage, OpenedItem, PublicProfile,
+  SearchHistory, SkillInfo,
+} from '@/types'
 
-/**
- * A single result surfaced by the omni search palette.
- */
-export interface OmniSearchResult {
+export type PaletteMode = 'go' | 'commands'
+
+/** Anything the palette can open. Notes and people are private: they are never remembered. */
+export type PlaceKind = OpenedItem['kind'] | 'note' | 'person'
+
+export interface PaletteRow {
   id: string
-  type: OpenedItem['kind']
+  type: PlaceKind | 'search' | 'command' | 'choice'
   title: string
+  /** Other words that find it. */
+  words?: string
   subtitle?: string
   /** The person the subtitle names first, whose online dot leads it. */
   person_did?: string
   meaning?: true
+  /** An emoji. */
   icon?: string
+  /** 24px outline path, for a page or a command. */
+  symbol?: string
+  cover?: ThumbCourse
+  route?: string
+  /** The keys that run this command without the palette. */
+  keys?: string
+  /** Choosing it asks which, in the same box. */
+  asks?: true
+}
+
+/** A place found by a search. */
+export interface OmniSearchResult extends PaletteRow {
+  type: PlaceKind
   route: string
 }
 
+export interface PaletteGroup {
+  type: 'continueLearning' | 'jumpBackIn' | 'recentSearches' | 'bestMatches' | 'recentlyUsed' | 'commands' | 'choices'
+  label: string
+  /** Its rows can be forgotten one by one. */
+  remembered?: true
+  items: PaletteRow[]
+}
+
 interface KeywordHit {
-  kind: OmniSearchResult['type']
+  kind: SearchedKind
   id: string
   title: string
 }
@@ -39,12 +83,10 @@ interface MeaningResults {
   corrected_query: string | null
 }
 
-const GROUP_ORDER: OmniSearchResult['type'][] = [
-  'skill',
-  'course',
-  'catalog',
-  'classroom',
-]
+/** The kinds the search indexes rank, and the only ones the optional check sees. */
+const SEARCHED_KINDS = ['skill', 'course', 'catalog', 'classroom'] as const
+type SearchedKind = (typeof SEARCHED_KINDS)[number]
+const isSearched = (item: OmniSearchResult) => (SEARCHED_KINDS as readonly string[]).includes(item.type)
 
 const PER_DOMAIN_LIMIT = 5
 const CANDIDATE_LIMIT = 20
@@ -52,18 +94,6 @@ const DEBOUNCE_MS = 150
 /** How long Clear all keeps the cleared rows in memory for Undo. */
 const UNDO_WINDOW_MS = 6000
 
-interface RecentSearchRow {
-  type: 'search'
-  id: string
-  title: string
-  route?: undefined
-  subtitle?: undefined
-  person_did?: undefined
-  icon?: undefined
-  meaning?: undefined
-}
-
-export type PaletteRow = RecentSearchRow | OmniSearchResult
 export type HistoryCell = 'item' | 'remove'
 
 /** What the palette last did to the history, for its status region. */
@@ -76,9 +106,19 @@ try { window.localStorage.removeItem('alexandria:omni-search-recents') } catch {
 
 const isOpen = ref(false)
 const query = ref('')
-const results = ref<OmniSearchResult[]>([])
+const mode = ref<PaletteMode>('go')
+/** The command asking which, and what to return to. */
+const step = shallowRef<{ command: Command, query: string, index: number, choices: CommandChoice[], placeholder: string } | null>(null)
+/** The commands on offer while the list shows; a page's own join once it has loaded. */
+const commandList = computed<Command[]>(() => isOpen.value && mode.value === 'commands' ? listCommands() : [])
+/** The last three commands used since unlock. */
+const usedCommands = ref<string[]>([])
+/** An assessment or interview is open, so the palette stays shut. */
+const blocked = ref(false)
+/** What the learner is taking, read when the palette opens. */
+const library = shallowRef<{ courses: Course[], enrollments: Enrollment[], lessons: LessonTitle[] }>({ courses: [], enrollments: [], lessons: [] })
+const results = shallowRef<OmniSearchResult[]>([])
 const correctedQuery = ref<string | null>(null)
-const ranked = ref(false)
 const loading = ref(false)
 const selectedIndex = ref(0)
 const history = ref<SearchHistory>({ searches: [], items: [] })
@@ -87,7 +127,8 @@ const coarsePointer = ref(false)
 const activeCell = ref<HistoryCell>('item')
 const announcement = ref<OmniAnnouncement | null>(null)
 /** The rows Clear all removed, held in memory only while Undo is offered, exactly as the backend returned them. */
-const cleared = shallowRef<SearchHistory | null>(null)
+const cleared = shallowRef<{ history: SearchHistory, commands: string[] } | null>(null)
+const rememberRecent = useSetting<boolean>('search.remember_recent')
 let undoTimer: ReturnType<typeof setTimeout> | null = null
 let pendingRecord: Promise<unknown> | undefined
 
@@ -95,6 +136,7 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null
 let interactionToken = 0
 let activeQueryToken = 0
 let profileGeneration = 0
+let libraryLoad = 0
 
 function dropUndo() {
   if (undoTimer) clearTimeout(undoTimer)
@@ -107,22 +149,78 @@ function dropUndo() {
 export function useOmniSearch() {
   const { invoke } = useLocalApi()
 
-  const groupedItems = computed(() => {
-    if (query.value.trim()) {
-      if (ranked.value) return [{ type: 'ranked' as const, items: results.value }]
-      return GROUP_ORDER.map(type => ({ type, items: results.value.filter(item => item.type === type) }))
-        .filter(group => group.items.length)
-    }
-    const searches: RecentSearchRow[] = history.value.searches.slice(0, coarsePointer.value ? 5 : 8)
-      .map(row => ({ type: 'search', id: row.id, title: row.query }))
-    const items: OmniSearchResult[] = history.value.items.slice(0, 3).map(row => ({
-      type: row.kind, id: row.id, title: row.title, subtitle: row.subtitle ?? undefined,
-      icon: row.icon ?? undefined, route: row.route,
-    }))
-    return [{ type: 'recentSearches' as const, items: searches }, { type: 'jumpBackIn' as const, items }]
-      .filter(group => group.items.length)
+  const { t } = i18n.global
+  const { status: p2p } = useP2P()
+  const { timingFor, refresh: refreshTimings } = useCourseTimings()
+  const { added } = useWorkspace()
+  const offline = computed(() => p2p.value?.is_running === false)
+
+  const resumable = computed(() => resumeCourses(library.value.courses, library.value.enrollments, timingFor))
+
+  const pages = computed<OmniSearchResult[]>(() => [
+    ...NAV_DESTINATIONS
+      .filter(page => page.id !== 'more' && added.value.some(workspace => belongsTo(page, workspace)))
+      .map(page => pageToResult(page)),
+    { id: 'page:notebook', type: 'page', ...named('omni.notebook'), subtitle: t(WORKSPACES.learn.nameKey), symbol: NOTE_SYMBOL, route: '/learning/notebook' },
+  ])
+
+  const places = computed<PaletteGroup[]>(() => {
+    if (query.value.trim()) return [{ type: 'bestMatches', label: t('omni.bestMatches'), items: results.value }]
+    const next = resumable.value[0]
+    return [
+      {
+        type: 'continueLearning',
+        label: t('omni.continueLearning'),
+        items: next ? [{
+          id: `next:${next.course.id}`,
+          type: 'lesson',
+          title: next.progress?.next_element_title ?? next.course.title,
+          subtitle: next.progress?.next_element_title ? next.course.title : undefined,
+          cover: next.course,
+          route: learnRoute(next.course.id, next.progress?.next_element_id),
+        }] : [],
+      },
+      { type: 'jumpBackIn', label: t('omni.jumpBackIn'), remembered: true, items: history.value.items.flatMap(reopen).slice(0, 3) },
+      {
+        type: 'recentSearches',
+        label: t('omni.recentSearches'),
+        remembered: true,
+        items: history.value.searches.slice(0, coarsePointer.value ? 5 : 8).map(row => ({ type: 'search', id: row.id, title: row.query })),
+      },
+    ]
   })
-  const visibleItems = computed(() => groupedItems.value.flatMap<PaletteRow>(group => group.items))
+
+  const actions = computed<PaletteGroup[]>(() => {
+    const q = query.value.trim()
+    if (step.value) {
+      const rows = step.value.choices.map<PaletteRow>(choice => ({
+        id: choice.id, type: 'choice', title: choice.title, subtitle: choice.subtitle, cover: choice.cover, symbol: choice.icon,
+      }))
+      return [{ type: 'choices', label: step.value.command.title.replace(/…$/, ''), items: q ? byTitle(q, rows) : rows }]
+    }
+    const rows = commandList.value.map(command => ({
+      id: command.id,
+      type: 'command' as const,
+      title: command.title,
+      symbol: command.icon,
+      keys: activeKeys(command.id) || undefined,
+      asks: typeof command.run === 'function' ? undefined : true as const,
+      words: command.words,
+      group: command.group,
+    }))
+    if (q) return [{ type: 'commands', label: t('omni.commands'), items: byTitle(q, rows).map(row => ({ ...row, subtitle: row.group })) }]
+    const used = usedCommands.value.flatMap(id => rows.find(row => row.id === id) ?? [])
+    const rest = rows.filter(row => !used.includes(row))
+    return [
+      { type: 'recentlyUsed', label: t('omni.recentlyUsed'), items: used },
+      ...[...new Set(rest.map(row => row.group))].map(group => ({
+        type: 'commands' as const, label: group, items: rest.filter(row => row.group === group),
+      })),
+    ]
+  })
+
+  const groupedItems = computed(() => (mode.value === 'go' ? places.value : actions.value).filter(group => group.items.length))
+  const visibleItems = computed(() => groupedItems.value.flatMap(group => group.items))
 
   async function loadHistory() {
     const token = activeQueryToken
@@ -134,17 +232,48 @@ export function useOmniSearch() {
     } catch { /* A locked profile has no visible history. */ }
   }
 
-  function open() {
-    if (isOpen.value) return
+  async function loadLibrary() {
+    const load = ++libraryLoad
+    void refreshTimings()
+    const [courses, enrollments, lessons] = await Promise.all([
+      invoke<Course[]>('list_courses').catch(() => []),
+      invoke<Enrollment[]>('list_enrollments').catch(() => []),
+      invoke<LessonTitle[]>('lesson_titles').catch(() => []),
+    ])
+    if (load === libraryLoad && isOpen.value) library.value = { courses, enrollments, lessons }
+  }
+
+  function open(next: PaletteMode = 'go') {
+    if (blocked.value) return
+    if (isOpen.value) return show(next)
     openPalettePack()
     isOpen.value = true
-    selectedIndex.value = 0
     coarsePointer.value = window.matchMedia?.('(pointer: coarse)').matches ?? false
-    if (!query.value.trim()) void loadHistory()
+    void loadLibrary()
+    show(next)
+  }
+
+  /** Opens one of the two lists, with this text in the field. */
+  function show(next: PaletteMode, text = '') {
+    step.value = null
+    mode.value = next
+    setQuery(text)
+  }
+
+  /** From a command's choices to the commands as they were, and from there to Go to. */
+  function back() {
+    const from = step.value
+    if (!from) return show('go')
+    step.value = null
+    setQuery(from.query)
+    selectedIndex.value = from.index
   }
 
   function close() {
     closePalettePack()
+    mode.value = 'go'
+    step.value = null
+    library.value = { courses: [], enrollments: [], lessons: [] }
     correctedQuery.value = null
     loading.value = false
     activeQueryToken += 1
@@ -164,6 +293,7 @@ export function useOmniSearch() {
   }
 
   function setQuery(q: string) {
+    if (mode.value === 'go' && q.startsWith('>')) return show('commands', q.slice(1).trimStart())
     correctedQuery.value = null
     activeQueryToken += 1
     query.value = q
@@ -172,14 +302,19 @@ export function useOmniSearch() {
     selectedIndex.value = 0
     activeCell.value = 'item'
     if (debounceTimer) clearTimeout(debounceTimer)
+    loading.value = false
+    if (mode.value === 'commands') return
     const trimmed = q.trim()
     if (!trimmed) {
       if (isOpen.value) void loadHistory()
-      loading.value = false
       return
     }
+    // Pages and lessons are already here, so they show at once.
+    results.value = bestMatches(trimmed, [], nearby())
+    loading.value = true
+    const interaction = interactionToken
     debounceTimer = setTimeout(() => {
-      void runQuery(trimmed)
+      void runQuery(trimmed, interaction)
     }, DEBOUNCE_MS)
   }
 
@@ -190,27 +325,57 @@ export function useOmniSearch() {
     if (total === 0) return
     const next = (selectedIndex.value + direction + total) % total
     selectedIndex.value = next
+    if (!remembers(next)) activeCell.value = 'item'
   }
 
-  /** Select the currently highlighted item — returns the route or null. */
-  function select(): string | null {
+  /** Whether this row is a remembered one, which can be forgotten. */
+  const remembers = (index: number) =>
+    groupedItems.value.some(group => group.remembered && group.items.includes(visibleItems.value[index]!))
+
+  /** Choose the highlighted row: a route to open, something to run, or null when the palette stays open. */
+  function select(): PaletteOutcome {
     return selectAt(selectedIndex.value)
   }
 
-  /** Directly select a result by index (used on click). */
-  function selectAt(index: number): string | null {
+  /** Choose a row by index (used on click). */
+  function selectAt(index: number): PaletteOutcome {
     const item = visibleItems.value[index]
     if (!item) return null
     if (item.type === 'search') {
       setQuery(item.title)
       return null
     }
-    const { type: kind, id, title, route, subtitle, icon } = item
-    pendingRecord = invoke('search_history_record', {
-      query: query.value.trim() || null, item: { id, kind, title, route, subtitle, icon },
-    }).catch(() => { /* Navigation still works when history is unavailable. */ })
+    if (item.type === 'choice') {
+      const choice = step.value!.choices.find(one => one.id === item.id)!
+      use(step.value!.command.id)
+      close()
+      return choice.run
+    }
+    if (item.type === 'command') {
+      const command = commandList.value.find(one => one.id === item.id)!
+      if (typeof command.run === 'function') {
+        use(command.id)
+        close()
+        return command.run
+      }
+      const choices = command.run.choices()
+      step.value = { command, query: query.value, index, choices, placeholder: command.run.placeholder }
+      setQuery('')
+      return null
+    }
+    if (item.type !== 'note' && item.type !== 'person' && !item.id.startsWith('next:')) {
+      const { type: kind, id, title, route, subtitle, icon } = item
+      pendingRecord = invoke('search_history_record', {
+        query: query.value.trim() || null, item: { id, kind, title, route, subtitle, icon },
+      }).catch(() => { /* Navigation still works when history is unavailable. */ })
+    }
     close()
-    return item.route
+    return item.route ?? null
+  }
+
+  function use(id: string) {
+    if (rememberRecent.ref.value === false) return
+    usedCommands.value = [id, ...usedCommands.value.filter(other => other !== id)].slice(0, 3)
   }
 
   /**
@@ -219,16 +384,15 @@ export function useOmniSearch() {
    * its place, or moves to the previous one at the end. No Undo.
    */
   async function remove(index = selectedIndex.value) {
-    if (query.value.trim()) return
     const row = visibleItems.value[index]
-    if (!row) return
+    if (!row || !remembers(index)) return
     const token = activeQueryToken
     history.value = row.type === 'search'
       ? { ...history.value, searches: history.value.searches.filter(search => search.id !== row.id) }
       : { ...history.value, items: history.value.items.filter(item => item.id !== row.id) }
     const total = visibleItems.value.length
     selectedIndex.value = Math.max(0, Math.min(index, total - 1))
-    if (!total) activeCell.value = 'item'
+    if (!remembers(selectedIndex.value)) activeCell.value = 'item'
     announcement.value = { kind: 'removed', title: row.title }
     try {
       await invoke('search_history_delete', { id: row.id })
@@ -242,6 +406,8 @@ export function useOmniSearch() {
   async function clearAll() {
     if (query.value.trim()) return
     const token = activeQueryToken
+    const commands = usedCommands.value
+    usedCommands.value = []
     history.value = { searches: [], items: [] }
     selectedIndex.value = 0
     activeCell.value = 'item'
@@ -251,7 +417,7 @@ export function useOmniSearch() {
       const removed = await invoke<SearchHistory>('search_history_clear')
       if (token !== activeQueryToken || !isOpen.value) return
       if (!removed.searches.length && !removed.items.length) return
-      cleared.value = removed
+      cleared.value = { history: removed, commands }
       undoTimer = setTimeout(dropUndo, UNDO_WINDOW_MS)
     } catch {
       if (token === activeQueryToken) await loadHistory()
@@ -264,27 +430,72 @@ export function useOmniSearch() {
     if (!rows) return
     dropUndo()
     announcement.value = null
+    usedCommands.value = rows.commands
     try {
-      await invoke('search_history_restore', { history: rows })
+      await invoke('search_history_restore', { history: rows.history })
     } catch { /* The list below shows what is stored. */ }
     if (isOpen.value && !query.value.trim()) await loadHistory()
   }
 
-  async function runQuery(q: string) {
+  /** Places that need no search: pages, and the lessons of the learner's courses. */
+  function nearby(): OmniSearchResult[] {
+    const covers = new Map(library.value.courses.map(course => [course.id, course]))
+    return [...pages.value, ...library.value.lessons.map<OmniSearchResult>(lesson => ({
+      id: `lesson:${lesson.id}`,
+      type: 'lesson',
+      title: lesson.title,
+      subtitle: lesson.course_title,
+      cover: covers.get(lesson.course_id),
+      route: learnRoute(lesson.course_id, lesson.id),
+    }))]
+  }
+
+  /** A remembered place as it is now; nothing when it is a page this device no longer has. */
+  function reopen(row: OpenedItem): OmniSearchResult[] {
+    if (row.kind === 'page') return pages.value.filter(page => page.id === row.id)
+    const course = row.kind === 'course' ? library.value.courses.find(one => `course:${one.id}` === row.id) : undefined
+    return [{
+      type: row.kind, id: row.id, title: row.title, subtitle: row.subtitle ?? undefined,
+      icon: row.icon ?? undefined, route: row.route, cover: course,
+    }]
+  }
+
+  /** `interaction` is the learner's last move of the highlight before this text was typed. */
+  async function runQuery(q: string, interaction: number) {
     const token = ++activeQueryToken
     const generation = profileGeneration
     const current = () => token === activeQueryToken && generation === profileGeneration
-    loading.value = true
+    const local = nearby()
+    // Once the learner has moved the highlight the rows hold their places, and later finds go below them.
+    const publish = (found: OmniSearchResult[]) => {
+      const best = bestMatches(q, found, local)
+      if (interaction === interactionToken) {
+        results.value = best
+        return
+      }
+      const shown = new Set(results.value.map(item => item.route))
+      results.value = limitByDomain([...results.value, ...best.filter(item => !shown.has(item.route))], PER_DOMAIN_LIMIT)
+    }
     try {
       const substringRequest = Promise.all([
         invoke<SkillInfo[]>('list_skills', { search: q }).catch(() => []),
         invoke<Course[]>('list_courses').catch(() => []),
-        invoke<CatalogEntry[]>('search_catalog', { query: q, limit: CANDIDATE_LIMIT }).catch(() => []),
+        offline.value ? [] : invoke<CatalogEntry[]>('search_catalog', { query: q, limit: CANDIDATE_LIMIT }).catch(() => []),
         invoke<Classroom[]>('classroom_list').catch(() => []),
+        invoke<NotesPage>('notes_page', { req: { filter: { kind: 'all' }, order: 'recent', query: q, cursor: null } })
+          .then(page => page.notes.map<OmniSearchResult>(note => ({
+            id: `note:${note.id}`,
+            type: 'note',
+            title: note.heading,
+            subtitle: note.course_title ?? t('notes.inbox'),
+            route: `/learning/notebook?note=${note.id}`,
+          }))).catch(() => []),
+        invoke<PublicProfile[]>('search_people', { query: q, limit: PER_DOMAIN_LIMIT })
+          .then(people => people.flatMap(personToResult)).catch(() => []),
       ])
 
       const keywordRequest = invoke<KeywordHit[]>('keyword_search', { query: q }).catch(() => [])
-      const [skills, courses, catalog, classrooms] = await substringRequest
+      const [skills, courses, catalog, classrooms, notes, people] = await substringRequest
       if (!current()) return
 
       const lower = q.toLowerCase()
@@ -300,14 +511,12 @@ export function useOmniSearch() {
           .slice(0, CANDIDATE_LIMIT)
           .map(classroomToResult),
       ]
+      const personal = [...notes, ...people]
 
-      // Publish the existing search as soon as it finishes, even if the index is unavailable.
-      ranked.value = false
-      results.value = limitByDomain(substrings, PER_DOMAIN_LIMIT)
-      selectedIndex.value = 0
+      // Publish these as soon as they arrive, even if the index is unavailable.
+      publish([...substrings, ...personal])
       loading.value = false
-      const interaction = interactionToken
-      const hits = await keywordRequest
+      const hits = (await keywordRequest).filter(hit => !offline.value || hit.kind !== 'catalog')
       if (!current()) return
 
       const keywords = localResults(hits, substrings, courses, classrooms)
@@ -318,10 +527,7 @@ export function useOmniSearch() {
         return true
       }) : substrings
       let candidates = limitByDomain(merged, CANDIDATE_LIMIT)
-      if (interaction === interactionToken && keywords.length) {
-        ranked.value = true
-        results.value = limitByDomain(candidates, PER_DOMAIN_LIMIT)
-      }
+      if (keywords.length) publish([...candidates, ...personal])
       if (await meaningPreviewEnabled()) {
         if (!current()) return
         const meaning = await invoke<MeaningResults>('meaning_search', {
@@ -333,23 +539,22 @@ export function useOmniSearch() {
         if (!current()) return
         if (meaning?.used_meaning) {
           candidates = limitByDomain(localResults(meaning.hits, substrings, courses, classrooms), CANDIDATE_LIMIT)
-          if (interaction === interactionToken) {
-            ranked.value = true
-            results.value = limitByDomain(candidates, PER_DOMAIN_LIMIT)
-            correctedQuery.value = meaning.corrected_query
-          }
+          if (interaction === interactionToken) correctedQuery.value = meaning.corrected_query
+          publish([...candidates, ...personal])
         }
       }
       if (!current()) return
-      // Keep the existing optional check separate. Keyboard navigation freezes the visible order.
+      // The optional check never sees a search that found the learner's own notes or a person.
+      if (personal.length) return
       void invoke<Record<string, DecisionJudgment>>('decision_search', {
         query: q, candidates: candidates.map(item => ({ id: item.id, title: item.title, description: item.subtitle ?? '' })),
       }).then(ranks => {
         if (!current() || interaction !== interactionToken || query.value.trim() !== q || !Object.keys(ranks).length) return
         const score = (item: OmniSearchResult) => ranks[item.id]?.probabilities.relevant ?? 0
-        const rescored = [...candidates].sort((a, b) => score(b) - score(a))
-        const ordered = ranked.value ? rescored : GROUP_ORDER.flatMap(type => rescored.filter(item => item.type === type))
-        results.value = limitByDomain(ordered, PER_DOMAIN_LIMIT)
+        const judged = limitByDomain([...candidates].sort((a, b) => score(b) - score(a)), PER_DOMAIN_LIMIT)
+        // Pages and lessons keep the places their titles earned.
+        const ordered = results.value.flatMap(item => isSearched(item) ? judged.shift() ?? [] : item)
+        results.value = [...ordered, ...judged]
       }).catch(() => { /* Keep local results when disabled, uncertain, or unavailable. */ })
     } finally {
       if (current()) loading.value = false
@@ -358,8 +563,21 @@ export function useOmniSearch() {
 
   return {
     isOpen: readonly(isOpen),
+    mode: readonly(mode),
+    step,
+    offline,
+    blocked: readonly(blocked),
+    resumable,
+    /** Shuts the palette, and keeps it shut, while an assessment or interview is open. */
+    setBlocked(value: boolean) {
+      blocked.value = value
+      if (value && isOpen.value) close()
+    },
+    show,
+    back,
+    remembers,
     query: readonly(query),
-    results: readonly(results),
+    results,
     loading: readonly(loading),
     selectedIndex: readonly(selectedIndex),
     correctedQuery: readonly(correctedQuery),
@@ -378,7 +596,7 @@ export function useOmniSearch() {
     },
     /** Move between the highlighted row's text and its remove button. */
     setCell(cell: HistoryCell) {
-      if (!query.value.trim() && visibleItems.value.length) activeCell.value = cell
+      if (cell === 'item' || remembers(selectedIndex.value)) activeCell.value = cell
     },
     open,
     close,
@@ -390,6 +608,45 @@ export function useOmniSearch() {
     clearAll,
     undo,
   }
+}
+
+/** What choosing a row leads to: a route, something to run once the palette has closed, or nothing yet. */
+export type PaletteOutcome = string | (() => unknown) | null
+
+const NOTE_SYMBOL = 'M6 4h9l4 4v12H6zM9 11h7M9 15h5'
+
+const learnRoute = (courseId: string, elementId?: string | null) =>
+  `/learn/${courseId}${elementId ? `?element=${elementId}` : ''}`
+
+/** Rows whose title, or other words for it, hold the text, best first. */
+function byTitle<Row extends PaletteRow>(q: string, rows: readonly Row[]): Row[] {
+  return rows
+    .flatMap(row => {
+      const score = matchTitle(q, row.title, row.words)
+      return score === null ? [] : [{ row, score }]
+    })
+    .sort((a, b) => a.score - b.score)
+    .map(({ row }) => row)
+}
+
+/**
+ * One list of everything found. A title that holds the text leads; what a
+ * search found some other way follows in the order it ranked it.
+ */
+function bestMatches(q: string, found: readonly OmniSearchResult[], local: readonly OmniSearchResult[]): OmniSearchResult[] {
+  const scored = [
+    ...local.flatMap(item => {
+      const score = matchTitle(q, item.title, item.words)
+      return score === null ? [] : [{ item, score }]
+    }),
+    ...found.map(item => ({ item, score: Math.min(matchTitle(q, item.title) ?? FOUND_ELSEWHERE, FOUND_ELSEWHERE) })),
+  ].sort((a, b) => a.score - b.score)
+  const routes = new Set<string>()
+  return limitByDomain(scored.flatMap(({ item }) => {
+    if (routes.has(item.route)) return []
+    routes.add(item.route)
+    return item
+  }), PER_DOMAIN_LIMIT)
 }
 
 function limitByDomain(items: OmniSearchResult[], limit: number): OmniSearchResult[] {
@@ -431,6 +688,30 @@ function localResults(
 
 // ── Mappers ────────────────────────────────────────────────────────
 
+function pageToResult(page: NavDestination): OmniSearchResult {
+  const { t } = i18n.global
+  return {
+    id: `page:${page.id}`,
+    type: 'page',
+    ...named(page.labelKey),
+    subtitle: page.workspace === 'core' ? undefined : t(WORKSPACES[page.workspace].nameKey),
+    symbol: page.icon,
+    route: page.path,
+  }
+}
+
+function personToResult(person: PublicProfile): OmniSearchResult[] {
+  const title = person.display_name || person.username
+  if (!title) return []
+  return [{
+    id: `person:${person.did}`,
+    type: 'person',
+    title,
+    subtitle: person.username ? `@${person.username}` : undefined,
+    route: `/u/${person.did}`,
+  }]
+}
+
 function skillToResult(s: SkillInfo): OmniSearchResult {
   const parts: string[] = []
   if (s.bloom_level) parts.push(capitalize(s.bloom_level))
@@ -449,6 +730,7 @@ function courseToResult(c: Course): OmniSearchResult {
     id: `course:${c.id}`,
     type: 'course',
     title: c.title,
+    cover: c,
     subtitle: courseTeamNames(c).join(', ') || c.description || undefined,
     person_did: (personName(courseLead(c)) && courseLead(c).did) || undefined,
     route: `/courses/${c.id}`,
@@ -495,6 +777,11 @@ function matchesClassroom(c: Classroom, lower: string): boolean {
 
 onProfileLocked(() => {
   closePalettePack()
+  mode.value = 'go'
+  step.value = null
+  usedCommands.value = []
+  blocked.value = false
+  library.value = { courses: [], enrollments: [], lessons: [] }
   correctedQuery.value = null
   profileGeneration += 1
   activeQueryToken += 1

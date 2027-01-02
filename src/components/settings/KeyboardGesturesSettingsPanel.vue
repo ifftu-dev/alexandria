@@ -24,6 +24,8 @@ const baseId = useId()
 
 const {
   shortcuts,
+  activeKeys,
+  shadowedBy,
   hasCustomShortcuts,
   saving: shortcutsSaving,
   saveError: shortcutSaveError,
@@ -277,10 +279,10 @@ function actionLabel(action: TouchGestureActionId): string {
 
 function alternativeHint(action: TouchGestureActionId): string | null {
   if (action === 'none') return null
-  const def = shortcuts[action]
-  if (!def) return null
+  const combo = activeKeys(action)
+  if (!combo) return null
   return inputText('settings.personalization.input.gesturesAlternative', {
-    combo: formatCombo(def.keys),
+    combo,
   })
 }
 
@@ -441,6 +443,9 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
             <AppBadge v-if="isCustomized(def.id)" variant="secondary">
               {{ inputText('settings.personalization.input.customizedBadge') }}
             </AppBadge>
+            <span v-if="shadowedBy(def.id)" class="basis-full text-xs text-muted-foreground" :data-testid="`shortcut-taken-${def.id}`">
+              {{ t('settings.personalization.shortcutTaken', { other: shortcutName(shadowedBy(def.id)!) }) }}
+            </span>
           </div>
 
           <div class="flex shrink-0 items-center gap-2">
@@ -478,13 +483,13 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
                 :aria-label="
                   inputText('settings.personalization.input.rebindAria', {
                     action: shortcutName(def),
-                    combo: formatCombo(def.keys),
+                    combo: activeKeys(def.id) || '—',
                   })
                 "
                 :data-testid="`shortcut-trigger-${def.id}`"
                 @click="startRecording(def.id)"
               >
-                {{ formatCombo(def.keys) }}
+                {{ activeKeys(def.id) || '—' }}
               </button>
 
               <button

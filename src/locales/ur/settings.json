@@ -159,7 +159,7 @@
     "shortcutsModalTitle": "کی بورڈ شارٹ کٹس",
     "shortcutsModalHint": "ان میں سے کوئی بھی ترتیبات → ذاتی نوعیت میں تبدیل کریں۔",
     "shortcutNames": {
-      "search": "تلاش",
+      "search": "یہاں جائیں",
       "toggle-sidebar": "سائیڈ بار ٹوگل کریں",
       "settings": "ترتیبات کھولیں",
       "nav-back": "پیچھے جائیں",
@@ -168,7 +168,10 @@
       "switch-profile": "صارف تبدیل کریں",
       "shortcuts-help": "کی بورڈ شارٹ کٹس دکھائیں",
       "toggle-chat": "چیٹ کھولیں یا بند کریں",
-      "next-workspace": "اگلی ورک اسپیس پر جائیں"
+      "next-workspace": "اگلی ورک اسپیس پر جائیں",
+      "commands": "کمانڈز",
+      "find": "اس صفحے پر تلاش کریں",
+      "quick-note": "فوری نوٹ"
     },
     "input": {
       "shortcutsSyncNote": "اس پروفائل کے لیے آپ کے آلات میں ہم آہنگ۔",
@@ -209,7 +212,8 @@
       "saveShortcutError": "کی بورڈ شارٹ کٹس محفوظ نہیں ہو سکے: {msg}",
       "saveGestureError": "ٹچ جیسچر کی ترتیبات محفوظ نہیں ہو سکیں: {msg}",
       "gestureUnavailableError": "اس ڈیوائس پر ٹچ جیسچر کی ترتیبات ابھی تیار نہیں ہیں۔"
-    }
+    },
+    "shortcutTaken": "سیٹ نہیں۔ {other} یہ کیز استعمال کرتا ہے۔"
   },
   "storage": {
     "title": "اسٹوریج",

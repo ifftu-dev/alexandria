@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useInterviews } from '@/composables/useInterviews'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useSponsor } from '@/composables/useSponsor'
@@ -8,6 +8,7 @@ import { AppAlert, AppButton, AppInput, AppModal, AppTabs, AppTextarea, EmptySta
 import { useI18n } from 'vue-i18n'
 import type { CreateInterviewRequest, InterviewBundle, InterviewParticipantRole, InterviewSession, InterviewStatus } from '@/types'
 
+const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const { interviews, loading, error, listInterviews, createInterview, deleteInterview } = useInterviews()
@@ -82,6 +83,13 @@ function coverageLabel(interview: InterviewSession): string {
 
 /** True until the first list arrives; the shared `loading` also covers creating and deleting. */
 const listing = ref(true)
+
+// The palette's "Start a new interview" opens the form, here or from another page.
+watch(() => route.query.new, wanted => {
+  if (!wanted) return
+  showCreate.value = true
+  void router.replace({ query: { ...route.query, new: undefined } })
+}, { immediate: true })
 
 onMounted(() => {
   listInterviews().catch(() => undefined).finally(() => { listing.value = false })

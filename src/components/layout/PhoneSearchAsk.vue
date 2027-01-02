@@ -15,6 +15,7 @@ const omniSearch = useOmniSearch()
     type="button"
     class="phone-search-ask pressable"
     data-testid="phone-search-ask"
+    :disabled="omniSearch.blocked.value"
     @click="omniSearch.open()"
   >
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

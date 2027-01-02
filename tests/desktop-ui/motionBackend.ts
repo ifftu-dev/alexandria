@@ -510,6 +510,14 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
         { kind: 'course', id: courses[0]!.id, title: courses[0]!.title },
         { kind: 'skill', id: skills[0]!.id, title: skills[0]!.name },
       ] : []
+      case 'lesson_titles': return enrollments.filter(item => item.status !== 'dropped').flatMap(item => {
+        const taken = courses.find(one => one.id === item.course_id)
+        return taken ? chapters.filter(chapter => chapter.course_id === taken.id)
+          .flatMap(chapter => elements.filter(element => element.chapter_id === chapter.id))
+          .map(element => ({ id: element.id, title: element.title, course_id: taken.id, course_title: taken.title })) : []
+      })
+      case 'search_people': return [{ did: 'did:fixture:tom', username: 'tom', display_name: 'Tom Lee', bio: null, avatar_cid: null }]
+        .filter(person => person.display_name.toLowerCase().includes(String(args?.query).toLowerCase()))
       case 'meaning_search': {
         const match = searchPackReady && args?.query === 'Sroting'
         const hits = match ? [{ kind: 'skill', id: skills[0]!.id, title: 'Sorting', layer: 'meaning' }] : []

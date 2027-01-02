@@ -23,6 +23,8 @@ import MobileTabBar from '@/components/layout/MobileTabBar.vue'
 import TutoringPiP from '@/components/layout/TutoringPiP.vue'
 import GlobalChatHost from '@/components/chat/GlobalChatHost.vue'
 import OmniSearch from '@/components/omni/OmniSearch.vue'
+import FindOnPage from '@/components/layout/FindOnPage.vue'
+import QuickNote from '@/components/notes/QuickNote.vue'
 import CourseCompletionModal from '@/components/course/CourseCompletionModal.vue'
 import LeaveCourseOffer from '@/components/course/LeaveCourseOffer.vue'
 import UnreviewedLocaleBanner from '@/components/i18n/UnreviewedLocaleBanner.vue'
@@ -157,8 +159,10 @@ function toggleSidebar() {
     <!-- Bottom tab bar — visible only on mobile -->
     <MobileTabBar v-if="!fullScreenTask" />
 
-    <!-- Global omni search palette (Cmd+K / Ctrl+K / "/") -->
+    <!-- Go to and Commands, find on this page, and a note over any page -->
     <OmniSearch />
+    <FindOnPage />
+    <QuickNote />
 
     <!-- Global course-completion celebration (survives navigating away) -->
     <CourseCompletionModal />

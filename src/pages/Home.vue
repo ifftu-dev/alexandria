@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { resumeCourses } from '@/utils/resumeCourses'
 import { useCatalogArrivals } from '@/composables/useCatalogArrivals'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -435,17 +436,7 @@ const courseItems = computed(() => inProgressFirst(filteredNonTutorialCourses.va
 const tutorialItems = computed(() => inProgressFirst(tutorials.value))
 const enrollmentFor = (courseId: string) => enrollmentByCourse.value.get(courseId)?.enrollment ?? null
 
-const resumeSlides = computed(() => {
-  const courseById = new Map(courses.value.map(course => [course.id, course]))
-  return [...enrollmentByCourse.value.values()].flatMap(({ enrollment }) => {
-    const course = courseById.get(enrollment.course_id)
-    if (!course || enrollment.status !== 'active' || enrollment.completed_at) return []
-    const resolved = timingFor(course.id)?.progress
-    const progress = resolved?.enrollment_id === enrollment.id ? resolved : null
-    if (progress?.completed || !(progress?.started || enrollment.last_element_id || enrollment.last_activity_at)) return []
-    return [{ course, progress, activityAt: enrollment.last_activity_at ?? null }]
-  })
-})
+const resumeSlides = computed(() => resumeCourses(courses.value, enrollments.value, timingFor))
 
 const goalSlides = computed(() => resumeSlides.value.filter(slide => servesHomeGoal(slide.course)))
 

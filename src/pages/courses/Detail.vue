@@ -18,6 +18,8 @@ import EnrollPluginDialog, {
 } from '@/components/course/EnrollPluginDialog.vue'
 import CourseCopyingNote from '@/components/course/CourseCopyingNote.vue'
 import CourseCreditsCard from '@/components/course/CourseCreditsCard.vue'
+import { COMMAND_ICONS, named, provideCommands } from '@/composables/useCommands'
+import { useQuickNote } from '@/composables/useQuickNote'
 import LeaveCourseDialog from '@/components/course/LeaveCourseDialog.vue'
 import { useNetwork } from '@/composables/useNetwork'
 import { useAccountStatus } from '@/composables/useAccountStatus'
@@ -141,6 +143,22 @@ const nextElementId = computed<string | null>(() => {
     el => progressByElement.value[el.id]?.status !== 'completed',
   )
   return firstIncomplete?.id ?? null
+})
+
+const { openQuickNote } = useQuickNote()
+provideCommands(() => {
+  const here = course.value
+  if (!here || !enrollment.value) return []
+  const next = orderedElements.value.find(el => el.id === nextElementId.value)
+  return [
+    next && {
+      id: 'continue', group: here.title, icon: COMMAND_ICONS.resume,
+      title: t('omni.do.continueWith', { title: next.title }), words: named('courses.detail.continueLearning').words,
+      run: () => openLesson(next.id),
+    },
+    { id: 'course-note', group: here.title, icon: COMMAND_ICONS.note, run: () => openQuickNote(here.id), ...named('omni.do.noteOnCourse', 'omni.words.note') },
+    enrollment.value.status === 'completed' && { id: 'leave', group: here.title, icon: COMMAND_ICONS.leave, run: askToLeave, ...named('omni.do.leaveCourse') },
+  ]
 })
 
 const earnedSkillCount = computed(() => resolvedSkills.value.filter(s => s.earned).length)

@@ -12,9 +12,9 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
     await expectPressFeedback(page, sidebar.getByTestId('sidebar-add-workspace'), mode)
 
     await page.getByRole('button', { name: 'Open search' }).click()
-    const search = page.getByRole('dialog', { name: /search/i })
+    const search = page.getByRole('dialog', { name: 'Go to' })
     await search.getByRole('combobox').fill('Sorting')
-    await expectPressFeedback(page, search.getByRole('option', { name: /Sorting algorithms/ }), mode)
+    await expectPressFeedback(page, search.getByRole('option', { name: /^Sorting algorithms/ }), mode)
     await expect(page.locator('output')).toHaveText('/courses/course-sorting')
 
     await sidebar.getByRole('button', { name: 'Home', exact: true }).click()
@@ -70,13 +70,13 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
     await open(page)
     await setMode(page, mode)
     expectMotion(await motionOnArrival(page, () => page.getByRole('button', { name: 'Open search' }).click(), '[role="dialog"]', ''), mode)
-    const search = page.getByRole('dialog', { name: 'Search' })
+    const search = page.getByRole('dialog', { name: 'Go to' })
     await expect(search).toBeVisible()
     await expect(search.getByRole('combobox')).toBeFocused()
 
     const entry = await motionOnArrival(page, () => search.getByRole('combobox').fill('Sort'), '[role="dialog"] [role="option"]', 'Sorting algorithms')
     expectMotion(entry, mode)
-    await expect(search.getByRole('option', { name: /Sorting algorithms/ })).toHaveCSS('opacity', '1')
+    await expect(search.getByRole('option', { name: /^Sorting algorithms/ })).toHaveCSS('opacity', '1')
 
     // Closing never holds the page: the next pointer lands at once.
     const goals = page.locator('aside').getByRole('button', { name: 'Goals', exact: true })
@@ -95,7 +95,7 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
     // Home's course cards are articles opened through their title link.
     const entry = await motionOnArrival(page, () => sidebar.getByRole('button', { name: 'Home', exact: true }).click(), '[data-testid="home-learning-card"]', 'Sorting algorithms')
     expectMotion(entry, mode)
-    const continueCard = page.getByTestId('home-learning-card').filter({ has: page.getByRole('link', { name: /Sorting algorithms/ }) })
+    const continueCard = page.getByTestId('home-learning-card').filter({ has: page.getByRole('link', { name: /^Sorting algorithms/ }) })
     await expect(continueCard).toHaveCSS('opacity', '1')
     await expect(page.getByTestId('home-widget-upcoming_deadlines').getByRole('button', { name: /Algorithms foundations/ })).toHaveCSS('opacity', '1')
 

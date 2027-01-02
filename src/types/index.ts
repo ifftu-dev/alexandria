@@ -10,9 +10,17 @@ export type { ChatLocation }
 
 // ---- Search history ----
 
+/** A lesson of a course the learner is taking or has finished (`lesson_titles`). */
+export interface LessonTitle {
+  id: string
+  title: string
+  course_id: string
+  course_title: string
+}
+
 export interface OpenedItem {
   id: string
-  kind: 'skill' | 'course' | 'catalog' | 'classroom'
+  kind: 'skill' | 'course' | 'catalog' | 'classroom' | 'lesson' | 'page'
   title: string
   subtitle: string | null
   icon: string | null

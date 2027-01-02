@@ -1,0 +1,151 @@
+import { expect, test, type Page } from '@playwright/test'
+import { openShell } from './appShellHelpers'
+
+// Go to (Mod+P) and Commands (Mod+Shift+P), find on this page (Mod+F) and a
+// quick note (Mod+Alt+N), all over the running shell.
+
+const PHONE = { width: 360, height: 780 }
+const DESKTOP = { width: 1280, height: 800 }
+const palette = (page: Page) => page.getByRole('dialog', { name: /^(Go to|Commands)$/ })
+
+test('Go to finds a lesson by its title and opens the player there', async ({ page }) => {
+  await openShell(page, '/home', { viewport: DESKTOP, started: true })
+  await page.keyboard.press('Control+p')
+  const dialog = palette(page)
+  await expect(dialog).toHaveAccessibleName('Go to')
+  await expect(dialog.getByRole('row').first()).toContainText('Insertion sort')
+  await dialog.getByRole('combobox').fill('inserton')
+  await dialog.getByRole('combobox').fill('insertion')
+  await expect(dialog.getByRole('option').first()).toContainText(/Insertion sort\s*Lesson/)
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/learn\/course-sorting\?element=reading-2$/)
+  await expect(dialog).toHaveCount(0)
+})
+
+test('a page, a person and a note are all found from the one field', async ({ page }) => {
+  await openShell(page, '/home', { viewport: DESKTOP })
+  const dialog = palette(page)
+  const field = dialog.getByRole('combobox')
+  await page.keyboard.press('Control+p')
+  await field.fill('tom lee')
+  await expect(dialog.getByRole('option').first()).toContainText(/Tom Lee\s*Person/)
+  await field.fill('goals')
+  await expect(dialog.getByRole('option').first()).toContainText(/Goals\s*Page/)
+  await field.press('Enter')
+  await expect(page).toHaveURL(/#\/goals$/)
+  // The page is read from its heading.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('main') !== null || document.activeElement?.tagName === 'MAIN')).toBe(true)
+})
+
+test('the two lists switch by key, by tab and by typing >, and the same key closes', async ({ page }) => {
+  await openShell(page, '/home', { viewport: DESKTOP })
+  const dialog = palette(page)
+  const field = dialog.getByRole('combobox')
+  await page.keyboard.press('Control+Shift+P')
+  await expect(dialog).toHaveAccessibleName('Commands')
+  await page.keyboard.press('Control+p')
+  await expect(dialog).toHaveAccessibleName('Go to')
+  await field.pressSequentially('>them')
+  await expect(dialog).toHaveAccessibleName('Commands')
+  await expect(field).toHaveValue('them')
+  await expect(dialog.getByRole('option')).toHaveText([/Change theme/])
+  await field.fill('')
+  await field.press('Backspace')
+  await expect(dialog).toHaveAccessibleName('Go to')
+  await dialog.getByRole('button', { name: 'Commands', exact: false }).first().click()
+  await expect(field).toBeFocused()
+  await page.keyboard.press('Control+Shift+P')
+  await expect(dialog).toHaveCount(0)
+})
+
+test('a command that asks which answers in the same box, and is offered first next time', async ({ page }) => {
+  await openShell(page, '/home', { viewport: DESKTOP })
+  const dialog = palette(page)
+  const field = dialog.getByRole('combobox')
+  await page.keyboard.press('Control+Shift+P')
+  await field.fill('dark')
+  await field.press('Enter')
+  await expect(field).toHaveAttribute('placeholder', 'Filter options')
+  await expect(dialog.getByRole('option', { name: /Light/ })).toContainText('Current')
+  await field.press('Backspace')
+  await expect(field).toHaveValue('dark')
+  await field.press('Enter')
+  await field.press('ArrowDown')
+  await field.press('Enter')
+  await expect.poll(() => page.locator('html').evaluate(el => el.classList.contains('dark'))).toBe(true)
+  await page.keyboard.press('Control+Shift+P')
+  await expect(dialog.getByRole('group').first()).toContainText(/Recently used\s*Change theme/)
+})
+
+test('commands belong to the page and to the added workspaces', async ({ page }) => {
+  await openShell(page, '/courses/course-sorting', { viewport: DESKTOP, started: true })
+  const dialog = palette(page)
+  const field = dialog.getByRole('combobox')
+  await page.keyboard.press('Control+Shift+P')
+  await expect(dialog.getByRole('option').first()).toContainText('Continue with Insertion sort')
+  await expect(dialog.getByRole('option', { name: 'Create a course' })).toHaveCount(0)
+  await field.fill('note on')
+  await field.press('Enter')
+  const note = page.getByRole('dialog', { name: 'Quick note' })
+  await expect(note.getByRole('combobox')).toHaveValue('course-sorting')
+  await note.getByRole('textbox').fill('Ask about stability')
+  await note.getByRole('button', { name: 'Save' }).click()
+  await expect(note).toHaveCount(0)
+
+  await openShell(page, '/instructor/courses', { viewport: DESKTOP, instructor: true })
+  await page.keyboard.press('Control+Shift+P')
+  await expect(dialog.getByRole('option', { name: 'Create a course' })).toBeVisible()
+})
+
+test('a quick note opens over any page, saves to the Inbox and gives focus back', async ({ page }) => {
+  await openShell(page, '/goals', { viewport: DESKTOP })
+  await page.keyboard.press('Control+Alt+n')
+  const note = page.getByRole('dialog', { name: 'Quick note' })
+  await expect(note.getByRole('textbox')).toBeFocused()
+  // The palette stays out of another dialog.
+  await page.keyboard.press('Control+p')
+  await expect(palette(page)).toHaveCount(0)
+  await note.getByRole('textbox').fill('Merge sort needs more memory')
+  await page.keyboard.press('Control+Enter')
+  await expect(note).toHaveCount(0)
+  await page.keyboard.press('Control+p')
+  await palette(page).getByRole('combobox').fill('needs more memory')
+  await expect(palette(page).getByRole('option').first()).toContainText(/Merge sort needs more memory\s*Note\s*·\s*Inbox/)
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/learning\/notebook\?note=/)
+})
+
+test('find on this page counts, steps through and clears its matches', async ({ page }) => {
+  await openShell(page, '/home', { viewport: DESKTOP })
+  await page.keyboard.press('Control+f')
+  const find = page.getByTestId('find-on-page')
+  const field = find.getByRole('textbox')
+  await expect(field).toBeFocused()
+  await field.fill('sort')
+  await expect(find.getByRole('status')).toHaveText(/^1 of \d+$/)
+  const marked = () => page.evaluate(() => CSS.highlights.get('find-match')?.size ?? 0)
+  expect(await marked()).toBeGreaterThan(1)
+  await field.press('Enter')
+  await expect(find.getByRole('status')).toHaveText(/^2 of/)
+  await field.press('Shift+Enter')
+  await field.press('Shift+Enter')
+  await expect(find.getByRole('status')).toHaveText(/^(\d+) of \1$/)
+  await field.fill('zzz')
+  await expect(find.getByRole('status')).toHaveText('Not found')
+  await field.press('Escape')
+  await expect(find).toHaveCount(0)
+  expect(await marked()).toBe(0)
+})
+
+for (const [theme, locale] of [['light', 'en'], ['dark', 'ur']] as const) {
+  test(`on a phone both lists fill the screen with 44 px targets (${theme}, ${locale})`, async ({ page }) => {
+    await openShell(page, '/home', { viewport: PHONE, theme, locale, started: true })
+    await page.keyboard.press('Control+Shift+P')
+    const dialog = page.getByRole('dialog')
+    await expect.poll(() => dialog.boundingBox()).toEqual({ x: 0, y: 0, ...PHONE })
+    await expect(dialog.getByRole('option').first()).toBeVisible()
+    for (const row of (await dialog.getByRole('option').all()).slice(0, 5)) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    for (const button of await dialog.locator('.omni-modes button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  })
+}

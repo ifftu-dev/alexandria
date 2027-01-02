@@ -2,7 +2,10 @@
  * Centralized keyboard shortcuts with user-customizable bindings.
  *
  * Defaults:
- *   Cmd/Ctrl + F → search (OmniSearch)
+ *   Cmd/Ctrl + P → go to a place (OmniSearch)
+ *   Cmd/Ctrl + Shift + P → run a command (OmniSearch)
+ *   Cmd/Ctrl + F → find on this page
+ *   Cmd/Ctrl + Alt + N → quick note
  *   Cmd/Ctrl + B → toggle sidebar
  *   Cmd/Ctrl + , → settings
  *   Cmd/Ctrl + [ → navigate back
@@ -117,7 +120,11 @@ function combo(key: string, mod = true, shift = false, alt = false, code?: strin
 }
 
 const DEFAULT_SHORTCUTS: Record<string, { label: string; keys: KeyCombo }> = {
-  search: { label: 'Search', keys: combo('f') },
+  search: { label: 'Go to', keys: combo('p') },
+  commands: { label: 'Commands', keys: combo('p', true, true) },
+  find: { label: 'Find on this page', keys: combo('f') },
+  // With Option held, a Mac reports the accent the key types, not the letter.
+  'quick-note': { label: 'Quick note', keys: combo('n', true, false, true, 'KeyN') },
   'toggle-sidebar': { label: 'Toggle sidebar', keys: combo('b') },
   'toggle-chat': { label: 'Open or close chat', keys: combo('j') },
   settings: { label: 'Open settings', keys: combo(',') },
@@ -467,10 +474,30 @@ export function validateKeyCombo(c: KeyCombo): ShortcutValidationResult {
 export function findShortcutConflict(id: string, keys: KeyCombo): ShortcutDefinition | null {
   init()
   for (const [otherId, def] of Object.entries(shortcuts)) {
-    if (otherId === id) continue
+    if (otherId === id || shadowedBy(otherId)) continue
     if (combosConflict(def.keys, keys)) return def
   }
   return null
+}
+
+/**
+ * The customized shortcut that took this one's default keys, if any. The
+ * choice a person made wins over a default, so this one has no keys until it
+ * is given some.
+ */
+export function shadowedBy(id: string): ShortcutDefinition | null {
+  init()
+  const def = shortcuts[id]
+  if (!def || isShortcutCustomized(id)) return null
+  return Object.values(shortcuts).find(other =>
+    other.id !== id && isShortcutCustomized(other.id) && combosConflict(other.keys, def.keys)) ?? null
+}
+
+/** The keys that run a shortcut now, as shown in hints; empty when it has none. */
+export function activeKeys(id: string): string {
+  init()
+  const def = shortcuts[id]
+  return def && !shadowedBy(id) ? formatCombo(def.keys) : ''
 }
 
 /** Whether a shortcut currently differs from its factory default. */
@@ -510,7 +537,10 @@ function matches(e: KeyboardEvent, c: KeyCombo): boolean {
   if (c.alt !== e.altKey) return false
   // Physical key wins when the binding names one — see KeyCombo.code.
   if (c.code) return e.code === c.code
-  return e.key.toLowerCase() === c.key.toLowerCase()
+  if (e.key.toLowerCase() === c.key.toLowerCase()) return true
+  // A layout that types no Latin letter on this key (Hindi, Urdu, Bengali…)
+  // still reaches the shortcut by the key's place.
+  return /^[a-z]$/i.test(c.key) && e.key.charCodeAt(0) > 0x24f && e.code === `Key${c.key.toUpperCase()}`
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -518,6 +548,11 @@ function isEditableTarget(target: EventTarget | null): boolean {
   const tag = target.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
   return target.isContentEditable
+}
+
+/** Whether anything on screen answers this action now. */
+export function canDispatch(id: string): boolean {
+  return [...handlers.get(id) ?? []].some(handler => !handler.when || handler.when())
 }
 
 /**
@@ -535,15 +570,18 @@ export function dispatchAction(id: string): boolean {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (suspendCount > 0) return
+  // AltGr types a character (and reports Ctrl+Alt on Windows); while an input
+  // method composes, every key is its own.
+  if (suspendCount > 0 || e.isComposing || e.getModifierState('AltGraph')) return
   for (const [id, def] of Object.entries(shortcuts)) {
-    if (!matches(e, def.keys)) continue
+    if (!matches(e, def.keys) || shadowedBy(id)) continue
     // For non-modifier shortcuts (like "/"), skip when typing in a field.
     if (!def.keys.mod && isEditableTarget(e.target)) continue
-    if (dispatchAction(id)) {
-      e.preventDefault()
-      return
-    }
+    if (!canDispatch(id)) continue
+    // Holding the keys runs it once, and never lets the webview act on the rest.
+    e.preventDefault()
+    if (!e.repeat) dispatchAction(id)
+    return
   }
 }
 
@@ -709,6 +747,8 @@ export function useKeyboardShortcuts() {
   return {
     shortcuts: readonly(shortcuts) as Readonly<Record<string, ShortcutDefinition>>,
     hasCustomShortcuts,
+    activeKeys,
+    shadowedBy,
     isSuspended: readonly(suspended),
     saving: readonly(saving),
     saveError: readonly(saveError),
