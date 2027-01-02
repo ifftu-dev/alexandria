@@ -117,5 +117,15 @@
       "voice": "आवाज",
       "captions": "कॅप्शन"
     }
+  },
+  "video": {
+    "heading": "हा व्हिडिओ कसा बनला",
+    "words": "शब्द",
+    "pictures": "चित्रे",
+    "voice": "आवाज",
+    "instructor": "प्रशिक्षक",
+    "drawn": "{name}, चित्रण Alexandria",
+    "ai": "AI मॉडेल {model}",
+    "aiEdited": "AI मॉडेल {model}, संपादन {name}"
   }
 }

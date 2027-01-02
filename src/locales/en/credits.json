@@ -117,5 +117,15 @@
       "voice": "Voice",
       "captions": "Captions"
     }
+  },
+  "video": {
+    "heading": "How this video was made",
+    "words": "Words",
+    "pictures": "Pictures",
+    "voice": "Voice",
+    "instructor": "The instructor",
+    "drawn": "{name}, drawn by Alexandria",
+    "ai": "AI model {model}",
+    "aiEdited": "AI model {model}, edited by {name}"
   }
 }

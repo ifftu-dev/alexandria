@@ -117,5 +117,15 @@
       "voice": "配音",
       "captions": "字幕"
     }
+  },
+  "video": {
+    "heading": "本视频的制作方式",
+    "words": "文字",
+    "pictures": "画面",
+    "voice": "语音",
+    "instructor": "讲师",
+    "drawn": "{name}，由 Alexandria 绘制",
+    "ai": "AI 模型 {model}",
+    "aiEdited": "AI 模型 {model}，{name} 编辑"
   }
 }

@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 101 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 235 tables, 168 indexes, 3 views, 33 triggers.
+**Schema**: 102 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 237 tables, 169 indexes, 3 views, 33 triggers.
 
 ---
 
@@ -124,6 +124,7 @@ and requires a database's history to be an exact prefix of this list:
 99. `lesson_made_with`
 100. `practice_lessons`
 101. `lesson_captions`
+102. `studio_videos`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -2483,7 +2484,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `route` TEXT
 - `used_at` INTEGER NOT NULL
 
-### Instructor studio (5)
+### Instructor studio (7)
 
 #### `course_lesson_feedback`
 
@@ -2514,6 +2515,11 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `connection_id` TEXT PK
 - `secret` TEXT NOT NULL
 
+#### `studio_sounds`
+
+- `key` TEXT PK
+- `cid` TEXT NOT NULL
+
 #### `studio_tutor_threads`
 
 - `id` TEXT PK
@@ -2521,6 +2527,14 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `element_id` TEXT NOT NULL → `course_elements.id`
 - `connection_id` TEXT NOT NULL
 - `messages` TEXT NOT NULL
+- `updated_at` TEXT NOT NULL default `datetime('now')`
+
+#### `studio_videos`
+
+- `element_id` TEXT PK → `course_elements.id`
+- `revision` INTEGER NOT NULL
+- `plan_json` TEXT NOT NULL
+- `kept_element_id` TEXT → `course_elements.id`
 - `updated_at` TEXT NOT NULL default `datetime('now')`
 
 ### AI chat (13)
@@ -3110,6 +3124,8 @@ erDiagram
     subjects ||--o{ skills : subject_id
     course_elements ||--o{ studio_tutor_threads : element_id
     courses ||--o{ studio_tutor_threads : course_id
+    course_elements ||--o{ studio_videos : kept_element_id
+    course_elements ||--o{ studio_videos : element_id
     subject_fields ||--o{ subjects : subject_field_id
     devices ||--o{ sync_state : device_id
     guardian_links ||--o{ tutor_room_approvals : link_id

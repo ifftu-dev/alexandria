@@ -574,7 +574,11 @@ pub(crate) struct AuthoringTarget {
 
 /// A lesson in the author's own course, of any kind. Undo reads the lesson it
 /// made this way, because Studio also makes plugin activities.
-fn own_lesson(conn: &Connection, course_id: &str, element_id: &str) -> Result<AuthoringTarget> {
+pub(crate) fn own_lesson(
+    conn: &Connection,
+    course_id: &str,
+    element_id: &str,
+) -> Result<AuthoringTarget> {
     owns_course(conn, course_id)?;
     let row: Option<(AuthoringTarget, Option<String>)> = conn
         .query_row(

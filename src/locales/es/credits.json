@@ -117,5 +117,15 @@
       "voice": "Voz",
       "captions": "Subtítulos"
     }
+  },
+  "video": {
+    "heading": "Cómo se hizo este vídeo",
+    "words": "Texto",
+    "pictures": "Imágenes",
+    "voice": "Voz",
+    "instructor": "El instructor",
+    "drawn": "{name}, dibujo de Alexandria",
+    "ai": "Modelo de IA {model}",
+    "aiEdited": "Modelo de IA {model}, editado por {name}"
   }
 }

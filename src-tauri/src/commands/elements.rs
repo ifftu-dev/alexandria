@@ -280,6 +280,8 @@ fn update_element_db(
     }
     if let Some(ref content_hash) = req.content_hash {
         set_clauses.push("content_cid = ?");
+        // The credit that came with the old file does not fit a new one.
+        set_clauses.push("made_with_json = NULL");
         values.push(Box::new(content_hash.clone()));
     }
     if let Some(pos) = req.position {

@@ -119,6 +119,8 @@ pub mod tutoring;
 pub mod ai_chat;
 pub mod ai_signin;
 pub mod studio;
+pub mod studio_videos;
+pub mod studio_voice;
 
 pub mod studio_mcp;
 

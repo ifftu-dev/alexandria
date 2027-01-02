@@ -1,6 +1,7 @@
 import type { ActivityGuide, DraftBrief, Chapter, Course, DraftKind, Element, Package, PackageDescription, StudioConnection, StudioDocument, StudioRun } from '@/types'
 import pythonGuide from '../../plugins/builtin/editor-python/studio.json'
 import reviewGuide from '../../plugins/builtin/irl-review/studio.json'
+import { writeWav } from '@/media-studio/sound'
 import { cmi5Backend } from './cmi5Backend'
 import cmi5Description from './package-player/cmi5/description.json'
 import { packageBackend, packageDescriptionOf, type PackageFixtureName } from './packageBackend'
@@ -126,6 +127,17 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
     }),
   }
   const drafts = new Map<string, StudioDocument<StudioRun>>()
+  // A lesson video being made. A "voice" is a hum as long as its sentence.
+  const voice = { offered: true, state: new URLSearchParams(location.search).has('voice') ? 'ready' : 'absent', size_bytes: 342_000_000, model: 'Kokoro 82M', speakers: [
+    { id: 'af_heart', name: 'Heart', language: 'en', region: 'US' }, { id: 'hf_alpha', name: 'Alpha', language: 'hi', region: 'IN' },
+  ] }
+  let video: { element_id: string, revision: number, plan: { title: string, voice: string | null, scenes: { recording?: unknown }[] }, kept_element_id: string | null } | null = null
+  const files = new Map<string, Uint8Array>()
+  const hum = (text: string) => {
+    const samples = new Float32Array(Math.round(24_000 * text.length / 40))
+    samples.forEach((_, i) => { samples[i] = 0.2 * Math.sin(i / 20) })
+    return writeWav({ samples, sampleRate: 24_000 }).buffer
+  }
   function draft(id: unknown): StudioDocument<StudioRun> {
     const found = drafts.get(String(id))
     if (!found) throw new Error('invalid_input: Run not found')
@@ -269,6 +281,37 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
         }
         run.status = 'undone'
       })
+      case 'studio_voice_status': return structuredClone(voice)
+      case 'studio_voice_install': voice.state = 'ready'; return 'installed'
+      case 'studio_speak': return hum(String(args.text))
+      case 'studio_video_load': return video && [video.element_id, video.kept_element_id].includes(String(args.elementId)) ? structuredClone(video) : null
+      case 'studio_video_save':
+        if (args.revision !== (video?.revision ?? 0)) throw new Error('conflict')
+        video = { element_id: String(args.elementId), revision: (video?.revision ?? 0) + 1, plan: structuredClone(args.plan) as NonNullable<typeof video>['plan'], kept_element_id: video?.kept_element_id ?? null }
+        return structuredClone(video)
+      case 'studio_video_credit': return video?.plan.voice && video.plan.scenes.some(scene => !scene.recording) ? [{ part: 'voice', by: 'ai', model: voice.model }] : []
+      case 'studio_file_add': {
+        const hash = (files.size + 1).toString(16).padStart(64, '0')
+        files.set(hash, args as unknown as Uint8Array)
+        return { hash, size: files.get(hash)!.length }
+      }
+      case 'content_resolve_bytes': {
+        const file = files.get(String(args.identifier))
+        return file ? [...file] : player.invoke(command, args)
+      }
+      case 'studio_video_keep': {
+        const kept = args.video as { element_id: string, video: string, seconds: number }
+        if (!video) throw new Error('no plan')
+        if (!video.kept_element_id) {
+          const from = elements.find(item => item.id === kept.element_id)!
+          for (const el of elements) if (el.position >= from.position) el.position += 1
+          elements.push({ id: 'element-kept-video', chapter_id: from.chapter_id, title: video.plan.title, element_type: 'video', content_cid: kept.video,
+            content_inline: null, position: from.position - 1, duration_seconds: kept.seconds, captions: [] })
+          elements.sort((a, b) => a.position - b.position)
+          video.kept_element_id = 'element-kept-video'
+        }
+        return video.kept_element_id
+      }
       case 'get_course_completion_policy': return null
       case 'list_chapters': return args.courseId === course.id ? [chapter] : []
       case 'list_elements': return elements.filter(item => item.chapter_id === args.chapterId).map(item => ({ ...item }))

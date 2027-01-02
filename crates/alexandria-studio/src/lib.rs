@@ -19,6 +19,7 @@ pub mod package;
 pub mod provider;
 pub mod skills;
 pub mod store;
+pub mod videos;
 pub mod xapi;
 
 #[derive(Debug, thiserror::Error)]

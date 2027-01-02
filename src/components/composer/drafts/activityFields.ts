@@ -9,6 +9,8 @@ export interface FieldSchema {
   minItems?: number
   maxItems?: number
   maxLength?: number
+  /** A number that may be left out. */
+  optional?: boolean
 }
 
 export type FieldValue = string | number | boolean | FieldValue[] | { [name: string]: FieldValue }

@@ -1,8 +1,8 @@
 # Vendored third-party crates
 
-Two bodies of third-party code live under `crates/`: the iroh-live derived
-media crates (the bulk of this file) and, since October 2026, the mobile push
-plugin (its own section at the end).
+Three bodies of third-party code live under `crates/`: the iroh-live derived
+media crates (the bulk of this file) and, each with its own section at the end,
+the mobile push plugin and Studio's speech engine.
 
 `crates/iroh-moq`, `crates/moq-media` and `crates/live` are **not original
 Alexandria work**. They derive from [`n0-computer/iroh-live`][upstream], which is
@@ -150,3 +150,24 @@ together.
 
 Taking an upstream change requires reviewing and reapplying these modifications
 alongside the change notices in the modified source files.
+
+## `crates/alexandria-voice`
+
+Studio's text to speech: the Kokoro part of [`any-tts`](https://crates.io/crates/any-tts)
+0.2.0 (commit `39154d2174185665c7b7e8e47eec7063e5a09b7e`), licensed
+`MIT OR Apache-2.0` and distributed here under Apache-2.0 (`LICENSE-APACHE`).
+Its English dictionary lookup, `src/kokoro/g2p/`, comes from `voice-g2p` 0.2.2
+and keeps its own licence files and notice.
+
+It is vendored because the published crate brings every model it supports, a
+second copy of candle and a 43 MB binary. What changed:
+
+- Only Kokoro is left, without Japanese, whose dictionary alone is larger than
+  the rest of the crate.
+- It uses the app's candle version. Weights load from safetensors: that
+  version's reader for PyTorch files misreads Kokoro's recurrent layers.
+- The dictionaries are stored compressed.
+- `src/lib.rs` is Alexandria's own: one model, its voices, and `speak`.
+
+The model itself is not in this repository. It is downloaded as a pinned pack
+(`src-tauri/src/model_packs/voice.rs`).

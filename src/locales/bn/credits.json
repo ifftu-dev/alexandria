@@ -117,5 +117,15 @@
       "voice": "কণ্ঠ",
       "captions": "ক্যাপশন"
     }
+  },
+  "video": {
+    "heading": "এই ভিডিও কীভাবে তৈরি",
+    "words": "কথা",
+    "pictures": "ছবি",
+    "voice": "কণ্ঠ",
+    "instructor": "প্রশিক্ষক",
+    "drawn": "{name}, এঁকেছে Alexandria",
+    "ai": "AI মডেল {model}",
+    "aiEdited": "AI মডেল {model}, সম্পাদনা {name}"
   }
 }

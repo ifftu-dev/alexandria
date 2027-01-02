@@ -54,10 +54,10 @@ impl SearchPackStore {
     }
 
     fn stamp(&self) -> Option<Stamp> {
-        if self.active.lock().ok()?.is_some() {
+        if self.files.active.lock().ok()?.is_some() {
             return None;
         }
-        let dir = &self.directory.live;
+        let dir = &self.files.directory.live;
         let stamp = |name: &str| {
             let meta = fs::metadata(dir.join(name)).ok()?;
             Some((meta.len(), meta.modified().ok()?))
@@ -95,12 +95,13 @@ impl SearchPackStore {
             *memory = None;
         }
         let stamp = stamp?;
-        let dir = &self.directory.live;
-        let loaded = if inspect(dir, self.pack).ok()? == PackState::Ready {
-            load(dir, self.pack).map(Arc::new)
-        } else {
-            None
-        };
+        let dir = &self.files.directory.live;
+        let loaded =
+            if inspect(dir, self.files.revision, &self.files.files).ok()? == PackState::Ready {
+                load(dir, self.pack).map(Arc::new)
+            } else {
+                None
+            };
         if self.stamp().as_ref() != Some(&stamp) {
             return None;
         }

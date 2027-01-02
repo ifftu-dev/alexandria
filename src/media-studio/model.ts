@@ -14,7 +14,22 @@ export interface VideoPlan {
   title: string
   language: string
   palette: CoverPaletteId
+  /** The speaker for scenes without a recording. None means the author records. */
+  voice: string | null
+  sayings: Saying[]
   scenes: Scene[]
+}
+
+/** How a voice should say a name or a term. Captions keep the written form. */
+export interface Saying { written: string, spoken: string }
+
+/** The author's own voice for one scene. */
+export interface Recording {
+  cid: string
+  /** The narration that was read. Other words need another reading. */
+  said: string
+  /** Where each sentence starts, then where the last one ends, in seconds. */
+  cuts: number[]
 }
 
 export interface Scene {
@@ -24,16 +39,7 @@ export interface Scene {
   /** Kept as it is when the rest of the plan is drafted again. */
   locked: boolean
   picture: Picture
-  /** What the model wrote, kept so credit can be worked out from the final scene. */
-  draft?: SceneDraft
-}
-
-export interface SceneDraft {
-  narration: string
-  picture: Picture
-  /** The model and who runs it, as the author's connection names them. */
-  model: string
-  provider: string
+  recording?: Recording
 }
 
 interface Timed {
@@ -89,6 +95,7 @@ export const LAYOUT_IDS = ['title', 'story', 'steps', 'compare', 'bars', 'formul
 
 export const MAX_SCENES = 20
 export const MAX_NARRATION = 1_200
+export const MAX_SAYINGS = 40
 
 /** Why a plan was refused, naming the field. */
 export class PlanError extends Error {}
@@ -101,7 +108,7 @@ function fields(value: unknown, where: string): Fields {
 }
 function text(from: Fields, key: string, max: number, where: string, required = true): string {
   const value = from[key]
-  if (value === undefined && !required) return ''
+  if ((value === undefined || value === null) && !required) return ''
   if (typeof value !== 'string') throw new PlanError(`${where}.${key} must be text`)
   const clean = value.trim()
   if (required && !clean) throw new PlanError(`${where}.${key} is empty`)
@@ -203,18 +210,22 @@ export function readPlan(value: unknown): VideoPlan {
     title: text(from, 'title', 120, 'plan'),
     language: text(from, 'language', 12, 'plan'),
     palette: choice(from, 'palette', COVER_PALETTE_IDS, 'plan'),
+    voice: text(from, 'voice', 40, 'plan', false) || null,
+    sayings: from.sayings === undefined ? [] : list(from, 'sayings', 0, MAX_SAYINGS, 'plan', (entry, where) => {
+      const saying = fields(entry, where)
+      return { written: text(saying, 'written', 60, where), spoken: text(saying, 'spoken', 120, where) }
+    }),
     scenes: list(from, 'scenes', 1, MAX_SCENES, 'plan', (entry, where) => {
       const scene = fields(entry, where)
       const id = text(scene, 'id', 40, where)
       if (seen.has(id)) throw new PlanError(`${where}.id is used twice`)
       seen.add(id)
-      const draft = scene.draft === undefined || scene.draft === null ? undefined : fields(scene.draft, `${where}.draft`)
+      const recording = scene.recording === undefined || scene.recording === null ? undefined : fields(scene.recording, `${where}.recording`)
       return {
-        ...(draft ? { draft: {
-          narration: text(draft, 'narration', MAX_NARRATION, `${where}.draft`),
-          picture: readPicture(draft.picture, `${where}.draft.picture`),
-          model: text(draft, 'model', 200, `${where}.draft`),
-          provider: text(draft, 'provider', 200, `${where}.draft`),
+        ...(recording ? { recording: {
+          cid: text(recording, 'cid', 64, `${where}.recording`),
+          said: text(recording, 'said', MAX_NARRATION, `${where}.recording`),
+          cuts: list(recording, 'cuts', 2, 200, `${where}.recording`, (cut, at) => number({ cut }, 'cut', at, 0, 3_600)),
         } } : {}),
         id, title: text(scene, 'title', 60, where), narration: text(scene, 'narration', MAX_NARRATION, where),
         locked: scene.locked === true, picture: readPicture(scene.picture, `${where}.picture`),

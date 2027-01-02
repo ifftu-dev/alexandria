@@ -316,6 +316,9 @@ x11rb = { version = "0.13", features = ["xinput"] }
 # deep links natively via on_open_url, no second process). Desktop-only.
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
+# Studio's spoken voices. Phones record instead: speaking there is too slow.
+alexandria-voice = { path = "../crates/alexandria-voice" }
+
 # Device enumeration for pre-join device checks (camera listing via nokhwa)
 nokhwa = { version = "0.10", default-features = false, features = ["input-native"] }
 

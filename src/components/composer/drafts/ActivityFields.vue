@@ -6,12 +6,21 @@ import { AppButton, AppInput, AppTextarea } from '@/components/ui'
 import { blank, isCode, isInternal, isScalar, plainName, shownFrom, type FieldSchema, type FieldValue } from './activityFields'
 
 defineOptions({ name: 'ActivityFields' })
-const props = defineProps<{ name: string; schema: FieldSchema; value: FieldValue; editing: boolean; number?: number }>()
-const emit = defineEmits<{ 'update:value': [value: FieldValue] }>()
+const props = withDefaults(defineProps<{
+  name: string
+  schema: FieldSchema
+  /** Absent for an optional number nobody set. */
+  value: FieldValue | undefined
+  editing: boolean
+  number?: number
+  /** Where the names of the fields and their choices are translated. */
+  words?: string
+}>(), { number: undefined, words: 'instructor.studio.drafts.activity' })
+const emit = defineEmits<{ 'update:value': [value: FieldValue | undefined] }>()
 const { t, te } = useI18n()
 
 const label = computed(() => {
-  const key = `instructor.studio.drafts.activity.fields.${props.name}`
+  const key = `${props.words}.fields.${props.name}`
   const text = te(key) || te(key, 'en') ? t(key) : plainName(props.name)
   return props.number ? `${text} ${props.number}` : text
 })
@@ -21,9 +30,14 @@ const record = computed(() => props.value as Record<string, FieldValue>)
 const list = computed(() => props.value as FieldValue[])
 const item = computed(() => props.schema.items ?? { type: 'string' as const })
 const short = computed(() => isScalar(item.value) && item.value.type !== 'string')
-const text = computed(() => (typeof props.value === 'number' ? String(props.value + offset.value) : String(props.value)))
+const choiceName = (choice: unknown) => {
+  const key = `${props.words}.choices.${props.name}.${choice}`
+  return te(key) || te(key, 'en') ? t(key) : String(choice)
+}
+const text = computed(() => (props.value === undefined ? '' : typeof props.value === 'number' ? String(props.value + offset.value) : String(props.value)))
 
 function setNumber(raw: string) {
+  if (!raw.trim() && props.schema.optional) return emit('update:value', undefined)
   const parsed = Number(raw)
   if (raw.trim() && Number.isFinite(parsed)) emit('update:value', parsed - offset.value)
 }
@@ -32,8 +46,12 @@ function setNumbers(raw: string) {
   emit('update:value', raw.split(/[\s,،、]+/).filter(Boolean).map(Number).filter(Number.isFinite).map(number => number - from))
 }
 const numbers = computed(() => list.value.map(number => Number(number) + shownFrom(props.name, item.value)).join(', '))
-function setItem(index: number, next: FieldValue) {
-  emit('update:value', list.value.map((old, at) => (at === index ? next : old)))
+function withField(key: string, next: FieldValue | undefined): FieldValue {
+  const { [key]: _, ...rest } = record.value
+  return next === undefined ? rest : { ...record.value, [key]: next }
+}
+function setItem(index: number, next: FieldValue | undefined) {
+  if (next !== undefined) emit('update:value', list.value.map((old, at) => (at === index ? next : old)))
 }
 </script>
 
@@ -45,10 +63,11 @@ function setItem(index: number, next: FieldValue) {
       :key="key"
       :name="key"
       :schema="field"
-      :value="record[key]!"
+      :value="record[key]"
       :editing="editing"
+      :words="words"
       :class="{ 'sm:col-span-2': field.type === 'array' }"
-      @update:value="next => emit('update:value', { ...record, [key]: next })"
+      @update:value="next => emit('update:value', withField(key, next))"
     />
   </div>
 
@@ -72,6 +91,7 @@ function setItem(index: number, next: FieldValue) {
         :schema="item"
         :value="entry"
         :editing="editing"
+        :words="words"
         @update:value="next => setItem(index, next)"
       />
       <AppButton
@@ -107,7 +127,7 @@ function setItem(index: number, next: FieldValue) {
   <label v-else-if="schema.enum" class="block text-sm" :data-activity-field="name">
     <span class="mb-1 block">{{ label }}</span>
     <select class="w-full rounded-lg border border-border bg-background p-2" :value="value" @change="emit('update:value', ($event.target as HTMLSelectElement).value)">
-      <option v-for="choice in schema.enum" :key="String(choice)" :value="choice">{{ choice }}</option>
+      <option v-for="choice in schema.enum" :key="String(choice)" :value="choice">{{ choiceName(choice) }}</option>
     </select>
   </label>
   <label v-else-if="schema.type === 'boolean'" class="flex items-center gap-2 text-sm" :data-activity-field="name">

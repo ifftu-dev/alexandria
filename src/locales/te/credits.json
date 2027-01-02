@@ -117,5 +117,15 @@
       "voice": "స్వరం",
       "captions": "క్యాప్షన్లు"
     }
+  },
+  "video": {
+    "heading": "ఈ వీడియో ఎలా తయారైంది",
+    "words": "మాటలు",
+    "pictures": "చిత్రాలు",
+    "voice": "స్వరం",
+    "instructor": "బోధకులు",
+    "drawn": "{name}, చిత్రణ Alexandria",
+    "ai": "AI మోడల్ {model}",
+    "aiEdited": "AI మోడల్ {model}, సవరణ {name}"
   }
 }

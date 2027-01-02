@@ -18,6 +18,7 @@ import LicencePicker from '@/components/composer/LicencePicker.vue'
 import StudioRunPanel from '@/components/composer/StudioRunPanel.vue'
 import StudioDraftPanel from '@/components/composer/drafts/StudioDraftPanel.vue'
 import StudioDraftSetup from '@/components/composer/drafts/StudioDraftSetup.vue'
+import VideoStudio from '@/components/composer/video/VideoStudio.vue'
 import { useStudio } from '@/composables/useStudio'
 import { useCourseCover } from '@/composables/useCourseCover'
 import { useSettleIn } from '@/composables/useMotion'
@@ -88,6 +89,18 @@ const draftSupported = computed(() =>
 async function reloadDrafts() {
   if (!course.value) return
   drafts.value = await invoke<StudioDocument<StudioRun>[]>('studio_list_drafts', { courseId: course.value.id }).catch(() => drafts.value)
+}
+const videoOpen = ref(false)
+function openVideo() {
+  if (editorDirty.value) { error.value = t('instructor.studio.saveLessonFirst'); return }
+  showDraftSetup.value = false; showRunSetup.value = false
+  videoOpen.value = true
+}
+async function closeVideo() { if (await confirmEditorLeave()) { videoOpen.value = false; editorDirty.value = false } }
+async function videoKept(elementId: string) {
+  videoOpen.value = false
+  await reloadAfterRun()
+  selectedElement.value = Object.values(elements.value).flat().find(element => element.id === elementId) ?? selectedElement.value
 }
 function openDraftSetup(kind?: DraftKind) {
   if (editorDirty.value) { error.value = t('instructor.studio.saveLessonFirst'); return }
@@ -370,7 +383,7 @@ async function reloadOutline() {
   }
 }
 
-watch(() => selectedElement.value?.id, () => { showDraftSetup.value = false })
+watch(() => selectedElement.value?.id, () => { showDraftSetup.value = false; videoOpen.value = false })
 watch(() => route.params.id, (id) => {
   selectedElement.value = null
   activeRun.value = null
@@ -818,8 +831,9 @@ async function deleteCourse() {
     <p v-if="error" class="text-sm text-error">{{ error }}</p>
 
     <!-- Two-pane: outline | editor -->
-    <div v-if="stage === 'curriculum'" class="space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-semibold">{{ t('instructor.studio.curriculum') }}</h2><div class="flex flex-wrap gap-2"><AppButton type="button" variant="secondary" :disabled="!draftSupported" data-draft-open @click="openDraftSetup()">{{ selectedElement?.element_type === 'quiz' ? t('instructor.studio.drafts.draftHints') : t('instructor.studio.drafts.draftForLesson') }}</AppButton><AppButton v-if="selectedElement?.element_type === 'text' && hasLessonImages" type="button" variant="secondary" @click="openDraftSetup('image_description')">{{ t('instructor.studio.drafts.draftImage') }}</AppButton><AppButton type="button" variant="secondary" :disabled="!workflowSupported" @click="openRunSetup">{{ t('instructor.studio.runWorkflow') }}</AppButton></div></div>
+    <VideoStudio v-if="stage === 'curriculum' && videoOpen && course && selectedElement" :key="selectedElement.id" :course="course" :lesson="selectedElement" @close="closeVideo" @dirty="editorDirty = $event" @kept="videoKept" />
+    <div v-else-if="stage === 'curriculum'" class="space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-semibold">{{ t('instructor.studio.curriculum') }}</h2><div class="flex flex-wrap gap-2"><AppButton type="button" variant="secondary" :disabled="!draftSupported" data-draft-open @click="openDraftSetup()">{{ selectedElement?.element_type === 'quiz' ? t('instructor.studio.drafts.draftHints') : t('instructor.studio.drafts.draftForLesson') }}</AppButton><AppButton v-if="selectedElement?.element_type === 'text' && hasLessonImages" type="button" variant="secondary" @click="openDraftSetup('image_description')">{{ t('instructor.studio.drafts.draftImage') }}</AppButton><AppButton v-if="selectedElement?.element_type === 'text' || selectedElement?.element_type === 'video'" type="button" variant="secondary" data-video-open @click="openVideo">{{ t('instructor.studio.video.open') }}</AppButton><AppButton type="button" variant="secondary" :disabled="!workflowSupported" @click="openRunSetup">{{ t('instructor.studio.runWorkflow') }}</AppButton></div></div>
       <StudioDraftSetup v-if="showDraftSetup && course && selectedElement && draftSupported" :course-id="course.id" :element-id="selectedElement.id" :key="draftKind ?? selectedElement.id" :kind="draftKind" :element-type="selectedElement.element_type" :content-inline="selectedElement.content_inline" @drafted="drafted" @close="showDraftSetup = false" />
       <StudioDraftPanel v-if="openDraft && !showDraftSetup" :draft="openDraft" :element-title="selectedElement?.title" :draft-dirty="editorDirty" @changed="next => draftChanged(openDraft!.id, next)" @applied="reloadAfterRun" @close="draftClosed = openDraft!.id" />
       <form v-if="showRunSetup" class="rounded-xl border border-border p-5 space-y-4" @submit.prevent="prepareRun">
