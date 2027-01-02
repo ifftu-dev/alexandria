@@ -2144,6 +2144,8 @@ pub fn run() {
             commands::reuse::reusable_lessons,
             commands::reuse::reuse_lessons,
             commands::matches::course_matches,
+            commands::matches::course_overlap,
+            commands::matches::course_overlap_passages,
             commands::chapters::update_chapter,
             commands::chapters::delete_chapter,
             commands::chapters::reorder_chapters,

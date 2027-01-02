@@ -101,6 +101,10 @@
       "title": "Copying report",
       "body": "A report about course content needs your attention."
     },
+    "course_match": {
+      "title": "A course matches yours",
+      "body": "Another course has passages that are also in yours. Open it to compare them."
+    },
     "generic": {
       "title": "New activity",
       "body": "Open Alexandria to view the update."

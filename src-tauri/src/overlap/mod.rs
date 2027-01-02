@@ -7,6 +7,7 @@
 //! [`passages`] then compares the texts themselves, so no match rests on a
 //! hash alone.
 
+pub mod arrival;
 pub mod compare;
 pub mod course;
 pub mod index;

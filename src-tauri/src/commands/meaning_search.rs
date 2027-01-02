@@ -107,11 +107,16 @@ async fn run(
                 let found = results.hits.len();
                 results
                     .hits
-                    .retain(|hit| !super::keyword_search::is_stopped(&stopped, &hit.entry));
+                    .retain(|hit| !super::keyword_search::is_one_of(&stopped, &hit.entry));
                 if results.hits.len() < found {
                     // The correction may be a word only that course has.
                     results.corrected_query = None;
                 }
+                let later =
+                    crate::overlap::arrival::later_matches(db.conn()).map_err(|e| e.to_string())?;
+                results
+                    .hits
+                    .sort_by_key(|hit| super::keyword_search::is_one_of(&later, &hit.entry));
                 Ok(results)
             },
         )

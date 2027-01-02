@@ -235,6 +235,7 @@ pub fn cloud_copy(
         | K::InterviewFeedbackSent
         | K::InterviewFeedbackOverdue
         | K::CouncilReport
+        | K::CourseMatch
         | K::Generic => return None,
     };
     let (title, body) = copy::localized("en", kind);

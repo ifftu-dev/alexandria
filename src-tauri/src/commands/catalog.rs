@@ -13,6 +13,7 @@ use crate::domain::catalog::CatalogEntry;
 use crate::domain::course_credit::{sources_to_json, Licence};
 use crate::domain::course_document::SignedCourseDocument;
 use crate::domain::people::PersonRef;
+use crate::overlap::arrival::LATER_MATCHES;
 use crate::AppState;
 
 /// Search the catalog by text query (title, description, tags).
@@ -60,7 +61,8 @@ fn search_catalog_db(
         param_values.push(Box::new(a.clone()));
     }
     let sql = format!(
-        "{CATALOG_SELECT} WHERE {} ORDER BY k.published_at DESC LIMIT {max}",
+        "{CATALOG_SELECT} WHERE {} ORDER BY k.course_id IN ({LATER_MATCHES}), \
+         k.published_at DESC LIMIT {max}",
         conditions.join(" AND ")
     );
     let params_ref: Vec<&dyn rusqlite::types::ToSql> =

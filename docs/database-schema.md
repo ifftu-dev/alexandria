@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 99 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 235 tables, 168 indexes, 3 views, 33 triggers.
+**Schema**: 100 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 236 tables, 169 indexes, 3 views, 33 triggers.
 
 ---
 
@@ -122,6 +122,7 @@ and requires a database's history to be an exact prefix of this list:
 97. `course_credit`
 98. `course_overlap`
 99. `course_overlap_whole`
+100. `course_overlap_arrival`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -813,7 +814,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `position` INTEGER NOT NULL default `0`
 - `created_at` TEXT NOT NULL default `datetime('now')`
 
-### Copying checks (3)
+### Copying checks (4)
 
 #### `course_marks`
 
@@ -825,6 +826,13 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `one` INTEGER PK
 - `bits` INTEGER NOT NULL
 
+#### `course_overlaps`
+
+- `course_id` TEXT PK → `courses.id`
+- `other_id` TEXT PK → `courses.id`
+- `passages` INTEGER NOT NULL
+- `share` REAL NOT NULL
+
 #### `course_prints`
 
 - `id` INTEGER PK
@@ -834,6 +842,8 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `letters` INTEGER NOT NULL default `0`
 - `attempts` INTEGER NOT NULL default `0`
 - `checked_at` INTEGER NOT NULL
+- `compared` TEXT
+- `compare_after` INTEGER NOT NULL default `0`
 
 ### Assessments (9)
 
@@ -3001,6 +3011,8 @@ erDiagram
     course_elements ||--o{ course_notes : element_id
     course_chapters ||--o{ course_notes : chapter_id
     enrollments ||--o{ course_notes : enrollment_id
+    courses ||--o{ course_overlaps : other_id
+    courses ||--o{ course_overlaps : course_id
     courses ||--o{ course_prints : course_id
     courses ||--o{ course_staff_grants : course_id
     courses ||--o{ course_staff_handoffs : course_id

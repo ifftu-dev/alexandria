@@ -348,6 +348,13 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "DELETE FROM course_prints;
          UPDATE course_marks_sample SET bits = 0;",
     ),
+    // Text that published courses share without credit, found as they arrive.
+    // See `crate::overlap::arrival`.
+    (
+        100,
+        "course_overlap_arrival",
+        include_str!("course_overlap_arrival.sql"),
+    ),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

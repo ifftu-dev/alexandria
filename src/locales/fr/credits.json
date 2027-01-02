@@ -115,5 +115,17 @@
     "credited": "Crédité",
     "note": "Vous pouvez publier malgré des correspondances. Seules les leçons écrites sont comparées.",
     "confirm": "{count} correspondance avec un autre cours n’a pas encore de crédit. | {count} correspondances avec d’autres cours n’ont pas encore de crédit."
+  },
+  "overlap": {
+    "title": "La plus grande partie de ce texte est aussi dans un autre cours",
+    "bodyBy": "{course} par {author}. Ce cours ne le mentionne pas. Nous ne savons pas qui l’a écrit en premier.",
+    "body": "{course}. Ce cours ne le mentionne pas. Nous ne savons pas qui l’a écrit en premier.",
+    "firstSeen": "Première apparition sur cet appareil : {other} le {otherDate}, ce cours le {date}.",
+    "compare": "Comparer les passages",
+    "passages": "Passages identiques",
+    "neutral": "Une correspondance n’est pas une preuve de copie.",
+    "comparing": "Comparaison des deux cours…",
+    "none": "Ces cours n’ont plus de passage en commun.",
+    "failed": "La comparaison n’a pas abouti. Réessayez une fois en ligne."
   }
 }
