@@ -7,7 +7,7 @@ Repos: alexandria
 
 A person can keep a whole course on their device, save it to a file, carry that file on a USB stick or send it to another device, and open it there without internet. It builds on [workspaces-spec.md](workspaces-spec.md), [app-size-and-background-spec.md](app-size-and-background-spec.md), [plugin-downloads-spec.md](plugin-downloads-spec.md), [course-access-spec.md](course-access-spec.md) and [copying-checks-spec.md](copying-checks-spec.md).
 
-`needs-triage` until the owner has answered the questions at the end and approved mocks.
+`needs-triage` until the owner has approved mocks.
 
 ## Problem Statement
 
@@ -39,7 +39,7 @@ A course file holds published courses and nothing about the person who saved it.
 
 ## Decisions
 
-Settled with the owner on 2026-12-31: one file can hold several chosen courses, with their activities and media, for carrying on a USB stick or sending over a local network. It comes after workspaces and does not hold up a launch. The rest is proposed here.
+Settled with the owner on 2026-12-31: one file can hold several chosen courses, with their activities and media, for carrying on a USB stick or sending over a local network. It comes after workspaces and does not hold up a launch. On 2027-01-02 the owner settled guardian approval (decision 17), leaving out videos (5), courses with no licence (8) and the local Wi-Fi trial (ticket 6). The rest is proposed here.
 
 **What goes in**
 
@@ -47,7 +47,7 @@ Settled with the owner on 2026-12-31: one file can hold several chosen courses, 
 2. **The signed document is the packing list.** Lessons, videos, attachments, standards packages, public activity settings, cover and text fingerprint go in because the document names them. Two things need work first: lesson text can link to an image on the web, and the document has no place for captions or transcripts. Ticket 2 makes publishing store linked images with the course, and adds the missing fields.
 3. The screens of the activities a course uses go in too. Graders are already in the app.
 4. Files are copied byte for byte. Nothing is compressed again or converted, so signatures hold and marks embedded in a video or image stay in it.
-5. A person can leave out videos. The lesson then says the video needs a connection and the rest works, as it does today.
+5. A person can leave out videos. The choice is offered and off by default. The lesson then says the video needs a connection and the rest works, as it does today.
 6. Language and speech models are not included. The file says which lessons need one.
 7. Never included: progress, answers, notes, credentials, discussions, drafts, and the name or device of whoever saved it. Saving the same versions with the same choices produces the same bytes.
 
@@ -65,10 +65,11 @@ Settled with the owner on 2026-12-31: one file can hold several chosen courses, 
 14. Notices the device knows about, such as a copying ruling, show on an imported course. Notices it has not heard of appear when it is next online.
 15. Importing enrols nobody. The course waits in Learn until the person starts it.
 16. A course opened from a file stays until the person removes it. It is not cleared to make room.
+17. A child's linked profile needs the guardian's approval before opening a course file from outside the app. The guardian can approve on the child's device, so this works without a connection.
 
 **What works offline**
 
-17. What a learner's device can run today after downloading it also runs from a file: lessons, videos, practice quizzes, activities and standards packages. Progress is saved. Ticket 2 lists each lesson type and what it needs, and the course page names any that will not work. Teacher reviews, endorsements and discussions wait for a connection. An assessment held by an organisation's hosted service needs one.
+18. What a learner's device can run today after downloading it also runs from a file: lessons, videos, practice quizzes, activities and standards packages. Progress is saved. Ticket 2 lists each lesson type and what it needs, and the course page names any that will not work. Teacher reviews, endorsements and discussions wait for a connection. An assessment held by an organisation's hosted service needs one.
 
 ## How it fits the other work
 
@@ -120,6 +121,7 @@ Media Studio makes lessons and videos inside Teach. A course file starts where t
 
 - Rust: save then open on a second profile with no network gives the same course; one changed byte, a missing file, an extra file, a wrong signature, another author's id, an oversized entry and a truncated file are each refused; the same choice gives the same bytes; the output holds none of the saver's identifiers.
 - Rust: an imported course is not served, and is once the catalogue names the same version.
+- Rust: a child's linked profile cannot open a course file until the guardian approves, including with no network.
 - Vitest and Playwright, phone 360 and desktop 1280 in both themes: sizes, leaving out videos, progress, a file with several courses, a refused file.
 - By hand, with every radio off: save on a Mac, open on Windows, Android and iPhone from a USB stick, and finish a course that has a generated video, a quiz, an activity and a standards package. Time 1 GB on a low-end phone.
 
@@ -127,21 +129,14 @@ Media Studio makes lessons and videos inside Teach. A course file starts where t
 
 | # | Ticket | Needs |
 |---|---|---|
-| 1 | Mocks: keeping a course, choosing what to save, opening a file, a refused file, sizes, the note on an imported course. Owner sign-off | — |
+| 1 | Mocks: keeping a course, choosing what to save, opening a file, a refused file, guardian approval, sizes, the note on an imported course. Owner sign-off | — |
 | 2 | The list of files a course needs, linked images stored when publishing, fields for captions and transcripts, and **Keep on this device** | 1, and agreement with Media Studio on the fields |
 | 3 | Save as a file | 2 |
-| 4 | Open a course file, and the serving rule | 2, 3 |
+| 4 | Open a course file, guardian approval, and the serving rule | 2, 3 |
 | 5 | Open from the system's file manager and share sheet on all five platforms | 4 |
 | 6 | Trial: direct transfer over local Wi-Fi with a QR code, 10 devices, no internet. The owner decides from the results | 4 |
 
 Ticket 2 is useful alone and can ship first. The check with a generated lesson waits for Media Studio's first published video.
-
-## Questions for the owner
-
-1. **Under-18s.** Should a child's linked profile ask the guardian before opening a course file? Proposed: yes when the device has not seen the course in the public catalogue, as for an invitation to a private course, with a way for the guardian to approve on the child's device. Without that, a child with no connection could never open one.
-2. **Leaving out videos.** Offer it, as in decision 5? Proposed: yes, off by default.
-3. **Courses with no licence.** Only their author can save them, as in decision 8?
-4. **Local Wi-Fi transfer.** Try it after files work, as in ticket 6, or leave it out?
 
 ## Out of scope
 
