@@ -144,6 +144,13 @@ export function useSyncBackup() {
     history.value = h
   }
 
+  /** Re-read which devices are online and when they last synced. */
+  async function refreshStatus(): Promise<void> {
+    const profile = activeProfileId.value
+    const fresh = await invoke<SyncStatus>('sync_status').catch(() => null)
+    if (fresh && activeProfileId.value === profile) status.value = fresh
+  }
+
   async function refreshPoliciesConflictsAndHolds(): Promise<void> {
     const [polRes, stratRes, confRes, holdRes] = await Promise.allSettled([
       invoke<SyncCategoryPolicy>('sync_get_category_policy'),
@@ -580,6 +587,7 @@ export function useSyncBackup() {
     resetProfileScopedTransientState,
     isBackupPreviewCurrent,
     loadAll,
+    refreshStatus,
     syncNow,
     setAutoSync,
     renameLocalDevice,

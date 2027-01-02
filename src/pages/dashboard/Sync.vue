@@ -78,6 +78,7 @@ const {
   resetProfileScopedTransientState,
   isBackupPreviewCurrent,
   loadAll,
+  refreshStatus,
   syncNow,
   setAutoSync,
   renameLocalDevice,
@@ -163,7 +164,11 @@ function offerWorkspaces(peer: PairedDevice) {
 // The device that made the code hears about the other one here.
 let stopPaired: (() => void) | undefined
 let left = false
+// Devices come and go, and sync in the background, while the page is open.
+const STATUS_REFRESH_MS = 10_000
+let statusTimer: ReturnType<typeof setInterval> | undefined
 onMounted(async () => {
+  statusTimer = setInterval(() => void refreshStatus(), STATUS_REFRESH_MS)
   const stop = await listen<PairedDevice>('device-paired', ({ payload }) => {
     generatedCode.value = null
     offerWorkspaces(payload)
@@ -174,6 +179,7 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   left = true
+  clearInterval(statusTimer)
   stopPaired?.()
 })
 const generatedCode = ref<string | null>(null)

@@ -109,13 +109,18 @@ pub async fn sync_remove_device(
 /// per-device sync summaries.
 #[tauri::command]
 pub async fn sync_status(state: State<'_, AppState>) -> Result<SyncStatus, String> {
+    let connected = match state.p2p_node.lock().await.as_ref() {
+        Some(node) => node.connected_peers().await.unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let connected = connected.into_iter().collect();
     state
         .db_executor
         .execute(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "sync.status",
-            move |db| sync::get_sync_status(db.conn()),
+            move |db| sync::get_sync_status(db.conn(), &connected),
         )
         .await
 }
@@ -346,14 +351,9 @@ async fn sync_one_peer(
         pairing: None,
     };
 
-    let response = {
-        let node = node_handle.lock().await;
-        let node = node.as_ref().ok_or("P2P node not running")?;
-        let _ = node.connect_paired_device(peer, multiaddrs).await;
-        node.sync_with_peer(peer, request)
-            .await
-            .map_err(|e| e.to_string())?
-    };
+    let response = crate::commands::pairing::exchange(node_handle, peer, multiaddrs, request)
+        .await
+        .map_err(|e| e.to_string())?;
 
     crate::commands::pairing::finish_exchange(app, lease, workload, peer_id, key, response, started)
         .await
