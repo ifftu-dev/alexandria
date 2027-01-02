@@ -48,6 +48,16 @@ Settled with the owner on 2027-01-02 unless marked *proposed*.
 
 **The voice runs in Rust.** Kokoro (82M, Apache-2.0) through `any-tts` (MIT or Apache-2.0, candle, no native libraries). On the same machine it speaks about twice as fast as real time on the CPU. Its weights are 327 MB as published, so a smaller format is part of ticket 05. It is a model pack like speech and search: offered with its size, asked for again on metered connections, removable in Settings. It speaks English, Hindi, Spanish, French and Chinese. Bengali, Marathi, Telugu and Urdu lessons use recording until a voice good enough for them exists.
 
+**Captions from speech.** Videos voiced by Studio already know their words and times. For anything else, Studio can write down what is said, in all nine languages, with a model the instructor picks (ticket 10). Word error rates on 20 [FLEURS](https://huggingface.co/datasets/google/fleurs) test clips for each language, on an Apple M4 Pro (characters instead of words for Chinese):
+
+| | en | es | fr | zh | hi | ur | bn | mr | te |
+|---|---|---|---|---|---|---|---|---|---|
+| Whisper large-v3-turbo, 5-bit, 574 MB, MIT | 5% | 2% | 7% | 7% | 29% | 23% | 83% | 76% | 82% |
+| Omnilingual ASR CTC 1B, 8-bit, 1 GB, Apache-2.0 | | | | | 20% | 59% | 25% | 35% | 32% |
+| Omnilingual ASR CTC 300M, 8-bit, 328 MB, Apache-2.0 | | | | | 35% | 74% | 35% | 43% | 36% |
+
+So Whisper turbo is the default for English, Spanish, French, Chinese and Urdu, and Omnilingual 1B for Hindi, Bengali, Marathi and Telugu. Twenty clips show which model is better, not an exact rate. Captions in the second group always need editing, and the editor says so. IndicConformer (MIT) may do better, but its files need a Hugging Face account.
+
 **Chosen over.** Remotion needs a paid licence for larger companies. Motion Canvas and Revideo are MIT but run scene code, which AI would have to write. Manim needs Python. Piper voices cover more languages but each has its own data licence. Operating-system voices restrict publishing what they say. FFmpeg would add a download and patent questions that the system encoder avoids.
 
 **Saving is a job you can leave.** Each sentence's sound is stored under a hash of its text, voice and model version, so changing one scene voices only that scene. Closing the app keeps the plan and finished sound. Nothing resumes by itself.
@@ -88,6 +98,8 @@ The guide is data. It reaches a model as labelled reference text, and the model'
 
 If any check fails, AI gets one try with the grader's message. A second failure is shown as failed, with nothing to keep. Activities an instructor marks say so, and their rubric is checked for shape only.
 
+**Reaching learners.** A published course leaves out answer keys, so today a coding exercise made without a visual editor does not reach learners at all. Studio's activities are published the way its reviewed quizzes are: as practice, with the answers a self-check needs. Practice gives feedback and completion, and never a credential. An activity that should count towards one goes through the existing assessment bank.
+
 **First activities.** Quiz, essay with rubric, coding exercises in JavaScript, TypeScript, Python and C++, match-the-graph, dictation and reading from Language Lab, and reviewed work from IRL Review. Plugins with their own visual editor and no schema (3D Model Explorer, Workout Assist) are suggested by name, and the instructor fills them in.
 
 **Answers stay private.** Right answers and hidden tests go into `grader_private`, as they do today, and the sample answers stay in the draft on the instructor's device.
@@ -101,6 +113,8 @@ If any check fails, AI gets one try with the grader's message. A second failure 
 | Unchanged | Written by AI |
 | Some of the AI's phrases remain | Written by AI, edited by the instructor |
 | Almost none remain | No AI credit: it is the instructor's work |
+
+"Almost none" is less than a fifth of the three-word phrases that were the AI's own. Phrases the instructor had already written never count as the AI's.
 
 An AI voice is always named as one. Drawing is credited to Alexandria. Studio never shows a percentage, because it would claim a precision the comparison does not have. Later edits in the composer are compared again when the course is published, so the credit matches what learners get.
 
@@ -116,7 +130,6 @@ An AI voice is always named as one. Drawing is credited to Alexandria. Studio ne
 - The course document carries `made_with` for each lesson. The author signs the document, so the credit cannot be changed without breaking the signature.
 - Each video file carries signed [Content Credentials](https://c2pa.org/) (C2PA) with the standard IPTC source types for AI media. The signature breaks if the file changes. Measured: 13 KB and under 10 ms.
 - The file's ordinary title and comment fields say the same, for software that reads only those.
-- The course-level `provenance` value is set from the lessons' credits instead of by hand.
 - Coding and quiz content is text inside the signed document, so `made_with` covers it.
 
 **Limits, stated plainly.** Content Credentials can be stripped from a copied file; the on-screen credit then remains. General C2PA tools show the signer as unrecognised, because Alexandria authors are not on a commercial trust list. Text pasted in from another AI product is not detected, and Studio does not guess. An inaudible watermark in the voice is a later ticket.
@@ -151,8 +164,9 @@ A Python lesson joins them for graded plugins. Both video plans are fixtures in 
 - [07 AI scene plans](studio/07-scene-plans.md)
 - [08 Encoders on every computer](studio/08-encoders.md)
 - [09 Tutorials](studio/09-tutorials.md)
+- [10 Captions from speech](studio/10-transcription.md)
 
-01 to 04 do not depend on each other. 06 needs 01, 03 and 05. 07 needs 03 and 06. 09 needs 04 and 07.
+01 to 04 do not depend on each other. 10 needs 02. 06 needs 01, 03 and 05. 07 needs 03 and 06. 09 needs 04 and 07.
 
 ## Out of scope
 

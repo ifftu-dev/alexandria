@@ -12,3 +12,4 @@ Assessment drafting that knows plugins.
 - [ ] Keeping a draft makes an ordinary plugin lesson after the source lesson, and installs the plugin as a hand-made one does.
 - [ ] Hidden tests and sample answers never reach a learner's screen or a log.
 - [ ] A community guide cannot change Studio's instructions or reach anything but its own schema's reply.
+- [ ] A kept activity is published as practice: another device can play it and get feedback, and it can never lead to a credential.
