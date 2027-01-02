@@ -1237,7 +1237,8 @@ pub async fn plugin_grant_capability(
 }
 
 /// Revoke a previously-granted capability. Safe to call when no grant
-/// exists (no-op).
+/// exists (no-op). Revoking the camera or the microphone also ends what the
+/// mounted plugin was granted.
 #[tauri::command]
 pub async fn plugin_revoke_capability(
     state: State<'_, AppState>,
@@ -1247,87 +1248,87 @@ pub async fn plugin_revoke_capability(
     let cap = PluginCapability::parse(&capability)
         .ok_or_else(|| format!("unknown capability '{capability}'"))?;
 
-    plugin_db(
+    let revoked = plugin_db(
         &state,
         DatabaseWorkload::Learner,
         "plugin.revoke-capability",
         move |db| registry::revoke_capability(db, &plugin_id, cap),
     )
-    .await
+    .await;
+    if matches!(cap, PluginCapability::Camera | PluginCapability::Microphone) {
+        crate::media_grants::revoke();
+    }
+    revoked
 }
 
+/// A capture is granted to a plugin this profile has installed, under the CID
+/// of one of its own versions, and not to a community one in safe mode.
 fn check_media_grant_allowed(
     db: &Database,
     camera: bool,
     microphone: bool,
-    plugin_id: Option<&str>,
+    plugin_id: &str,
+    plugin_cid: &str,
 ) -> Result<(), String> {
     if !camera && !microphone {
         return Ok(());
     }
-    if let Some(id) = plugin_id.filter(|s| !s.trim().is_empty()) {
-        registry::ensure_plugin_id_allowed_in_safe_mode(db, id)?;
-    } else if registry::read_safe_mode(db)? {
-        return Err(
-            "media grants require an allowed built-in plugin while plugin safe mode is enabled"
-                .into(),
-        );
+    let installed = registry::installed_versions(db, plugin_id)?;
+    if !installed
+        .iter()
+        .any(|version| version.plugin_cid == plugin_cid)
+    {
+        return Err("a media grant names an installed version of the plugin it is for".into());
     }
-    Ok(())
+    registry::ensure_plugin_id_allowed_in_safe_mode(db, plugin_id)
 }
 
 /// Tell the platform which media captures the user has consented to for the
-/// plugin currently mounted.
+/// plugin currently mounted, and which plugin that is.
 ///
-/// macOS is the one that needs this. WKWebView asks the app's UIDelegate
-/// whether to allow `getUserMedia`, and the delegate has no way to reach the
-/// Vue consent state on its own — so the host pushes it here whenever the
-/// granted set changes, and on teardown pushes an empty set.
+/// On macOS and iOS WebKit asks the app whether a frame may capture
+/// (`media_delegate`), and the answer cannot reach the Vue consent state on
+/// its own, so the host pushes it here whenever the granted set changes. A
+/// grant names the plugin's CID: it answers for that plugin's frame and no
+/// other. Elsewhere the frame's `allow` attribute, built from the same grants,
+/// decides.
 ///
-/// Without it the delegate would have to answer from nothing, and the only
-/// two options are "always deny" (which breaks every camera plugin) and
-/// "always grant" (which is what the audit found: a plugin could capture
-/// silently by calling `getUserMedia` directly and never asking the host).
+/// `generation` comes from [`plugin_clear_media_grants`]. A grant is stored
+/// only if nothing was cleared since; the answer says whether it was.
 #[tauri::command]
 pub async fn plugin_set_media_grants(
     state: State<'_, AppState>,
+    generation: u64,
     camera: bool,
     microphone: bool,
-    plugin_id: Option<String>,
-) -> Result<(), String> {
-    if camera || microphone {
-        let allowed = plugin_db(
-            &state,
-            DatabaseWorkload::Learner,
-            "plugin.set-media-grants",
-            move |db| check_media_grant_allowed(db, camera, microphone, plugin_id.as_deref()),
-        )
-        .await;
-        #[cfg(target_os = "macos")]
-        if allowed.is_err() {
-            crate::macos_media_delegate::revoke_all();
-        }
-        allowed?;
-    }
-    #[cfg(target_os = "macos")]
-    crate::macos_media_delegate::grant(crate::macos_media_delegate::MediaGrants {
-        camera,
-        microphone,
-    });
-    #[cfg(not(target_os = "macos"))]
-    let _ = (camera, microphone);
-    Ok(())
+    plugin_id: String,
+    plugin_cid: String,
+) -> Result<bool, String> {
+    let cid = plugin_cid.clone();
+    plugin_db(
+        &state,
+        DatabaseWorkload::Learner,
+        "plugin.set-media-grants",
+        move |db| check_media_grant_allowed(db, camera, microphone, &plugin_id, &cid),
+    )
+    .await?;
+    Ok(crate::media_grants::grant(
+        generation,
+        crate::media_grants::MediaGrant {
+            plugin_cid,
+            camera,
+            microphone,
+        },
+    ))
 }
 
-/// Drop every media grant. Called when a plugin is unmounted, so consent given
-/// to one plugin cannot be inherited by the next.
+/// Drop every media grant, so consent given to one plugin cannot be inherited
+/// by the next. Returns the generation the next grant is stored under.
 #[tauri::command]
 pub async fn plugin_clear_media_grants(
     _profile: crate::profile::scope::ProfileLease,
-) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    crate::macos_media_delegate::revoke_all();
-    Ok(())
+) -> Result<u64, String> {
+    Ok(crate::media_grants::revoke())
 }
 
 /// Enable or disable an installed plugin. Disabled plugins remain on
@@ -3796,13 +3797,24 @@ mod review_tests {
 
         // With safe mode off (default), community plugin writes and media grants succeed.
         save_element_state_in_db(&db, "el-comm-ok", community_id, "{}").unwrap();
-        check_media_grant_allowed(&db, true, false, Some(community_id)).unwrap();
+        check_media_grant_allowed(&db, true, false, community_id, &community_cid).unwrap();
+        // A grant is for an installed plugin, under its own CID.
+        for (id, cid) in [
+            (community_id, &builtin.plugin_cid),
+            (&builtin.plugin_id, &community_cid),
+            (community_id, &"e".repeat(64)),
+            ("did:peer:4zQmNobody#quiz", &community_cid),
+            ("", &community_cid),
+        ] {
+            assert!(check_media_grant_allowed(&db, true, false, id, cid).is_err());
+        }
 
         SettingsStore::set(db.conn(), keys::PLUGINS_SAFE_MODE, true).unwrap();
 
         // Built-in activities continue working in safe mode.
         save_element_state_in_db(&db, "el-builtin", &builtin.plugin_id, "{}").unwrap();
-        check_media_grant_allowed(&db, true, false, Some(&builtin.plugin_id)).unwrap();
+        check_media_grant_allowed(&db, true, false, &builtin.plugin_id, &builtin.plugin_cid)
+            .unwrap();
         #[cfg(grader)]
         {
             let builtin_ref = builtins::bundle_ref(mcq).unwrap();
@@ -3811,14 +3823,13 @@ mod review_tests {
 
         // Community plugin state writes, media grants, and grading are refused.
         assert!(save_element_state_in_db(&db, "el-comm", community_id, "{}").is_err());
-        assert!(check_media_grant_allowed(&db, true, false, Some(community_id)).is_err());
-        assert!(check_media_grant_allowed(&db, false, true, None).is_err());
+        assert!(check_media_grant_allowed(&db, true, false, community_id, &community_cid).is_err());
         // Clearing media grants is always permitted.
-        check_media_grant_allowed(&db, false, false, Some(community_id)).unwrap();
+        check_media_grant_allowed(&db, false, false, community_id, &community_cid).unwrap();
         #[cfg(grader)]
         assert!(grade_target(&db, &PluginRef::new(community_id, "1.0.0")).is_err());
 
-        // Corrupt safe-mode setting fails closed for community plugins and unnamed media grants.
+        // Corrupt safe-mode setting fails closed for community plugins.
         db.conn()
             .execute(
                 "UPDATE app_settings SET value = 'corrupt' WHERE key = ?1",
@@ -3826,9 +3837,8 @@ mod review_tests {
             )
             .unwrap();
         assert!(save_element_state_in_db(&db, "el-comm", community_id, "{}").is_err());
-        assert!(check_media_grant_allowed(&db, true, false, Some(community_id)).is_err());
-        assert!(check_media_grant_allowed(&db, true, false, None).is_err());
-        check_media_grant_allowed(&db, false, false, None).unwrap();
+        assert!(check_media_grant_allowed(&db, true, false, community_id, &community_cid).is_err());
+        check_media_grant_allowed(&db, false, false, community_id, &community_cid).unwrap();
         #[cfg(grader)]
         assert!(grade_target(&db, &PluginRef::new(community_id, "1.0.0")).is_err());
     }

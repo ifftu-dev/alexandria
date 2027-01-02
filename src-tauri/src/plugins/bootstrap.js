@@ -1,6 +1,6 @@
 // Alexandria plugin bootstrap — host↔plugin protocol v1.
 //
-// Injected at the top of every plugin HTML response by the `plugin://`
+// Injected at the very start of every plugin HTML response by the `plugin://`
 // asset-protocol handler. Defines `window.alex` — the only surface a plugin
 // should ever need — and connects it to the host through a MessagePort the
 // parent frame sends once the iframe has loaded.
@@ -9,6 +9,8 @@
 // - A plugin frame has no backend commands: the app gives the command bridge
 //   and its key to its own page only (src/command_gate.rs). Deleting the Tauri
 //   globals below is tidiness on top of that, not the boundary.
+// - The network limits are the response's content policy, the webview's own
+//   rules, and `content_limits.js` for what neither covers.
 // - Rejects messages whose api_version doesn't match. New host versions
 //   will add optional fields, never break old plugins.
 // - Freezes `window.alex` after setup so a hostile plugin script can't
@@ -31,10 +33,13 @@
     diag('window error: ' + (e.message || 'unknown') + ' at ' + (e.filename || '?') + ':' + e.lineno);
   });
 
-  // -- Scrub Tauri globals (belt-and-suspenders; see the header).
-  try { delete window.__TAURI__; } catch (_) {}
-  try { delete window.__TAURI_INTERNALS__; } catch (_) {}
-  try { delete window.__TAURI_METADATA__; } catch (_) {}
+  // Limits this page and every window it makes (`content_limits.js`, which the
+  // handler puts in front of this file). A plugin's frames hold no documents
+  // of their own, so a `srcdoc` frame stays empty.
+  limitContent(window, '', (win) => {
+    // Tidiness: a frame never gets the command bridge (see the header).
+    ['__TAURI__', '__TAURI_INTERNALS__', '__TAURI_METADATA__'].forEach((name) => hide(win, name));
+  });
 
   const API_VERSION = '1';
 

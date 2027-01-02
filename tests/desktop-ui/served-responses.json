@@ -1,0 +1,114 @@
+[
+  {
+    "file": "index.html",
+    "package": {
+      "body": "<!-- saved --><!doctype html><script src=\"/PREFIX/_alexandria/bootstrap.js\"></script><link rel=preload data-alexandria-as=fetch href=a><template data-alexandria-shadowrootmode=open>",
+      "policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; child-src 'self'; worker-src 'self'; manifest-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; require-trusted-types-for 'script'; trusted-types default",
+      "type": "text/html"
+    },
+    "plugin": {
+      "body": "<!-- saved --><!doctype html>BOOTSTRAP<link rel=preload data-alexandria-as=fetch href=a><template data-alexandria-shadowrootmode=open>",
+      "policy": "default-src OWN; connect-src 'none'; img-src OWN data: blob:; media-src OWN blob:; style-src OWN 'unsafe-inline'; script-src OWN 'nonce-harness' 'wasm-unsafe-eval'; font-src OWN data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action OWN; require-trusted-types-for 'script'; trusted-types default",
+      "type": "text/html; charset=utf-8"
+    },
+    "text": "<!-- saved --><!doctype html><link rel=preload as=fetch href=a><template shadowrootmode=open>"
+  },
+  {
+    "file": "headless.html",
+    "package": {
+      "body": "<script src=\"/PREFIX/_alexandria/bootstrap.js\"></script><!--<head>--><script src=\"app.js\"></script>",
+      "policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; child-src 'self'; worker-src 'self'; manifest-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; require-trusted-types-for 'script'; trusted-types default",
+      "type": "text/html"
+    },
+    "plugin": {
+      "body": "BOOTSTRAP<!--<head>--><script src=\"app.js\"></script>",
+      "policy": "default-src OWN; connect-src 'none'; img-src OWN data: blob:; media-src OWN blob:; style-src OWN 'unsafe-inline'; script-src OWN 'nonce-harness' 'wasm-unsafe-eval'; font-src OWN data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action OWN; require-trusted-types-for 'script'; trusted-types default",
+      "type": "text/html; charset=utf-8"
+    },
+    "text": "<!--<head>--><script src=\"app.js\"></script>"
+  },
+  {
+    "file": "app.js",
+    "package": {
+      "body": "1",
+      "policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; child-src 'self'; worker-src 'self'; manifest-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "type": "text/javascript"
+    },
+    "plugin": {
+      "body": "1",
+      "policy": "default-src OWN; connect-src 'none'; img-src OWN data: blob:; media-src OWN blob:; style-src OWN 'unsafe-inline'; script-src OWN 'nonce-harness' 'wasm-unsafe-eval'; font-src OWN data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action OWN; frame-ancestors 'none'",
+      "type": "application/javascript; charset=utf-8"
+    },
+    "text": "1"
+  },
+  {
+    "file": "handout.pdf",
+    "package": {
+      "body": "%PDF-1.7",
+      "policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; child-src 'self'; worker-src 'self'; manifest-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; require-trusted-types-for 'script'; trusted-types default",
+      "type": "application/pdf"
+    },
+    "plugin": {
+      "body": "%PDF-1.7",
+      "policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; sandbox",
+      "type": "application/octet-stream"
+    },
+    "text": "%PDF-1.7"
+  },
+  {
+    "file": "drawing.svg",
+    "package": {
+      "body": "<svg><x:link data-alexandria-rel=\"preconnect\"/></svg>",
+      "policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; child-src 'self'; worker-src 'self'; manifest-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; sandbox",
+      "type": "image/svg+xml"
+    },
+    "plugin": {
+      "body": "<svg><x:link data-alexandria-rel=\"preconnect\"/></svg>",
+      "policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; sandbox",
+      "type": "image/svg+xml"
+    },
+    "text": "<svg><x:link rel=\"preconnect\"/></svg>"
+  },
+  {
+    "file": "notes.txt",
+    "package": {
+      "body": "<link rel=preconnect>",
+      "policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; child-src 'self'; worker-src 'self'; manifest-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; sandbox",
+      "type": "text/plain"
+    },
+    "plugin": {
+      "body": "<link rel=preconnect>",
+      "policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; sandbox",
+      "type": "text/plain; charset=utf-8"
+    },
+    "text": "<link rel=preconnect>"
+  },
+  {
+    "file": "style.css",
+    "package": {
+      "body": "a {}",
+      "policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; child-src 'self'; worker-src 'self'; manifest-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; sandbox",
+      "type": "text/css"
+    },
+    "plugin": {
+      "body": "a {}",
+      "policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; sandbox",
+      "type": "text/css; charset=utf-8"
+    },
+    "text": "a {}"
+  },
+  {
+    "file": "missing.html",
+    "package": {
+      "body": "",
+      "policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; child-src 'self'; worker-src 'self'; manifest-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; sandbox",
+      "type": "text/plain"
+    },
+    "plugin": {
+      "body": "plugin asset not found",
+      "policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; sandbox",
+      "type": "text/plain; charset=utf-8"
+    },
+    "text": ""
+  }
+]

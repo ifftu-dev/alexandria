@@ -42,6 +42,7 @@ pub mod launch_window;
 pub mod learner_notebook;
 pub use alexandria_studio::keyword_search;
 pub mod learning_records;
+mod media_grants;
 pub mod model_packs;
 #[cfg(test)]
 mod model_payload_tests;
@@ -65,11 +66,16 @@ pub mod speech;
 pub mod studio;
 pub mod studio_drafts;
 pub mod tutoring;
+#[cfg(desktop)]
+mod unit_window;
+mod untrusted_page;
 mod video_signals;
 pub(crate) mod vocabulary;
 
-#[cfg(target_os = "macos")]
-mod macos_media_delegate;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod media_delegate;
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux"))]
+mod webkit_network;
 
 #[cfg(target_os = "macos")]
 mod macos_secure_input;
@@ -560,6 +566,8 @@ impl AppState {
         // not been written anywhere, and it must not survive into the next
         // profile's session — see `sentinel::evidence`.
         self.evidence_staging.clear_all();
+        // Camera and microphone consent was this profile's.
+        media_grants::revoke();
         // Package launches belong to this profile's session; their prefixes
         // must not serve anything once it ends.
         self.package_launches.close_all();
@@ -1750,6 +1758,28 @@ pub fn run() {
             commands::studio_mcp::remove_connection_files(&app_dir);
             diag::log("app setup complete — webview should be loading");
 
+            #[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux"))]
+            let dev_server = webkit_network::dev_server(app.handle());
+
+            #[cfg(target_os = "linux")]
+            {
+                let wv = app.get_webview_window("main").ok_or(tauri::Error::WindowNotFound);
+                let limited = webkit_network::filter_store(app.handle()).and_then(|store| {
+                    wv?.with_webview(move |webview| {
+                        webkit_network::limit(
+                            &webview.inner(),
+                            dev_server.as_ref(),
+                            &store,
+                            webkit_network::installed,
+                        );
+                    })
+                });
+                if let Err(e) = limited {
+                    log::error!("Linux: failed to limit webview: {e}");
+                    webkit_network::installed(false);
+                }
+            }
+
             // macOS: WKWebView ships with WKPreferences' `fullScreenEnabled`
             // turned off by default, so HTML5 `Element.requestFullscreen()` is
             // a silent no-op (or throws). Flip the preference on at startup so
@@ -1758,7 +1788,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 if let Some(wv) = app.get_webview_window("main") {
-                    wv.with_webview(|platform_wv| {
+                    wv.with_webview(move |platform_wv| {
                         use objc2::class;
                         use objc2::rc::Retained;
                         use objc2::runtime::AnyObject;
@@ -1803,18 +1833,21 @@ pub fn run() {
                             };
 
                             set_pref(c"fullScreenEnabled", &yes);
-                            // Enable getUserMedia + RTCPeerConnection so plugin
-                            // iframes can capture audio/video locally for the
-                            // Music Reviews / future camera-based plugins.
+                            // Enable getUserMedia so plugin iframes can capture
+                            // audio/video locally, such as Music Reviews.
                             set_pref(c"mediaDevicesEnabled", &yes);
-                            set_pref(c"peerConnectionEnabled", &yes);
                             set_pref(c"mediaStreamEnabled", &yes);
                             set_pref(c"mediaCaptureRequiresSecureConnection", &no);
 
                             // The main app uses WebKit's media permission
                             // prompt; plugin frames require the grants
                             // recorded by PermissionPrompt in PluginHost.
-                            crate::macos_media_delegate::install(wk);
+                            crate::media_delegate::install(wk);
+                            crate::webkit_network::limit(
+                                wk,
+                                dev_server.as_ref(),
+                                webkit_network::installed,
+                            );
                         }
 
                         log::info!(
@@ -1836,7 +1869,7 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             {
                 if let Some(wv) = app.get_webview_window("main") {
-                    wv.with_webview(|platform_wv| {
+                    wv.with_webview(move |platform_wv| {
                         use objc2::rc::Retained;
                         use objc2::runtime::AnyObject;
 
@@ -1848,6 +1881,12 @@ pub fn run() {
                         unsafe {
                             let wk: &AnyObject = &*(wk_webview as *const AnyObject);
                             let _: () = objc2::msg_send![wk, setAllowsBackForwardNavigationGestures: true];
+                            crate::media_delegate::install(wk);
+                            crate::webkit_network::limit(
+                                wk,
+                                dev_server.as_ref(),
+                                webkit_network::installed,
+                            );
 
                             // UIScrollView *scrollView = [wkWebView scrollView];
                             let scroll_view: Retained<AnyObject> = objc2::msg_send![wk, scrollView];
@@ -1870,6 +1909,7 @@ pub fn run() {
 
             Ok(())
         })
+        .plugin(untrusted_page::frame_limits())
         .plugin(tauri_plugin_biometry::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1887,18 +1927,20 @@ pub fn run() {
         // `app_data_dir/plugins/<cid>/` with a per-plugin CSP and the
         // alex bootstrap injected into HTML responses. See
         // `src/plugins/asset_protocol.rs` and `docs/plugins.md`.
-        .register_uri_scheme_protocol("plugin", |ctx, request| {
-            let plugins_dir = match ctx.app_handle().state::<AppState>().plugins_dir() {
-                Ok(p) => p,
-                Err(_) => {
+        .register_asynchronous_uri_scheme_protocol("plugin", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            untrusted_page::when_limited(move |limited| {
+                use plugins::asset_protocol::{error_response, handle};
+                use tauri::http::StatusCode;
+                responder.respond(if !limited {
+                    error_response(StatusCode::SERVICE_UNAVAILABLE, "webview not limited")
+                } else if let Ok(plugins_dir) = app.state::<AppState>().plugins_dir() {
+                    handle(&plugins_dir, request)
+                } else {
                     // No profile unlocked — refuse the asset request.
-                    return plugins::asset_protocol::error_response(
-                        tauri::http::StatusCode::NOT_FOUND,
-                        "no active profile",
-                    );
-                }
-            };
-            plugins::asset_protocol::handle(&plugins_dir, request)
+                    error_response(StatusCode::NOT_FOUND, "no active profile")
+                });
+            });
         })
         // Standards package content: asynchronous and range-aware, and
         // answers only under an open launch prefix (`package_serving`).
@@ -1910,14 +1952,19 @@ pub fn run() {
                     .state::<AppState>()
                     .package_launches
                     .clone();
-                tauri::async_runtime::spawn(async move {
-                    let response = package_serving::serve(
-                        &launches,
-                        package_serving::ServeLimits::DEFAULT,
-                        request,
-                    )
-                    .await;
-                    responder.respond(response);
+                untrusted_page::when_limited(move |limited| {
+                    if !limited {
+                        return responder.respond(package_serving::unavailable());
+                    }
+                    tauri::async_runtime::spawn(async move {
+                        let response = package_serving::serve(
+                            &launches,
+                            package_serving::ServeLimits::DEFAULT,
+                            request,
+                        )
+                        .await;
+                        responder.respond(response);
+                    });
                 });
             },
         )
