@@ -8,6 +8,7 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { AppBadge, AppButton } from '@/components/ui'
+import VideoCaptions from './VideoCaptions.vue'
 import {
   disposeVideoThumbnails,
   getCachedVideoThumbnail,
@@ -431,6 +432,8 @@ async function saveMarkers() {
         </div>
       </div>
     </div>
+
+    <VideoCaptions v-if="element.content_cid" :element="element" @updated="emit('updated', $event)" />
 
     <!-- Chapters Authoring -->
     <div class="space-y-3">

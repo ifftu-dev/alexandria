@@ -96,6 +96,28 @@
     }
   },
   "listSeparator": ", ",
+  "ai": {
+    "label": "AI की मदद से बना",
+    "reviewed": "क्या रखना है, यह शिक्षक ने चुना।",
+    "by": {
+      "ai": "AI ने बनाया",
+      "ai_edited": "AI ने बनाया, शिक्षक ने बदला"
+    },
+    "line": "{part}: {by}। मॉडल: {model}",
+    "part": {
+      "lesson": "पाठ का लेख",
+      "summary": "सारांश",
+      "quiz": "क्विज़",
+      "hints": "संकेत",
+      "flashcards": "फ़्लैशकार्ड",
+      "image_description": "चित्रों का विवरण",
+      "activity": "गतिविधि",
+      "words": "वीडियो के शब्द",
+      "pictures": "वीडियो के चित्र",
+      "voice": "आवाज़",
+      "captions": "कैप्शन"
+    }
+  },
   "matches": {
     "heading": "दूसरे कोर्स से मिलते अंश",
     "compared": "सिर्फ़ Alexandria के कोर्स से मिलाया गया: इस डिवाइस पर {count}, {when} अपडेट हुआ। | सिर्फ़ Alexandria के कोर्स से मिलाया गया: इस डिवाइस पर {count}, {when} अपडेट हुए।",

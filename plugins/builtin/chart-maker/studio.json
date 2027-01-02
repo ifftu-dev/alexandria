@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "activities": [
+    {
+      "id": "match_graph",
+      "name": "Match the graph",
+      "evidence": "The learner can connect a function's formula to the shape of its graph.",
+      "use_when": "The lesson is about functions of one variable: slope, intercept, parabolas, growth, waves, or how changing a number moves a graph.",
+      "avoid_when": "The lesson is about charts of data, such as sales by month. This draws functions, not data.",
+      "checked_by": "grader",
+      "content_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "functions",
+          "target",
+          "x_min",
+          "x_max",
+          "angle"
+        ],
+        "properties": {
+          "functions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "x_min": {
+            "type": "number",
+            "minimum": -1000,
+            "maximum": 1000
+          },
+          "x_max": {
+            "type": "number",
+            "minimum": -1000,
+            "maximum": 1000
+          },
+          "angle": {
+            "type": "string",
+            "enum": [
+              "rad",
+              "deg"
+            ]
+          }
+        }
+      },
+      "answer_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expression"
+        ],
+        "properties": {
+          "expression": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 200
+          }
+        }
+      },
+      "untouched": {
+        "expression": "/functions/0"
+      },
+      "rules": [
+        "Write functions of x with numbers, x, + - * / ^, brackets, pi, e, sqrt, abs, ln, log, exp and the trigonometric functions. `log` is base 10.",
+        "`functions` holds the one function the learner starts from. It must draw a different graph from the target.",
+        "Choose a range where the important part of the target can be seen, with x_min below x_max.",
+        "The target needs one or two ideas from the lesson, so that it can be read from the graph."
+      ],
+      "example": {
+        "content": {
+          "functions": [
+            "x^2"
+          ],
+          "target": "(x-2)^2+1",
+          "x_min": -5,
+          "x_max": 8,
+          "angle": "rad"
+        },
+        "right": {
+          "expression": "(x-2)^2+1"
+        },
+        "wrong": {
+          "expression": "(x+2)^2+1"
+        }
+      }
+    }
+  ]
+}

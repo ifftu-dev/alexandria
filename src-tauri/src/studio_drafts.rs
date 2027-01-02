@@ -71,6 +71,26 @@ pub fn prepare_for_item(
     )
 }
 
+/// Stores a request to plan an assessment or write one activity, after the
+/// same gates as any other draft.
+pub fn prepare_activity(
+    db: &Connection,
+    course_id: &str,
+    element_id: &str,
+    brief: drafts::Brief,
+    connection_id: &str,
+) -> alexandria_studio::Result<StudioDocument<StudioRun>> {
+    no_attempt_in_progress(db, Surface::StudioRun).map_err(run_error)?;
+    store::owns_course(db, course_id)?;
+    may_send(
+        db,
+        brief.kind().task(),
+        Destination::Connection(&store::connection(db, connection_id)?.value),
+    )
+    .map_err(run_error)?;
+    drafts::prepare_activity(db, course_id, element_id, brief, connection_id)
+}
+
 /// The request to send for a prepared (or failed) draft, after the gates.
 pub fn begin_send(db: &Connection, id: &str, expected: i64) -> alexandria_studio::Result<Sending> {
     no_attempt_in_progress(db, Surface::StudioRun).map_err(run_error)?;
@@ -97,10 +117,36 @@ pub fn record_reply(
     drafts::record_reply(db, id, expected, reply)
 }
 
+/// Keeps a checked draft. `terms` is the stored review terms of an activity
+/// the instructor marks.
+pub fn keep(
+    db: &Connection,
+    id: &str,
+    expected: i64,
+    text: &str,
+    labels: &drafts::DraftLabels,
+    terms: Option<&str>,
+) -> alexandria_studio::Result<StudioDocument<StudioRun>> {
+    let kept = drafts::keep(db, id, expected, text, labels)?;
+    let made = kept
+        .value
+        .draft
+        .as_ref()
+        .and_then(|meta| meta.kept_element_id.as_deref());
+    if let (Some(made), Some(terms)) = (made, terms) {
+        db.execute(
+            "UPDATE course_elements SET plugin_config_cid = ?1 WHERE id = ?2",
+            [terms, made],
+        )?;
+    }
+    Ok(kept)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use crate::ai_chat::turn::fixtures::{attempt, born_years_ago, connection, db};
+    use crate::plugins::guides::{plan_brief, verify, write_brief};
     use alexandria_learning_contracts::model_tasks::ModelTask;
     use alexandria_studio::drafts::DraftLabels;
     use alexandria_studio::Error;
@@ -251,7 +297,7 @@ pub(crate) mod tests {
         let sending = begin_send(&conn, &draft.id, draft.revision).unwrap();
         let request = sending.request;
         assert_eq!(request.messages[0].content, kind.instructions());
-        assert_eq!(request.output_schema, Some(kind.schema()));
+        assert_eq!(request.output_schema, Some(kind.schema().unwrap()));
         crate::model_payload_tests::envelope(
             task,
             &request,
@@ -272,6 +318,243 @@ pub(crate) mod tests {
         } else {
             fields.json(&serde_json::from_str(&msg.content).unwrap());
         }
+    }
+
+    const PYTHON: &str = "editor-python/exercise";
+
+    /// What a model would return for [`PYTHON`]: the guide's own example.
+    fn activity_reply(brief: &drafts::Brief) -> Value {
+        let drafts::Brief::Write { guide, .. } = brief else {
+            panic!("a plan has no activity")
+        };
+        json!({
+            "title": "Double a number",
+            "content": guide.example.content,
+            "right": guide.example.right,
+            "wrong": guide.example.wrong,
+        })
+    }
+
+    pub(crate) fn activity_disclosure(
+        task: ModelTask,
+        fields: &mut crate::model_payload_tests::Fields,
+    ) {
+        use alexandria_ai::Role;
+        let conn = author();
+        let plan = task == ModelTask::PlanAssessment;
+        let brief = if plan {
+            plan_brief().unwrap()
+        } else {
+            write_brief(PYTHON, "Write a loop").unwrap()
+        };
+        assert_eq!(brief.kind().task(), task);
+        let draft = prepare_activity(&conn, "course", "lesson", brief, "c1").unwrap();
+        let sending = begin_send(&conn, &draft.id, draft.revision).unwrap();
+        let request = if plan {
+            sending.request
+        } else {
+            drafts::second_try(&sending, "{}", "The right answer scored 0.").unwrap()
+        };
+        let roles = &[Role::System, Role::User];
+        crate::model_payload_tests::envelope(task, &request, roles, 0, false, true);
+        fields.json(&serde_json::from_str(&request.messages[1].content).unwrap());
+    }
+
+    #[test]
+    fn a_planned_activity_is_checked_by_its_grader_and_kept_as_a_practice_lesson() {
+        let conn = author();
+        conn.execute(
+            "UPDATE course_elements SET content_inline = 'Loops in Python' WHERE id = 'lesson'",
+            [],
+        )
+        .unwrap();
+        let plan =
+            prepare_activity(&conn, "course", "lesson", plan_brief().unwrap(), "c1").unwrap();
+        let invented =
+            json!({"suggestions": [{"activity": "mcq/essay", "tests": "x", "why": "y"}]});
+        let refused = record_reply(&conn, &plan.id, plan.revision, &invented.to_string()).unwrap();
+        assert_eq!(refused.value.status, "failed", "only offered activities");
+        let good = json!({"suggestions": [{"activity": PYTHON, "tests": "Write a loop", "why": "It is code"}]});
+        let plan = record_reply(&conn, &plan.id, refused.revision, &good.to_string()).unwrap();
+        assert_eq!(plan.value.status, "review");
+        assert!(drafts::unreviewed(&conn, "course").unwrap().is_empty());
+        let labels = DraftLabels::default();
+        assert!(keep(
+            &conn,
+            &plan.id,
+            plan.revision,
+            &good.to_string(),
+            &labels,
+            None
+        )
+        .is_err());
+
+        let brief = write_brief(PYTHON, "Write a loop").unwrap();
+        let reply = activity_reply(&brief);
+        verify(&brief, &reply.to_string()).unwrap();
+        let mut wrong_key = reply.clone();
+        wrong_key["right"] = wrong_key["wrong"].clone();
+        let problem = verify(&brief, &wrong_key.to_string()).unwrap_err();
+        assert!(problem.contains("right answer"), "{problem}");
+
+        let draft = prepare_activity(&conn, "course", "lesson", brief, "c1").unwrap();
+        let draft = record_reply(&conn, &draft.id, draft.revision, &reply.to_string()).unwrap();
+        assert!(!drafts::unreviewed(&conn, "course").unwrap().is_empty());
+        let kept = keep(
+            &conn,
+            &draft.id,
+            draft.revision,
+            &reply.to_string(),
+            &labels,
+            None,
+        )
+        .unwrap();
+        let made = kept
+            .value
+            .draft
+            .as_ref()
+            .unwrap()
+            .kept_element_id
+            .clone()
+            .unwrap();
+        let row: (String, String, String, bool) = conn
+            .query_row(
+                "SELECT element_type, plugin_id, content_inline, practice FROM course_elements WHERE id = ?1",
+                [&made],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(row.0, "plugin");
+        assert!(row.1.ends_with("#editor-python"), "{}", row.1);
+        assert_eq!(
+            serde_json::from_str::<Value>(&row.2).unwrap(),
+            reply["content"]
+        );
+        assert!(
+            !row.2.contains("n * 2"),
+            "the sample answer stays in the draft"
+        );
+        assert!(row.3);
+        let credit = alexandria_studio::credit::of_lesson(&conn, &made).unwrap();
+        assert_eq!(json!(credit)[0]["part"], "activity");
+        assert_eq!(json!(credit)[0]["by"], "ai");
+
+        store::undo_run(&conn, &kept.id, kept.revision).unwrap();
+        assert!(!chapter_elements(&conn).iter().any(|(id, ..)| *id == made));
+    }
+
+    #[test]
+    fn an_activity_an_instructor_marks_keeps_its_terms_and_is_not_practice() {
+        let conn = author();
+        let brief = write_brief("irl-review/reviewed_work", "Advise the shop").unwrap();
+        let drafts::Brief::Write { guide, .. } = &brief else {
+            unreachable!()
+        };
+        let reply =
+            json!({"title": "Advise the shop", "content": guide.example.content}).to_string();
+        verify(&brief, &reply).unwrap();
+        let draft = prepare_activity(&conn, "course", "lesson", brief, "c1").unwrap();
+        let draft = record_reply(&conn, &draft.id, draft.revision, &reply).unwrap();
+        let labels = DraftLabels::default();
+        let kept = keep(
+            &conn,
+            &draft.id,
+            draft.revision,
+            &reply,
+            &labels,
+            Some("terms"),
+        )
+        .unwrap();
+        let made = kept.value.draft.unwrap().kept_element_id.unwrap();
+        let row: (Option<String>, bool) = conn
+            .query_row(
+                "SELECT plugin_config_cid, practice FROM course_elements WHERE id = ?1",
+                [&made],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(row, (Some("terms".into()), false));
+    }
+
+    /// Drafts from real lessons with a model running on this computer, checked
+    /// by the real graders. Prints what came back and how often it held up.
+    ///
+    /// `STUDIO_LESSONS=folder STUDIO_MODEL=qwen2.5:7b`, where each file holds a
+    /// title on its first line and the lesson after it.
+    #[tokio::test]
+    #[ignore = "needs a model running at http://127.0.0.1:11434"]
+    async fn a_local_model_plans_and_writes_activities_for_real_lessons() {
+        let model = std::env::var("STUDIO_MODEL").expect("STUDIO_MODEL");
+        let folder = std::env::var("STUDIO_LESSONS").expect("STUDIO_LESSONS");
+        let ask = |request: alexandria_learning_contracts::model_tasks::TaskRequest<
+            alexandria_ai::ChatRequest,
+        >| async move {
+            let local = alexandria_ai::Connection {
+                endpoint: "http://127.0.0.1:11434/v1".into(),
+                location: alexandria_ai::endpoint::Location::Device,
+                protocol: Default::default(),
+            };
+            let adapter = local.resolve().await.unwrap();
+            let adapter = adapter.connect(None, Default::default()).unwrap();
+            adapter.complete(&request).await.map(|reply| reply.text)
+        };
+        let mut files: Vec<_> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|file| file.unwrap().path())
+            .collect();
+        files.sort();
+        let (mut first, mut second, mut failed) = (0, 0, 0);
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let (title, body) = text.split_once('\n').unwrap();
+            let conn = author();
+            conn.execute(
+                "UPDATE course_elements SET title = ?1, content_inline = ?2 WHERE id = 'lesson'",
+                [title, body],
+            )
+            .unwrap();
+            let send = |brief: drafts::Brief| {
+                let draft = prepare_activity(&conn, "course", "lesson", brief, "c1").unwrap();
+                let mut sending = begin_send(&conn, &draft.id, draft.revision).unwrap();
+                sending.request.payload.model = model.clone();
+                sending
+            };
+            println!("\n# {title}");
+            let plan = plan_brief().unwrap();
+            let reply = ask(send(plan.clone()).request).await.unwrap();
+            let Ok(suggestions) = plan.validate(&reply) else {
+                println!("plan refused: {reply}");
+                failed += 1;
+                continue;
+            };
+            for suggestion in suggestions["suggestions"].as_array().unwrap() {
+                let (activity, goal) = (&suggestion["activity"], &suggestion["tests"]);
+                println!("\n## {activity}: {goal}");
+                let brief =
+                    write_brief(activity.as_str().unwrap(), goal.as_str().unwrap()).unwrap();
+                let sending = send(brief.clone());
+                let reply = ask(sending.request.clone()).await.unwrap();
+                let Err(problem) = verify(&brief, &reply) else {
+                    first += 1;
+                    println!("kept at once: {reply}");
+                    continue;
+                };
+                println!("first try: {problem}");
+                let retry = drafts::second_try(&sending, &reply, &problem).unwrap();
+                let reply = ask(retry).await.unwrap();
+                match verify(&brief, &reply) {
+                    Ok(()) => {
+                        second += 1;
+                        println!("kept after one retry: {reply}");
+                    }
+                    Err(problem) => {
+                        failed += 1;
+                        println!("refused: {problem}\n{reply}");
+                    }
+                }
+            }
+        }
+        println!("\nfirst try {first}, after a retry {second}, refused {failed}");
     }
 
     #[test]
@@ -372,7 +655,10 @@ pub(crate) mod tests {
             request.messages[1].content, prepared.value.context,
             "shown before sending"
         );
-        assert_eq!(request.output_schema, Some(DraftKind::Summary.schema()));
+        assert_eq!(
+            request.output_schema,
+            Some(DraftKind::Summary.schema().unwrap())
+        );
     }
 
     #[test]
@@ -503,7 +789,7 @@ pub(crate) mod tests {
         let sending = begin_send(&conn, &prepared.id, prepared.revision).unwrap();
         assert_eq!(
             sending.request.output_schema,
-            Some(DraftKind::Quiz.schema())
+            Some(DraftKind::Quiz.schema().unwrap())
         );
         let review = record_reply(&conn, &prepared.id, prepared.revision, GOOD_QUIZ).unwrap();
         assert_eq!(review.value.status, "review");
@@ -616,7 +902,7 @@ pub(crate) mod tests {
         let sending = begin_send(&conn, &prepared.id, prepared.revision).unwrap();
         assert_eq!(
             sending.request.output_schema,
-            Some(DraftKind::HintLadder.schema())
+            Some(DraftKind::HintLadder.schema().unwrap())
         );
         let sent: Value = serde_json::from_str(&sending.request.messages[1].content).unwrap();
         assert_eq!(

@@ -1097,6 +1097,27 @@ pub mod keys {
         default: || false,
     };
 
+    pub const VIDEO_CAPTIONS: SettingKey<bool> = SettingKey {
+        key: "video.captions",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Video",
+        label: "Show captions",
+        description: "Show captions on every video that has them.",
+        default: || false,
+    };
+
+    pub const VIDEO_CAPTION_LANGUAGE: SettingKey<String> = SettingKey {
+        key: "video.caption_language",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Video",
+        label: "Caption language",
+        description:
+            "The language tag last chosen for captions, such as hi. Empty follows the app language.",
+        default: String::new,
+    };
+
     // ── Cardano integration overrides ──────────────────────────
     pub const CARDANO_CHAIN_ENDPOINT: SettingKey<String> = SettingKey {
         key: "cardano.chain_endpoint",
@@ -1539,6 +1560,8 @@ pub fn all_entries(
         entry!(UI_DISMISSED_LOCALE_NOTICES),
         entry!(VIDEO_DEFAULT_VOLUME),
         entry!(VIDEO_DEFAULT_MUTED),
+        entry!(VIDEO_CAPTIONS),
+        entry!(VIDEO_CAPTION_LANGUAGE),
         entry!(CARDANO_CHAIN_ENDPOINT),
         entry!(CARDANO_CHAIN_API_KEY),
         entry!(CARDANO_COMPLETION_POLICY),
@@ -1711,6 +1734,8 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(UI_DISMISSED_LOCALE_NOTICES);
     check!(VIDEO_DEFAULT_VOLUME);
     check!(VIDEO_DEFAULT_MUTED);
+    check!(VIDEO_CAPTIONS);
+    check!(VIDEO_CAPTION_LANGUAGE);
     check!(CARDANO_CHAIN_ENDPOINT);
     check!(CARDANO_CHAIN_API_KEY);
     check!(CARDANO_COMPLETION_POLICY);

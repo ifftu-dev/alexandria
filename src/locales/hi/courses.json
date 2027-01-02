@@ -241,8 +241,6 @@
     "speedNormal": "सामान्य",
     "qualityAuto": "स्वतः",
     "speedInfo": "गति: {label}",
-    "captionsSoon": "कैप्शन अभी उपलब्ध नहीं हैं।",
-    "captionsOff": "कैप्शन बंद",
     "pipUnavailable": "पिक्चर-इन-पिक्चर अनुपलब्ध",
     "qualitySoon": "{label} गुणवत्ता अभी उपलब्ध नहीं है।",
     "qualityInfo": "गुणवत्ता: {label}",
@@ -278,7 +276,9 @@
       "connectionBody": "पहली बार खोलने पर यह डाउनलोड होता है। पाठ का बाकी हिस्सा चलता रहेगा।",
       "spaceTitle": "इस वीडियो के लिए जगह कम है",
       "spaceBody": "इस डिवाइस पर {needed} और जगह खाली करें, फिर दोबारा कोशिश करें।"
-    }
+    },
+    "captions": "कैप्शन",
+    "transcript": "लिखित पाठ"
   },
   "download": {
     "download": "डाउनलोड करें"

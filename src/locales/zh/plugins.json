@@ -114,7 +114,8 @@
       "tryAgain": "重试",
       "updating": "此活动的新版本正在下载，你可以继续。",
       "practiceOnly": "仅限练习：此活动正在更新，因此本次结果暂不计入凭证。"
-    }
+    },
+    "practiceLesson": "练习。不计入凭证。"
   },
   "settingsPage": {
     "back": "所有插件",

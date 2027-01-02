@@ -23,6 +23,7 @@ pub mod builtins;
 pub mod capabilities;
 pub mod catalog;
 pub mod files;
+pub mod guides;
 pub mod identity;
 pub mod irl_review;
 pub mod lifecycle;

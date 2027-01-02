@@ -94,6 +94,11 @@ tasks! {
     DraftFlashcards: Cheap, Author, LESSON;
     DraftHintLadder: Cheap, Author, &["question", "options", "correct_options"];
     DraftImageDescription: Cheap, Author, &["image", "nearby_text"];
+    PlanAssessment: Strong, Author, &["lesson_title", "lesson_text", "activities.activity", "activities.name",
+        "activities.evidence", "activities.use_when", "activities.avoid_when"];
+    // `previous_draft` and `problem` go only with the one retry after the plugin's check.
+    WriteActivity: Strong, Author, &["lesson_title", "lesson_text", "goal", "activity.name", "activity.evidence",
+        "activity.rules", "activity.example", "previous_draft", "problem"];
     CloudReadJobDescription: Strong, Operator, &["job_description", "taxonomy.skill_id", "taxonomy.name", "taxonomy.gloss"];
     CloudReviewJobDescription: Decision, Operator, LEARNING;
     RelayIncidentReview: Decision, Operator, &["scrape_status.error", "scrape_status.last_success_unix",

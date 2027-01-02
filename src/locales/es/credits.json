@@ -96,6 +96,28 @@
     }
   },
   "listSeparator": ", ",
+  "ai": {
+    "label": "Hecho con ayuda de IA",
+    "reviewed": "El instructor eligió qué conservar.",
+    "by": {
+      "ai": "hecho por IA",
+      "ai_edited": "hecho por IA y editado por el instructor"
+    },
+    "line": "{part}: {by}. Modelo: {model}",
+    "part": {
+      "lesson": "Texto de la lección",
+      "summary": "Resumen",
+      "quiz": "Cuestionario",
+      "hints": "Pistas",
+      "flashcards": "Tarjetas",
+      "image_description": "Descripciones de imágenes",
+      "activity": "Actividad",
+      "words": "Texto del vídeo",
+      "pictures": "Imágenes del vídeo",
+      "voice": "Voz",
+      "captions": "Subtítulos"
+    }
+  },
   "matches": {
     "heading": "Coincidencias con otros cursos",
     "compared": "Comparado solo con cursos de Alexandria: {count} en este dispositivo, actualizado {when}. | Comparado solo con cursos de Alexandria: {count} en este dispositivo, actualizados {when}.",

@@ -261,7 +261,13 @@
       "applyPaste": "Import chapters",
       "sortChapters": "Sort",
       "jumpToMarker": "Preview at this timestamp",
-      "startTimeFormat": "Start time (MM:SS or H:MM:SS)"
+      "startTimeFormat": "Start time (MM:SS or H:MM:SS)",
+      "captionsHint": "Add a .vtt or .srt file for each language. Learners can turn captions on, read along and jump to any line.",
+      "captionsLanguage": "Language of the captions",
+      "captionsAdd": "Add captions",
+      "captionsReplace": "Replace captions",
+      "captionsRemove": "Remove {language} captions",
+      "captionsFailed": "These captions were not added. {error}"
     },
     "file": {
       "pdfHeading": "PDF document",
@@ -647,19 +653,22 @@
         "summary": "Summary with key terms",
         "quiz": "Practice quiz",
         "hint_ladder": "Three-step hint ladder",
-        "flashcards": "Flashcards"
+        "flashcards": "Flashcards",
+        "activity_plan": "Assessment with a plugin"
       },
       "setupTitles": {
         "summary": "Draft a summary with key terms",
         "quiz": "Draft a practice quiz",
         "hint_ladder": "Draft a three-step hint ladder",
-        "flashcards": "Draft flashcards"
+        "flashcards": "Draft flashcards",
+        "activity_plan": "Plan an assessment"
       },
       "setupHelps": {
         "summary": "A model you set up drafts a short summary and key terms for this lesson. Nothing reaches the lesson until you keep it.",
         "quiz": "A model you set up drafts single-choice practice questions from this lesson. Nothing reaches the course until you keep it.",
         "hint_ladder": "A model you set up drafts three progressive hints for one question. Nothing reaches the quiz until you keep it.",
-        "flashcards": "A model you set up drafts revision flashcards for this lesson. Nothing reaches the lesson until you keep it."
+        "flashcards": "A model you set up drafts revision flashcards for this lesson. Nothing reaches the lesson until you keep it.",
+        "activity_plan": "A model you set up suggests activities that fit this lesson and the plugins that run them. You choose which ones to write."
       },
       "sendsQuestionTo": "Sends this question, its options and its answer to {name} ({location}, {host}).",
       "noQuestionsForHints": "Add and save at least one question before asking for hints.",
@@ -667,19 +676,24 @@
         "summary": "Summary draft",
         "quiz": "Quiz draft",
         "hint_ladder": "Hint ladder draft",
-        "flashcards": "Flashcards draft"
+        "flashcards": "Flashcards draft",
+        "activity_plan": "Assessment plan",
+        "activity": "Activity draft"
       },
       "keepHelps": {
         "summary": "Keep adds the summary and key terms to the end of the lesson.",
         "quiz": "Keep adds a practice quiz right after this lesson.",
         "hint_ladder": "Keep attaches these three hints to the question. The published course includes this practice question, its answer and the hints.",
-        "flashcards": "Keep adds these flashcards to the end of the lesson."
+        "flashcards": "Keep adds these flashcards to the end of the lesson.",
+        "activity": "Keep adds this activity after the lesson as practice. The published course includes its answers, so it never counts towards a credential.",
+        "activity_marked": "Keep adds this activity after the lesson. You mark what learners send in. Open it and preview it before you publish."
       },
       "keptMessages": {
         "summary": "Added to the end of the lesson.",
         "quiz": "Added as a practice quiz after this lesson.",
         "hint_ladder": "Attached to the question.",
-        "flashcards": "Added to the end of the lesson."
+        "flashcards": "Added to the end of the lesson.",
+        "activity": "Added after this lesson."
       },
       "quizTitle": "{lesson} quiz",
       "question": "Question",
@@ -695,7 +709,71 @@
       "cardFront": "Front",
       "cardBack": "Back",
       "addCard": "Add card",
-      "removeCard": "Remove {front}"
+      "removeCard": "Remove {front}",
+      "activity": {
+        "checkFailed": "The plugin’s own check refused this draft: {problem}",
+        "goal": "What it should test",
+        "write": "Write this",
+        "checked": "The plugin marked the right answer as correct and the wrong answer as not.",
+        "samples": "Sample answers, kept only in this draft",
+        "right": "Right answer",
+        "wrong": "Wrong answer",
+        "add": "Add to {name}",
+        "removeItem": "Remove {name} {number}",
+        "empty": "Empty",
+        "names": {
+          "mcq_choice": "Choose the answer",
+          "editor_python_exercise": "Write Python",
+          "editor_javascript_exercise": "Write JavaScript",
+          "editor_typescript_exercise": "Write TypeScript",
+          "editor_cpp_exercise": "Write C++",
+          "chart_maker_match_graph": "Match the graph",
+          "language_lab_dictation": "Dictation",
+          "language_lab_reading": "Read and answer",
+          "language_lab_builder": "Build the sentence",
+          "irl_review_reviewed_work": "Work you review"
+        },
+        "fields": {
+          "title": "Title",
+          "prompt": "Task",
+          "starter_code": "Starter code",
+          "tests": "Tests",
+          "name": "Name",
+          "stdin": "Input",
+          "expected_stdout": "Expected output",
+          "grader_private": "Hidden while answering",
+          "source": "Code",
+          "kind": "Kind",
+          "options": "Options",
+          "correct_indices": "Correct option numbers",
+          "selected_indices": "Chosen option numbers",
+          "functions": "Functions shown",
+          "target": "Graph to match",
+          "x_min": "Smallest x",
+          "x_max": "Largest x",
+          "angle": "Angle unit",
+          "expression": "Expression",
+          "items": "Sentences",
+          "text": "Text",
+          "hint_hi": "Hint in Hindi",
+          "answers": "Answers",
+          "passage": "Passage",
+          "questions": "Questions",
+          "selected": "Chosen option numbers",
+          "tiles": "Words to order",
+          "answer": "Answer",
+          "also": "Also accepted",
+          "orders": "Word order",
+          "accept": "File types accepted",
+          "rubric": "Marking guide",
+          "id": "Short id",
+          "description": "Description",
+          "weight": "Weight",
+          "levels": "Levels",
+          "label": "Label",
+          "score": "Score"
+        }
+      }
     }
   },
   "package": {

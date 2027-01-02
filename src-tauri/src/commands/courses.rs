@@ -645,7 +645,7 @@ pub(crate) async fn prepare_course_document_core(
                         .conn()
                         .prepare(
                             "SELECT e.id, e.title, e.element_type, e.content_cid, e.position, e.duration_seconds, e.content_inline, \
-                                    e.plugin_id, e.plugin_min_version, e.plugin_config_cid, e.sources_json \
+                                    e.plugin_id, e.plugin_min_version, e.plugin_config_cid, e.sources_json, e.practice, e.captions_json \
                                  FROM course_elements e WHERE e.chapter_id = ?1 ORDER BY e.position ASC",
                         )
                         .map_err(|e| e.to_string())?;
@@ -667,6 +667,7 @@ pub(crate) async fn prepare_course_document_core(
                             let plugin_config_cid: Option<String> = row
                                 .get::<_, Option<String>>(9)?
                                 .filter(|_| element_type == "plugin" && plugin_id.as_deref() == Some(IRL_REVIEW_PLUGIN_ID));
+                            let practice_lesson: bool = row.get(11)?;
                             if let Some(body) = row.get::<_, Option<String>>(6)? {
                                 let practice = match (element_type.as_str(), approved.get(&el_id)) {
                                     ("quiz", Some(items)) => alexandria_studio::drafts::practice_release(&body, items)
@@ -674,6 +675,7 @@ pub(crate) async fn prepare_course_document_core(
                                     _ => None,
                                 };
                                 let public_body = match &plugin {
+                                    Some(_) if practice_lesson => true,
                                     Some(plugin_ref) => has_visual_editor(db, plugin_ref)
                                         .map_err(|e| rusqlite::Error::FromSqlConversionFailure(7, rusqlite::types::Type::Text, e.into()))?,
                                     None => element_type == "text" || practice.is_some(),
@@ -697,6 +699,9 @@ pub(crate) async fn prepare_course_document_core(
                                 plugin_config_cid,
                                 video_chapters: Vec::new(),
                                 sources: sources_from_json(row.get(10)?),
+                                made_with: Vec::new(),
+                                practice: practice_lesson,
+                                captions: alexandria_studio::captions::from_json(row.get(12)?),
                             })
                         })
                         .map_err(|e| e.to_string())?
@@ -708,6 +713,8 @@ pub(crate) async fn prepare_course_document_core(
                     // handful of videos, so a per-element query is fine.
                     let mut els = els;
                     for el in els.iter_mut() {
+                        el.made_with = alexandria_studio::credit::of_lesson(db.conn(), &el.id)
+                            .map_err(|error| error.to_string())?;
                         if el.element_type != "video" {
                             continue;
                         }
@@ -855,7 +862,7 @@ pub(crate) async fn prepare_course_document_core(
     let uploads = if publish {
         publish_uploads(node, &mut payload).await?
     } else {
-        Vec::new()
+        PublishedFiles::default()
     };
     if publish {
         // A package travels like any other file of a published course: its
@@ -977,18 +984,17 @@ pub(crate) async fn prepare_course_document_core(
                     params![update_course_id, payload.fingerprint_hash],
                 )
                 .map_err(|e| e.to_string())?;
-            for upload in &uploads {
-                // The draft plays the published file from now on, so the
+            for PublishedName { column, element_id, draft, public } in &uploads.names {
+                // The draft names the published file from now on, so the
                 // device-encrypted copy is not kept twice.
                 db.conn()
                     .execute(
-                        "UPDATE course_elements SET content_cid = ?1 WHERE id = ?2 AND content_cid = ?3",
-                        params![upload.public.hash, upload.element_id, upload.draft],
+                        &format!("UPDATE course_elements SET {column} = ?1 WHERE id = ?2 AND {column} = ?3"),
+                        params![public, element_id, draft],
                     )
                     .map_err(|e| e.to_string())?;
             }
-            let uploaded = uploads.iter().map(|upload| &upload.public);
-            for config in config_pins.iter().chain(&fingerprint).chain(uploaded) {
+            for config in config_pins.iter().chain(&fingerprint).chain(&uploads.files) {
                 crate::content_store::storage::upsert_pin(
                     db.conn(),
                     &config.hash,
@@ -1056,6 +1062,9 @@ pub(crate) async fn prepare_course_document_core(
             public_lesson_hashes.push(config_cid.clone());
         }
     }
+    let lessons = signed.chapters.iter().flat_map(|c| &c.elements);
+    let captions = lessons.flat_map(|e| &e.captions);
+    public_lesson_hashes.extend(captions.map(|track| track.cid.clone()));
     public_lesson_hashes.extend(signed.fingerprint_hash.clone());
     Ok(PreparedCourse {
         public_lesson_hashes,
@@ -1070,15 +1079,22 @@ fn is_upload(element_type: &str) -> bool {
     matches!(element_type, "video" | "pdf" | "downloadable")
 }
 
-/// An uploaded file as a published course names it.
-struct PublishedUpload {
-    element_id: String,
-    /// The hash the draft named.
-    draft: String,
-    public: crate::content_store::content::AddResult,
+/// What publishing stored in the clear, and where the draft names it.
+#[derive(Default)]
+struct PublishedFiles {
+    files: Vec<crate::content_store::content::AddResult>,
+    names: Vec<PublishedName>,
 }
 
-/// Stores the course's uploaded files so that learners can open them.
+struct PublishedName {
+    column: &'static str,
+    element_id: String,
+    draft: Option<String>,
+    public: Option<String>,
+}
+
+/// Stores the course's uploaded files and captions so that learners can open
+/// them.
 ///
 /// An upload is encrypted with a key that never leaves the author's device, so
 /// a release that named it as stored would only open there. A file this device
@@ -1086,26 +1102,57 @@ struct PublishedUpload {
 async fn publish_uploads(
     node: &ContentNode,
     payload: &mut CourseDocumentPayload,
-) -> Result<Vec<PublishedUpload>, String> {
-    use crate::content_store::content::{self, ContentError};
-    let mut uploads = Vec::new();
+) -> Result<PublishedFiles, String> {
+    use alexandria_studio::captions;
+    let mut published = PublishedFiles::default();
     for element in payload.chapters.iter_mut().flat_map(|c| &mut c.elements) {
-        let (true, Some(draft)) = (is_upload(&element.element_type), &element.content_hash) else {
+        if let (true, Some(hash)) = (is_upload(&element.element_type), &mut element.content_hash) {
+            let draft = hash.clone();
+            publish_file(node, hash, &mut published.files)
+                .await
+                .map_err(|error| format!("\"{}\": {error}", element.title))?;
+            published.names.push(PublishedName {
+                column: "content_cid",
+                element_id: element.id.clone(),
+                draft: Some(draft),
+                public: Some(hash.clone()),
+            });
+        }
+        if element.captions.is_empty() {
             continue;
-        };
-        let public = match content::publish_copy(node, draft).await {
-            Ok(public) => public,
-            Err(ContentError::NotFound(_) | ContentError::InvalidHash(_)) => continue,
-            Err(error) => return Err(format!("\"{}\": {error}", element.title)),
-        };
-        let draft = element.content_hash.replace(public.hash.clone());
-        uploads.push(PublishedUpload {
+        }
+        let draft = captions::to_json(&element.captions).map_err(|e| e.to_string())?;
+        for track in &mut element.captions {
+            publish_file(node, &mut track.cid, &mut published.files)
+                .await
+                .map_err(|error| format!("\"{}\": {error}", element.title))?;
+        }
+        published.names.push(PublishedName {
+            column: "captions_json",
             element_id: element.id.clone(),
-            draft: draft.unwrap_or_default(),
-            public,
+            draft,
+            public: captions::to_json(&element.captions).map_err(|e| e.to_string())?,
         });
     }
-    Ok(uploads)
+    Ok(published)
+}
+
+/// Stores the file `hash` names in the clear and names that copy instead.
+async fn publish_file(
+    node: &ContentNode,
+    hash: &mut String,
+    files: &mut Vec<crate::content_store::content::AddResult>,
+) -> Result<(), crate::content_store::content::ContentError> {
+    use crate::content_store::content::{publish_copy, ContentError};
+    match publish_copy(node, hash).await {
+        Ok(public) => {
+            hash.clone_from(&public.hash);
+            files.push(public);
+            Ok(())
+        }
+        Err(ContentError::NotFound(_) | ContentError::InvalidHash(_)) => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 /// Stores the fingerprint of the course's written lessons beside them.
@@ -1738,6 +1785,8 @@ mod tests {
             let film = b"not really a film";
             let upload = add_bytes(&author.node, film).await.unwrap().hash;
             let answers = add_bytes(&author.node, b"the answers").await.unwrap().hash;
+            let spoken = b"WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHello\n";
+            let words = add_bytes(&author.node, spoken).await.unwrap().hash;
             author.course_with(None);
             {
                 let db = author.db.lock().unwrap();
@@ -1746,8 +1795,9 @@ mod tests {
                     .unwrap();
                 db.conn()
                     .execute(
-                        "UPDATE course_elements SET element_type = 'video', content_cid = ?1",
-                        [&upload],
+                        "UPDATE course_elements SET element_type = 'video', content_cid = ?1,
+                            captions_json = json_array(json_object('lang', 'hi', 'cid', ?2))",
+                        [&upload, &words],
                     )
                     .unwrap();
                 db.conn()
@@ -1783,8 +1833,27 @@ mod tests {
             );
             assert!(release.public_lesson_hashes.contains(&public));
             assert_eq!(author.pin(&public), Some(("course".into(), 0)));
+            let caption_file = blake3::hash(spoken).to_hex().to_string();
+            let listed: String = author
+                .db
+                .lock()
+                .unwrap()
+                .conn()
+                .query_row(
+                    "SELECT captions_json FROM course_elements WHERE element_type = 'video'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert!(listed.contains(&caption_file), "{listed}");
+            assert!(release.public_lesson_hashes.contains(&caption_file));
+            assert_eq!(author.pin(&caption_file), Some(("course".into(), 0)));
             author.node.set_content_key([9; 32]).await;
             assert_eq!(get_bytes(&author.node, &public).await.unwrap(), film);
+            assert_eq!(
+                get_bytes(&author.node, &caption_file).await.unwrap(),
+                spoken
+            );
             assert!(get_bytes(&author.node, &upload).await.is_err());
 
             author.node.set_content_key([7; 32]).await;
@@ -1856,6 +1925,140 @@ mod tests {
                 .unwrap();
             let credit = &sources_from_json(Some(stored))[0];
             assert_eq!(credit.authors.as_deref(), Some("R. Diestel"));
+            author.node.shutdown().await.unwrap();
+        }
+
+        /// A learner sees the same AI credit as the author, and nothing about
+        /// the author's connection but its model.
+        #[tokio::test]
+        async fn publishing_credits_ai_for_what_it_wrote() {
+            use crate::commands::elements::list_elements_db;
+            use serde_json::json;
+            let author = Author::new().await;
+            author.course_with(None);
+            let reply = "A sale is not proof that the offer worked. Compare similar customers.";
+            let run = json!({
+                "id": "run", "course_id": "course-induction", "element_id": "element-package",
+                "workflow_name": "Draft", "workflow_revision": 1, "target_fingerprint": "",
+                "original_content": "", "context": "{}", "status": "applied", "error": null,
+                "created_at": "2027-01-02T00:00:00Z", "applied_fingerprint": null,
+                "steps": [{
+                    "role": "writer", "effective_prompt": "", "output": reply,
+                    "connection": {
+                        "id": "c1", "name": "Private name", "endpoint": "https://private.example/v1",
+                        "model": "open-model-8b", "location": "network", "capability": "text",
+                        "enabled": true
+                    }
+                }]
+            });
+            let credit = {
+                let db = author.db.lock().unwrap();
+                db.conn()
+                    .execute(
+                        "UPDATE course_elements SET element_type = 'text', content_inline = ?1",
+                        [reply],
+                    )
+                    .unwrap();
+                db.conn()
+                    .execute("UPDATE courses SET licence = 'cc-by'", [])
+                    .unwrap();
+                alexandria_studio::store::put(db.conn(), "run", "run", 0, &run).unwrap();
+                let chapter: String = db
+                    .conn()
+                    .query_row("SELECT chapter_id FROM course_elements", [], |r| r.get(0))
+                    .unwrap();
+                list_elements_db(&db, &chapter).unwrap()[0]
+                    .made_with
+                    .clone()
+            };
+            assert_eq!(
+                json!(credit),
+                json!([{"part": "lesson", "by": "ai", "model": "open-model-8b"}])
+            );
+
+            let prepared = author.prepare(true).await.unwrap();
+            let hash = &prepared.result.content_hash;
+            let bytes = content::get_bytes(&author.node, hash).await.unwrap();
+            let document = String::from_utf8(bytes).unwrap();
+            assert!(!document.contains("Private name") && !document.contains("private.example"));
+
+            let release = content_course::resolve_course_document(&author.node, hash)
+                .await
+                .unwrap();
+            let learner = test_db();
+            crate::commands::catalog::hydrate_catalog_course_db(
+                learner.conn(),
+                &crate::commands::catalog::CatalogHydrateRow {
+                    course_id: release.course_id.clone(),
+                    author_address: release.author_address.clone(),
+                    content_cid: hash.clone(),
+                    version: 1,
+                },
+                &release,
+            )
+            .unwrap();
+            let chapter = &release.chapters[0].id;
+            let seen = list_elements_db(&learner, chapter).unwrap();
+            assert_eq!(seen[0].made_with, credit);
+            author.node.shutdown().await.unwrap();
+        }
+
+        /// A practice activity reaches a learner whole, marked so that it
+        /// earns no credential. Without the mark its answers stay home.
+        #[tokio::test]
+        async fn a_practice_activity_is_published_with_what_its_self_check_needs() {
+            use crate::commands::elements::list_elements_db;
+            let author = Author::new().await;
+            author.course_with(None);
+            let body = r#"{"prompt":"Double it","grader_private":{"tests":[]}}"#;
+            let plugin = crate::plugins::guides::write_brief("editor-python/exercise", "Loop");
+            let alexandria_studio::drafts::Brief::Write { plugin, .. } = plugin.unwrap() else {
+                unreachable!()
+            };
+            let mark = |practice: bool| {
+                let db = author.db.lock().unwrap();
+                db.conn()
+                    .execute(
+                        "UPDATE course_elements SET element_type = 'plugin', content_inline = ?1,
+                            plugin_id = ?2, plugin_min_version = ?3, practice = ?4",
+                        params![body, plugin.plugin_id, plugin.min_version, practice],
+                    )
+                    .unwrap();
+                db.conn()
+                    .execute("UPDATE courses SET licence = 'cc-by'", [])
+                    .unwrap();
+            };
+            for practice in [false, true] {
+                mark(practice);
+                let prepared = author.prepare(true).await.unwrap();
+                let hash = prepared.result.content_hash;
+                let release = content_course::resolve_course_document(&author.node, &hash)
+                    .await
+                    .unwrap();
+                let learner = test_db();
+                crate::commands::catalog::hydrate_catalog_course_db(
+                    learner.conn(),
+                    &crate::commands::catalog::CatalogHydrateRow {
+                        course_id: release.course_id.clone(),
+                        author_address: release.author_address.clone(),
+                        content_cid: hash,
+                        version: 1,
+                    },
+                    &release,
+                )
+                .unwrap();
+                let lesson = list_elements_db(&learner, &release.chapters[0].id)
+                    .unwrap()
+                    .remove(0);
+                assert_eq!(lesson.practice, practice);
+                match lesson.content_cid {
+                    Some(cid) if practice => {
+                        let bytes = content::get_bytes(&author.node, &cid).await.unwrap();
+                        assert_eq!(bytes, body.as_bytes());
+                    }
+                    other => assert!(!practice && other.is_none(), "{other:?}"),
+                }
+            }
             author.node.shutdown().await.unwrap();
         }
 
@@ -2335,6 +2538,7 @@ mod tests {
                     reviewed_output: None,
                     item: matches!(kind, DraftKind::HintLadder).then(|| "q1".into()),
                     kept_element_id: None,
+                    brief: None,
                 }),
             };
             for (index, kind) in [

@@ -78,6 +78,7 @@ const builtinRegistry = new Map<string, ElementBinding>([
     props: ({ courseId, element, videoInitialTimestamp, videoSeekRequest, lessonNotes, canTakeNotes }) => ({
       contentCid: element.content_cid,
       title: element.title,
+      captions: element.captions,
       titleInPhoneHeader: true,
       fitContainer: true,
       courseId,

@@ -102,12 +102,12 @@ async fn announce_releases(app: &AppHandle, database: &InboundDatabase) -> Resul
             &author.stake_address,
         );
         let hashes = std::iter::once(&cid)
-            .chain(
-                doc.chapters
+            .chain(doc.chapters.iter().flat_map(|c| &c.elements).flat_map(|e| {
+                e.content_hash
                     .iter()
-                    .flat_map(|c| &c.elements)
-                    .flat_map(|e| e.content_hash.iter().chain(e.plugin_config_cid.iter())),
-            )
+                    .chain(e.plugin_config_cid.iter())
+                    .chain(e.captions.iter().map(|track| &track.cid))
+            }))
             .filter_map(|h| crate::content_store::content::parse_hash(h).ok())
             .collect();
         state.discovery.announce(hashes, endpoint.addr()).await?;

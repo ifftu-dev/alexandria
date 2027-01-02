@@ -88,7 +88,7 @@ fn tasks_keep_their_key_holder_and_model_family() {
             SemanticSearch => (Embedding, Nobody),
             Chat | LessonTutor | ThreadTitle => (Cheap, Person),
             GeneratedProbe | ProbeConfirmation => (Strong, Person),
-            StudioRun => (Strong, Author),
+            StudioRun | PlanAssessment | WriteActivity => (Strong, Author),
             DraftSummary
             | DraftQuiz
             | DraftHintLadder

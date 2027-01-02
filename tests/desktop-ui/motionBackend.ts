@@ -1,6 +1,6 @@
 import type {
   AppNotification, Chapter, ChatMessage, CourseTiming, ChatPreparedMessage, ChatThread, Classroom, ClassroomChannel, ClassroomMember, ClassroomMessage, Course, DiscussionItem, Element, Enrollment,
-  Goal, GoalTemplate, GuardianLinkInfo, GuardianWardRequest, Identity, InterviewBundle, LessonSource, SkillInfo, StudioConnection, StudioDocument, TutoringSessionInfo,
+  Goal, GoalTemplate, GuardianLinkInfo, GuardianWardRequest, Identity, InterviewBundle, LessonSource, MadeWith, SkillInfo, StudioConnection, StudioDocument, TutoringSessionInfo,
   PersonRef, TutoringSessionStatus,
   JoinRequest,
 } from '@/types'
@@ -110,8 +110,9 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
   }))
   chapters.push({ id: 'chapter-open', course_id: open.id, title: 'Traversal', description: null, position: 0 })
   const maze: LessonSource = { kind: 'paper', title: 'The shortest path through a maze', authors: 'E. F. Moore', year: 1959, url: 'https://example.org/maze', use: 'quoted' }
+  const aiHelp: MadeWith[] = [{ part: 'lesson', by: 'ai_edited', model: 'open-model-8b' }, { part: 'quiz', by: 'ai', model: 'open-model-8b' }]
   elements.push(...([['Breadth-first search', [maze]], ['Depth-first search', [maze]], ['The city map', [{ kind: 'other', title: 'City map', use: 'permission' }]]] as [string, LessonSource[]][])
-    .map(([title, sources], position) => ({ id: `open-${position + 1}`, chapter_id: 'chapter-open', title, element_type: 'text', content_inline: `<p>${title}.</p>`,
+    .map(([title, sources], position) => ({ id: `open-${position + 1}`, chapter_id: 'chapter-open', title, element_type: 'text', made_with: position ? [] : aiHelp, content_inline: `<p>${title}.</p>`,
       content_cid: 'ef'.repeat(32), position, duration_seconds: null, sources })))
   // Additional completed lessons for the Home weekly comparison fixture.
   const history = new Map<string, string>()

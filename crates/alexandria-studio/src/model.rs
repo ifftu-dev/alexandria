@@ -180,11 +180,16 @@ pub enum DraftKind {
     /// Revision flashcards for a text lesson, kept at its end.
     Flashcards,
     ImageDescription,
+    /// Activities worth making for a lesson. Never kept: it is where
+    /// [`DraftKind::Activity`] drafts start.
+    ActivityPlan,
+    /// One plugin activity, kept as a new lesson after the one it tests.
+    Activity,
 }
 
 /// What marks a run as a draft: its kind, and whether a person has approved
 /// the machine-made text. Unreviewed text shows as "Machine-made · review".
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DraftMeta {
     pub kind: DraftKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -203,6 +208,30 @@ pub struct DraftMeta {
     /// The element a kept draft created (a kept quiz), which Undo removes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_element_id: Option<String>,
+    /// What an assessment draft was asked to do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brief: Option<crate::drafts::Brief>,
+}
+
+impl DraftMeta {
+    /// A draft nobody has reviewed yet.
+    pub fn new(
+        kind: DraftKind,
+        item: Option<&str>,
+        image_index: Option<usize>,
+        brief: Option<crate::drafts::Brief>,
+    ) -> Self {
+        Self {
+            kind,
+            image_index,
+            reviewed: false,
+            edited: false,
+            reviewed_output: None,
+            item: item.map(str::to_owned),
+            kept_element_id: None,
+            brief,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

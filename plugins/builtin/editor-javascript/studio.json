@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "activities": [
+    {
+      "id": "exercise",
+      "name": "Write JavaScript",
+      "evidence": "The learner can write a short program that gives the right output for inputs they have not seen.",
+      "use_when": "The lesson teaches JavaScript.",
+      "avoid_when": "The lesson only mentions programming, or the task needs files, a network, a screen or outside packages.",
+      "mentions": ["javascript", "जावास्क्रिप्ट", "জাভাস্ক্রিপ্ট", "జావాస్క్రిప్ట్", "جاوا اسکرپٹ"],
+      "checked_by": "grader",
+      "content_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "prompt",
+          "starter_code",
+          "tests",
+          "grader_private"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "starter_code": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 4000
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "stdin",
+                "expected_stdout"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "stdin": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 2000
+                },
+                "expected_stdout": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 2000
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 4
+          },
+          "grader_private": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tests"
+            ],
+            "properties": {
+              "tests": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "stdin",
+                    "expected_stdout"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "stdin": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 2000
+                    },
+                    "expected_stdout": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 2000
+                    }
+                  }
+                },
+                "minItems": 2,
+                "maxItems": 8
+              }
+            }
+          }
+        }
+      },
+      "answer_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 8000
+          }
+        }
+      },
+      "untouched": {
+        "source": "/starter_code"
+      },
+      "rules": [
+        "The program reads its input from standard input and prints its answer. Say exactly what to read and what to print.",
+        "`tests` are shown to the learner as examples. `grader_private.tests` stay hidden and cover edge cases the prompt mentions.",
+        "Work out every expected output by hand. Output is compared as text, so avoid rounding questions.",
+        "The starter code reads the input and leaves the idea of the lesson to the learner. It must not pass the tests.",
+        "The wrong answer is a mistake a learner would really make.",
+        "Read a line with `readLine()` and print with `console.log`. There is no DOM, `require` or `fetch`."
+      ],
+      "example": {
+        "content": {
+          "title": "Double it",
+          "prompt": "Read one whole number and print twice that number.",
+          "starter_code": "const n = Number(readLine());\n// Print twice n.\n",
+          "tests": [
+            {
+              "name": "example",
+              "stdin": "4",
+              "expected_stdout": "8"
+            }
+          ],
+          "grader_private": {
+            "tests": [
+              {
+                "name": "zero",
+                "stdin": "0",
+                "expected_stdout": "0"
+              },
+              {
+                "name": "negative",
+                "stdin": "-5",
+                "expected_stdout": "-10"
+              }
+            ]
+          }
+        },
+        "right": {
+          "source": "const n = Number(readLine());\nconsole.log(n * 2);"
+        },
+        "wrong": {
+          "source": "const n = Number(readLine());\nconsole.log(n + 2);"
+        }
+      }
+    }
+  ]
+}

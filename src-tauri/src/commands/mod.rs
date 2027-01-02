@@ -19,6 +19,7 @@ pub mod assessment;
 pub mod attestation;
 pub(crate) mod authorship;
 pub mod automation;
+pub mod captions;
 pub mod catalog;
 pub mod chapters;
 pub mod classroom;

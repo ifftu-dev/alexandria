@@ -114,7 +114,8 @@
       "tryAgain": "Reintentar",
       "updating": "Se está descargando una versión nueva de esta actividad. Puedes seguir.",
       "practiceOnly": "Solo práctica: esta actividad se está actualizando, así que este resultado aún no contará para una credencial."
-    }
+    },
+    "practiceLesson": "Práctica. No cuenta para una credencial."
   },
   "settingsPage": {
     "back": "Todos los plugins",

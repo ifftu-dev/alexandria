@@ -3,6 +3,7 @@ import { ref, useId, onMounted, onUnmounted, computed, watch, nextTick } from 'v
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import LessonCredits from '@/components/course/LessonCredits.vue'
+import LessonMadeWith from '@/components/course/LessonMadeWith.vue'
 import { useAndroidBack } from '@/composables/useAndroidBack'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useSentinel } from '@/composables/useSentinel'
@@ -1886,6 +1887,8 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                 </router-link>
               </div>
             </div>
+
+            <LessonMadeWith v-if="currentElement.made_with?.length" :key="currentElement.id" :credit="currentElement.made_with" />
 
             <!-- ============================== -->
             <!-- CONTENT RENDERERS              -->
