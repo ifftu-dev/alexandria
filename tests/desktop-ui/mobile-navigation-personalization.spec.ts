@@ -10,7 +10,7 @@ const PHONE = { width: 390, height: 844 }
 const DESKTOP = { width: 1280, height: 800 }
 
 // Customisation below runs with the floating chat button, which leaves all
-// five tab places free (the default raised Ask tab takes one).
+// five tab places free (the default Ask button takes one).
 async function tabLabels(page: Page): Promise<string[]> {
   return tabBar(page).getByRole('button').evaluateAll(els =>
     els.map(el => el.querySelector('span')?.textContent?.trim() ?? ''),
@@ -35,11 +35,10 @@ async function pointerDrag(page: Page, handle: Locator, target: Locator): Promis
   await page.mouse.up()
 }
 
-test('default mobile tabs are Home, Courses, Ask, Live, More; More shows Goals, Discussions, Community, and customize deep link', async ({ page }) => {
+test('default mobile tabs are Home, Courses, Live, More; More shows Goals, Discussions, Community, and customize deep link', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE, call: false })
   await expect(tabBar(page)).toBeVisible()
-  // The raised Ask tab (the default chat entry) takes the centre place.
-  expect(await tabLabels(page)).toEqual(['Home', 'Courses', 'Ask', 'Live', 'More'])
+  expect(await tabLabels(page)).toEqual(['Home', 'Courses', 'Live', 'More'])
   // Page root itself must not overflow horizontally (Home contains intentional horizontal rails).
   const homePageOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
   expect(homePageOverflow).toBe(false)

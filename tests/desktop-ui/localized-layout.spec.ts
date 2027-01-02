@@ -43,7 +43,7 @@ for (const locale of APP_LOCALES) {
   test(`phone tabs fit in ${locale}`, async ({ page }) => {
     await openShell(page, '/home', { locale, theme: 'dark', viewport: { width: 360, height: 780 }, motion: 'off', extra: '&platform=ios&resume', covers: true, started: true })
     await expect(page.getByTestId('mobile-tab-home')).toBeVisible()
-    await checkFit(page, '.home-greeting, .tab-item span, .ask-tab span, .unreviewed-banner')
+    await checkFit(page, '.home-greeting, .tab-item span, .unreviewed-banner')
     const focus = page.getByTestId('home-focus').locator('span').first()
     await expect(focus).toBeVisible()
     expect(await focus.evaluate(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true)
@@ -62,6 +62,6 @@ for (const locale of APP_LOCALES) {
     }
     await navigateShell(page, '/home')
     await page.evaluate(() => { document.documentElement.dataset.fontScale = 'xl' })
-    await checkFit(page, '.home-greeting, .tab-item span, .ask-tab span, .unreviewed-banner')
+    await checkFit(page, '.home-greeting, .tab-item span, .unreviewed-banner')
   })
 }

@@ -380,11 +380,13 @@ describe('NavigationPersonalizationPanel regressions', () => {
 
     const bar = mount(MobileTabBar, { global: { plugins: [i18n, router] } })
     const more = mount(More, { global: { plugins: [i18n, router] } })
-    expect(bar.findAll('button').map((b) => b.text())).toEqual(['Home', 'Courses', 'Ask', 'Live', 'More'])
-    expect(bar.get('[data-testid="mobile-tab-ask"]').attributes('aria-haspopup')).toBe('dialog')
+    expect(bar.findAll('nav button').map((b) => b.text())).toEqual(['Home', 'Courses', 'Live', 'More'])
+    const ask = bar.get('[data-testid="mobile-tab-ask"]')
+    expect(ask.attributes('aria-haspopup')).toBe('dialog')
+    expect(ask.attributes('aria-label')).toBe('Ask')
     expect(more.find('[data-testid="more-card-goals"]').exists()).toBe(true)
 
-    // Choosing the floating button hands the centre place back to Goals.
+    // Choosing the floating button hands the free place back to Goals.
     useChatEntry().value = 'floating'
     await flushPromises()
     expect(bar.findAll('button').map((b) => b.text())).toEqual(['Home', 'Courses', 'Goals', 'Live', 'More'])
@@ -394,7 +396,7 @@ describe('NavigationPersonalizationPanel regressions', () => {
     bar.unmount()
   }, 15000)
 
-  it('keeps the Ask tab to Learn; the other bars lead with the way back', async () => {
+  it('keeps the Ask button to Learn; the other bars lead with the way back', async () => {
     store.find((e) => e.key === 'ui.chat_entry')!.current_value = 'tab'
     have(['teach', 'family', 'hiring'], 'family')
     const { useSettings } = await import('@/composables/useSettings')
@@ -411,7 +413,7 @@ describe('NavigationPersonalizationPanel regressions', () => {
     const bar = mount(MobileTabBar, { global: { plugins: [i18n, router] } })
     const tabIds = () => bar.findAll('button').map((b) => b.attributes('data-testid'))
 
-    // Family: no Ask tab, Alerts keeps its place.
+    // Family: no Ask button, Alerts keeps its place.
     expect(nav.askTabChosen.value).toBe(true)
     expect(nav.askTab.value).toBe(false)
     expect(tabIds()).toEqual([
@@ -433,7 +435,7 @@ describe('NavigationPersonalizationPanel regressions', () => {
     useWorkspace().open('learn')
     await flushPromises()
     expect(nav.askTab.value).toBe(true)
-    expect(tabIds()).toEqual(['mobile-tab-home', 'mobile-tab-learn', 'mobile-tab-ask', 'mobile-tab-ws:teach', 'mobile-tab-more'])
+    expect(tabIds()).toEqual(['mobile-tab-home', 'mobile-tab-learn', 'mobile-tab-ws:teach', 'mobile-tab-more', 'mobile-tab-ask'])
 
     bar.unmount()
   }, 15000)

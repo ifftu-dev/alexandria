@@ -4,7 +4,7 @@ import { PHONES, THEMES, appTopBar, box, navigateShell, openShell, pickOption, t
 // Home holds two sections, Courses and Tutorials, with in-progress learning
 // first. Covers carry a length pill and, once started, a progress bar; on a
 // phone a two-button switch lays both sections side by side (default) or
-// stacked, and the choice is stored. Chat opens from a raised Ask tab by
+// stacked, and the choice is stored. Chat opens from an Ask button beside the tabs by
 // default, or from search, a floating button, or nowhere.
 
 const PHONE = { width: 360, height: 780 }
@@ -126,28 +126,31 @@ for (const theme of THEMES) {
   })
 }
 
-test('the floating phone bar clears the gesture area and preserves the selection line', async ({ page }) => {
+test('the floating phone bar clears the gesture area, fills the open tab and sets Ask apart', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE })
   await page.evaluate(() => document.documentElement.style.setProperty('--sab', '34px'))
   const bar = tabBar(page)
   const bounds = await box(bar)
   expect(bounds!.left).toBeGreaterThanOrEqual(8)
   expect(bounds!.bottom).toBeLessThanOrEqual(PHONE.height - 34)
-  expect(await bar.evaluate(el => getComputedStyle(el).borderRadius)).toBe('16px')
+  expect(await bar.evaluate(el => getComputedStyle(el).borderRadius)).not.toBe('0px')
   const home = page.getByTestId('mobile-tab-home')
   await expect(home).toHaveAttribute('aria-current', 'page')
-  expect(await home.evaluate(el => getComputedStyle(el, '::before').height)).toBe('3px')
-  expect((await box(bar.locator('.ask-tab__disc')))!.top).toBeLessThan(bounds!.top)
+  expect(await home.evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('1')
+  const ask = await box(page.getByTestId('mobile-tab-ask'))
+  expect(ask!.left).toBeGreaterThan(bounds!.right)
+  expect([ask!.top, ask!.bottom]).toEqual([bounds!.top, bounds!.bottom])
+  expect(ask!.width).toBe(ask!.height)
   await page.evaluate(() => document.documentElement.classList.add('keyboard-open'))
   await expect(bar).toBeHidden()
 })
 
-test('the raised Ask tab is the default phone chat entry and Goals moves to More', async ({ page }) => {
+test('the Ask button beside the tabs is the default phone chat entry and Goals moves to More', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE })
   const bar = tabBar(page)
-  await expect(bar.getByRole('button')).toHaveText(['Home', 'Courses', 'Ask', 'Live', 'More'])
+  await expect(bar.getByRole('button')).toHaveText(['Home', 'Courses', 'Live', 'More'])
   await expect(page.getByTestId('chat-fab')).toHaveCount(0)
-  const ask = page.getByTestId('mobile-tab-ask')
+  const ask = page.getByRole('button', { name: 'Ask', exact: true })
   expect((await box(ask))!.height).toBeGreaterThanOrEqual(44)
   await ask.click()
   await expect(page.getByRole('button', { name: 'Close chat' })).toBeVisible()
@@ -156,7 +159,7 @@ test('the raised Ask tab is the default phone chat entry and Goals moves to More
   await expect(page.getByTestId('more-card-goals')).toBeVisible()
 })
 
-test('the Ask tab is in the Learn bar only; the Teach bar starts with Learn and gets the floating button', async ({ page }) => {
+test('the Ask button is beside the Learn bar only; the Teach bar starts with Learn and gets the floating button', async ({ page }) => {
   await openShell(page, '/instructor', { viewport: PHONE, instructor: true })
   await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
   await expect(tabBar(page).getByTestId('mobile-tab-more')).toBeVisible()

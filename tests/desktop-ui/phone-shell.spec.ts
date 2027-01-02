@@ -51,12 +51,11 @@ for (const viewport of PHONES) {
       await openShell(page, '/settings', { theme, viewport, call: false })
       const dock = (await box(phoneDock(page)))!
       const bar = (await box(tabBar(page)))!
-      expect(bar.top - dock.top).toBe(14)
+      expect(bar.top - dock.top).toBe(6)
       expect(dock.bottom - bar.bottom).toBe(10)
       expect(dock.bottom).toBe(viewport.height)
-      const ask = (await box(tabBar(page).locator('.ask-tab__disc')))!
-      expect(ask.top).toBeGreaterThanOrEqual(dock.top)
-      expect(ask.top).toBeLessThan(bar.top)
+      const ask = (await box(page.getByTestId('mobile-tab-ask')))!
+      expect([ask.top, ask.bottom]).toEqual([bar.top, bar.bottom])
 
       // Settings section list: page root and section list scroller meet the dock.
       const settingsListBox = (await box(routeRoot(page)))!
@@ -122,17 +121,11 @@ for (const viewport of PHONES) {
       expect(navBox.height).toBe(PHONE_BAR_HEIGHT)
 
       const buttons = nav.getByRole('button')
-      await expect(buttons).toHaveCount(5)
+      await expect(buttons).toHaveCount(4)
       const selected = nav.locator('[aria-current="page"]')
       await expect(selected).toHaveCount(1)
-      const indicatorBottom = await selected.evaluate(el => {
-        const style = getComputedStyle(el, '::before')
-        return el.getBoundingClientRect().top + parseFloat(style.top) + parseFloat(style.height)
-      })
       const icon = (await box(selected.locator('svg')))!
       const label = (await box(selected.locator('span')))!
-      expect(indicatorBottom).toBeGreaterThan(navBox.top)
-      expect(indicatorBottom).toBeLessThan(icon.top)
       expect(label.top - icon.bottom).toBeGreaterThanOrEqual(2)
       const labels = await buttons.evaluateAll(els =>
         els.map(el => {
@@ -143,7 +136,7 @@ for (const viewport of PHONES) {
           }
         }),
       )
-      expect(labels.map(item => item.text)).toEqual(['Home', 'Courses', 'Ask', 'Live', 'More'])
+      expect(labels.map(item => item.text)).toEqual(['Home', 'Courses', 'Live', 'More'])
       for (const item of labels) {
         expect(item.fontSize, `font size for ${item.text}`).toBeGreaterThanOrEqual(11)
       }
