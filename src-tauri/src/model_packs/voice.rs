@@ -222,7 +222,7 @@ mod engine {
 #[cfg(desktop)]
 pub use engine::IDLE;
 
-#[cfg(test)]
+#[cfg(all(test, desktop))]
 mod tests {
     use super::*;
 
