@@ -1,13 +1,13 @@
 # Research and peer review
 
 Status: draft
-Updated: 2027-01-01
+Updated: 2027-01-02
 Triage: needs-triage
 Repos: alexandria, alexandria-relay, alexandria-monitoring
 
 People can publish research in Alexandria, have it reviewed by a named journal, and review papers that were published elsewhere. Anyone can read it. Creating research, peer review and reading are free, permanently. It follows [workspaces-spec.md](workspaces-spec.md) and [copying-checks-spec.md](copying-checks-spec.md).
 
-`needs-triage` until the owner approves the mocks (step 1 of the build order).
+The owner approved the mocks for step 1 on 2027-01-02. `needs-triage` until the owner says to build. Writing papers in LaTeX (steps 15 and 16) needs mocks of its own.
 
 ## Problem Statement
 
@@ -70,7 +70,7 @@ Settled with the owner on 2026-12-31 and 2027-01-01 (rounds S1–S32).
 **Papers**
 
 6. Types: article, literature review, replication, negative result, dataset, method, software. One format with a type label.
-7. Papers are PDFs at first, with title, summary and references typed in. Writing papers inside the app comes later.
+7. A published paper is a PDF, made anywhere, with title, summary and references typed in. Authors can also write it in LaTeX inside the app (33 to 36), which comes after publishing works.
 8. Publishing needs no approval. Copying, licence and safety rules apply.
 9. Every listed author signs every version. Someone without Alexandria can be named, marked "not confirmed".
 10. Contributions use the 14 CRediT roles. Each author confirms their own.
@@ -112,6 +112,17 @@ Settled with the owner on 2026-12-31 and 2027-01-01 (rounds S1–S32).
 31. On test networks, a test journal lets one person play the author, both editors and the reviewers, as test councils do.
 32. The first real journal covers one low-risk subject and publishes replications or literature reviews. It excludes medical, human-subject and hazardous research. It starts only with two editors and at least five willing reviewers.
 
+**Papers in LaTeX**
+
+Settled on 2027-01-02.
+
+33. Authors write or import a LaTeX project on a computer, and the app makes the PDF. Phones read and review papers and do not build them. A PDF made elsewhere is always accepted.
+34. What makes the PDF is an optional download, offered the first time someone opens a LaTeX project.
+35. The author chooses whether to share the LaTeX source with the paper. It is off by default, because source files often hold private comments. Readers never run anyone's LaTeX.
+36. A page that fits a phone screen, made from the source, is promised only after a converter has done well on real papers (step 16). Until then phones show title, summary and references first, then the PDF.
+
+Formulas in titles, summaries, reviews and discussions are typed between dollar signs, as in the rest of the app.
+
 ## Implementation notes
 
 **Records.** Everything is a signed statement, and a paper's or journal's state is worked out from its statements, the same on every device and in any order. `council/record.rs` and `council/cases/state.rs` already work this way; follow their shape in a new `research/` module.
@@ -134,6 +145,19 @@ The label is computed, never stored as a claim: an accepting decision by an edit
 **Collecting signatures.** A draft goes to co-authors over the app's private review connection (`p2p/review_delivery.rs`), which councils and course staff already use. Any edit clears the signatures, and the screen says so. Nothing is published until every author with an identity has signed the same bytes.
 
 **Files.** PDFs and attachments are blobs in the content store, found through the DHT as course content is. Text for search and the copying check comes from `document_text.rs`, which limits a file to 20 MiB and its text to 1 MiB and parses desktop PDFs in a separate process. The reader shows the PDF in the app; on phones, title, summary and references come first because PDFs read badly there.
+
+**LaTeX.** Engines compared on 2027-01-02:
+
+| Engine | Licence | Result |
+|---|---|---|
+| Tectonic | MIT | Chosen. Written in Rust, can be embedded, has a mode for untrusted input |
+| BusyTeX, TeXlyre build | AGPL-3.0 | Rejected. 32 MB engine plus 90 to 400 MB of packages |
+| SwiftLaTeX | AGPL | Rejected. Frozen at TeX Live 2020 |
+| Typst | Apache-2.0 | Rejected for this. It is a different language, and journals and authors use LaTeX |
+
+Tectonic fetches LaTeX packages from its own public server as a project first needs them. The app says so before the first build and works offline afterwards. An imported project may come from someone else, so Tectonic runs as a separate process, in untrusted mode, without access to files outside the project. Step 15 confirms its download size, its bibliography support and that limit on macOS, Windows and Linux.
+
+The source, when shared, is one more attachment whose hash is in the paper version. For the phone page, step 16 tries `latexml-oxide` (CC0, beta), a Rust port of the converter behind arXiv's HTML papers. The author's computer makes the page, the author checks it, and the reader's app cleans it as it cleans lesson text. The PDF stays the version of record.
 
 **Announcing.** Papers and journals need a gossip topic of their own beside the catalogue. A new topic is a wire change: the app, relay and monitoring ship it together. Announcements carry ids and hashes, not text, to stay under 64 KiB.
 
@@ -194,10 +218,13 @@ Tickets are cut from this table when the copying checks are done.
 | 12 | The Research workspace and the test journal, on test networks. Independent review before this step merges | 3–10 |
 | 13 | Copying checks for papers, and the decision on outside sources | copying checks, 4 |
 | 14 | The first real journal | 12, two editors, five reviewers |
+| 15 | Write a paper in LaTeX on a computer: mocks and owner sign-off, then import, edit, build the PDF, choose whether to share the source | 3 |
+| 16 | Trial of the phone page on at least 50 openly licensed papers from several subjects. The owner decides from the results | 15 |
 
 ## Out of scope
 
-- Anonymous review, writing papers in the app, and running submitted code.
+- Anonymous review, and running submitted code other than an author building their own LaTeX.
+- Building LaTeX on phones.
 - Issuing DOIs, and adding reviews to ORCID records.
 - Medical, human-subject and hazardous research.
 - Citation counts, impact factors and any ranking of journals or people.
