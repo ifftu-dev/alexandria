@@ -163,7 +163,7 @@ async function generateInvite() {
             :value="startScreenPref.value.value"
             :disabled="!startScreenPref.available.value || startScreenPref.saving.value"
             data-testid="guardian-start-screen-select"
-            class="w-full sm:w-64 min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
+            class="w-full sm:w-64 min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground disabled:opacity-60"
             @change="runPref('start', () => startScreenPref.set(($event.target as HTMLSelectElement).value as GuardianStartScreen))"
           >
             <option v-for="option in GUARDIAN_START_SCREEN_VALUES" :key="option" :value="option">

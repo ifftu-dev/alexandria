@@ -164,7 +164,9 @@ test('onboarding keeps keyboard focus visible on buttons with decorative shadows
   const name = page.getByRole('textbox', { name: 'Your name' })
   await expect(name).toBeFocused()
   await expect(name).toBeInViewport()
-  await expect(name).toHaveCSS('outline-style', 'solid')
+  // Fields show focus with a darker neutral edge and a faint halo, never the highlight ring.
+  await expect(name).not.toHaveCSS('box-shadow', 'none')
+  await expect(name).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)')
   await expect(name).toHaveAccessibleDescription('Choose a display name to continue.')
   await expect(page.getByRole('textbox', { name: 'Day', exact: true })).toHaveAccessibleDescription(/Enter a valid birthdate/)
   await expect(page.getByRole('textbox', { name: 'Username' })).toHaveAccessibleDescription(/3–32 characters/)

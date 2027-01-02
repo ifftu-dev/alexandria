@@ -147,7 +147,7 @@ function pick(person: FoundPerson) {
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
-        class="min-h-11 w-full rounded-lg border border-border bg-background pe-3 ps-9 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+        class="min-h-11 w-full rounded-lg border border-border bg-background pe-3 ps-9 text-sm text-foreground placeholder:text-muted-foreground"
       >
     </label>
 

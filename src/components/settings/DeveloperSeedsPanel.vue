@@ -257,7 +257,7 @@ async function reset() {
 .seed-checkbox { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--app-primary); }
 .seed-panel :deep(.btn), .seed-panel input:not([type="checkbox"]), .seed-panel select, .seed-panel summary { min-height: 44px; }
 .seed-panel :deep(.btn) { white-space: normal; }
-.seed-panel :is(button, input, select, summary):focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }
+.seed-panel :is(button, input[type='checkbox'], summary):focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }
 @media (max-width: 767px) { .seed-panel input:not([type="checkbox"]), .seed-panel select { font-size: 16px; } }
 @media (max-height: 500px) { .seed-footer { padding-block: 0.25rem; } .seed-footer > .btn { width: auto; } }
 </style>

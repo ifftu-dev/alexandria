@@ -602,7 +602,7 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
                     gesture: gestureName(def.id),
                   })
                 "
-                class="min-w-0 max-w-full rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
+                class="min-w-0 max-w-full rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-foreground disabled:cursor-not-allowed disabled:opacity-50"
                 :data-testid="`gesture-select-${def.id}`"
                 @change="onGestureActionChange(def.id, $event)"
               >

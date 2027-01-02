@@ -310,7 +310,7 @@ async function goalSkill(skill: SkillInfo) {
         <!-- Search -->
         <input
           v-model="search"
-          class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground/50 transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+          class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground/50 transition-colors"
           :placeholder="$t('skills.browse.searchPlaceholder')"
         >
 

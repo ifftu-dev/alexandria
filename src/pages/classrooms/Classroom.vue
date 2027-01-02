@@ -539,13 +539,13 @@ watch(removedClassroomId, (id) => {
 
       <!-- Message input -->
       <div v-if="activeChannelId" class="border-t border-border px-3 sm:px-6 py-3 flex-shrink-0">
-        <div class="flex gap-2 items-end bg-card rounded-2xl border border-border p-2 focus-within:border-primary">
+        <div class="flex gap-2 items-end bg-card rounded-2xl field-shell border border-border p-2">
           <textarea
             v-model="messageInput"
             @keydown.enter.exact.prevent="handleSend"
             :placeholder="$t('classrooms.messages.inputPlaceholder', { channel: activeChannel?.name ?? $t('classrooms.channels.fallbackName') })"
             rows="1"
-            class="flex-1 min-w-0 px-2 py-2 bg-transparent rounded-lg text-foreground placeholder-muted-foreground text-base lg:text-sm focus:outline-none resize-none"
+            class="flex-1 min-w-0 px-2 py-2 field-bare bg-transparent rounded-lg text-foreground placeholder-muted-foreground text-base lg:text-sm resize-none"
             :style="{ height: inputHeight + 'px' }"
             @input="adjustHeight"
           />
@@ -696,11 +696,11 @@ watch(removedClassroomId, (id) => {
           v-model="newChannelName"
           type="text"
           :placeholder="$t('classrooms.channels.namePlaceholder')"
-          class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-sm focus:outline-none focus:border-primary"
+          class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-sm"
         />
         <select
           v-model="newChannelType"
-          class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-sm focus:outline-none focus:border-primary"
+          class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-sm"
         >
           <option value="text">{{ $t('classrooms.channels.typeText') }}</option>
           <option value="announcement">{{ $t('classrooms.channels.typeAnnouncement') }}</option>

@@ -202,7 +202,7 @@ function setPalette(id: CoverPaletteId) { if (cover.value) cover.value = { ...co
             :aria-label="$t('instructor.newCourse.outlineTitle')"
             :placeholder="$t('instructor.newCourse.outlinePlaceholder')"
             spellcheck="false"
-            class="w-full rounded-lg border border-border bg-muted p-3 font-mono text-xs leading-5 text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            class="w-full rounded-lg border border-border bg-muted p-3 font-mono text-xs leading-5 text-foreground placeholder:text-muted-foreground"
           />
           <p class="text-xs font-medium" :class="chapters.length ? 'text-primary' : 'text-muted-foreground'" role="status">
             {{ $t('instructor.newCourse.outlineFound', { chapters: $t('instructor.newCourse.chapters', { count: chapters.length }, chapters.length), lessons: $t('instructor.newCourse.lessons', { count: lessonCount }, lessonCount) }) }}

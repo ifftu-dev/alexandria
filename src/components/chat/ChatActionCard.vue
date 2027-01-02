@@ -320,7 +320,6 @@ async function decline() {
 .act-allow:disabled { background: color-mix(in srgb, var(--app-foreground) 8%, transparent); color: var(--app-muted-foreground); cursor: not-allowed; }
 .act-deny:disabled { opacity: 0.5; }
 .act-search { width: 100%; border-radius: 0.625rem; border: 1px solid var(--app-border); background: var(--app-background); padding: 0.4rem 0.625rem; color: var(--app-foreground); font-size: 0.8125rem; }
-.act-search:focus { outline: 2px solid color-mix(in srgb, var(--app-primary) 45%, transparent); outline-offset: 0; }
 .act-found { width: 100%; border-radius: 0.5rem; padding: 0.3rem 0.5rem; text-align: start; color: var(--app-foreground); background: color-mix(in srgb, var(--app-primary) 8%, transparent); }
 .act-found:hover { background: color-mix(in srgb, var(--app-primary) 14%, transparent); }
 .act-allow:not(:disabled):hover { filter: brightness(1.08); }

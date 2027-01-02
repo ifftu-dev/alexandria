@@ -713,7 +713,7 @@ function onSectionClick(s: SectionMeta) {
                     type="search"
                     :aria-label="$t('settings.nav.searchPlaceholder')"
                     :placeholder="$t('settings.nav.searchPlaceholder')"
-                    class="w-full rounded-lg border border-border bg-background h-11 min-h-11 md:h-auto py-2 ps-8 pe-11 text-base md:text-sm text-foreground outline-none focus:border-primary"
+                    class="w-full rounded-lg border border-border bg-background h-11 min-h-11 md:h-auto py-2 ps-8 pe-11 text-base md:text-sm text-foreground"
                     @keyup.enter="onSearchEnter"
                   >
                   <button

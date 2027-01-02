@@ -178,5 +178,4 @@ function padPart(field: Field) {
 }
 .bd-input::placeholder { color: var(--app-muted-foreground); font-size: 1rem; }
 .bd-input[aria-invalid="true"] { border-color: var(--app-destructive); }
-.bd-input:focus { outline: 2px solid var(--app-primary); outline-offset: 2px; }
 </style>

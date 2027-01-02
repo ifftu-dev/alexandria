@@ -478,7 +478,6 @@ function openNotebook() {
 .codebox { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: .6rem; padding: .7rem .8rem; font-family: var(--font-mono, ui-monospace, monospace); font-size: .75rem; color: var(--color-foreground); background: var(--color-card); border: 1px dashed var(--color-border); user-select: all; }
 .codebox-empty { height: 2.4rem; }
 .input { min-height: 2.75rem; border-radius: .55rem; border: 1px solid var(--color-border); background: var(--color-card); padding: 0 .8rem; font-size: .875rem; color: var(--color-foreground); }
-.input:focus { outline: 2px solid color-mix(in oklab, var(--color-primary) 45%, transparent); outline-offset: 1px; }
 .disclosure { margin-top: -.35rem; }
 .disclosure summary { cursor: pointer; width: fit-content; font-size: .8rem; font-weight: 600; color: var(--app-primary-ink); border-radius: .3rem; }
 .disclosure summary:focus-visible { outline: 2px solid color-mix(in oklab, var(--color-primary) 45%, transparent); outline-offset: 2px; }

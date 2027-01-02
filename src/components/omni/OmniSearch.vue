@@ -251,7 +251,7 @@ watch(isOpen, async (val) => {
                 :aria-controls="popupIds"
                 :aria-activedescendant="activeDescendant"
                 :placeholder="$t('omni.placeholder')"
-                class="flex-1 min-w-0 bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground"
+                class="field-bare flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground"
                 @input="onInput"
                 @keydown="onKeydown"
               />
