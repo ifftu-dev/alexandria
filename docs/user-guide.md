@@ -1,7 +1,7 @@
 # User guide: profiles, onboarding and your data
 
 Status: live
-Updated: 2026-12-31
+Updated: 2027-01-01
 
 How to set up Alexandria for the first time, share a device between several
 people, and find or remove your data. How profiles are isolated internally is
@@ -16,45 +16,76 @@ in [multi-user profiles](multi-user-profiles.md).
    to restore a wallet you already have.
 2. **About you**: give your name, birthdate and a public username. The birthdate
    stays on the device and is never published. If you are under 18 you will be
-   asked to invite a guardian at the end. Everyone is a **learner**; add
-   **Teach** or **Guide a child** if they apply. You can change these later in
-   Settings.
-3. **Make it yours**: pick a picture, theme, highlight and text size. You can
+   asked to invite a guardian at the end.
+3. **What else will you do here?** Learning is always there. Add **Teach**,
+   **Family** or **Hiring** if you need them, or skip; see
+   [Workspaces](#workspaces).
+4. **Make it yours**: pick a picture, theme, highlight and text size. You can
    change them later in Settings.
-4. Set a **wallet password** of at least 12 characters. It locks this wallet
+5. Set a **wallet password** of at least 12 characters. It locks this wallet
    (the profile's vault) on the device.
-5. A 24-word BIP-39 recovery phrase is generated (CIP-1852 derivation), and
+6. A 24-word BIP-39 recovery phrase is generated (CIP-1852 derivation), and
    payment and stake addresses are derived (preprod testnet).
-6. **Back up the recovery phrase.** It is the identity and wallet for this
+7. **Back up the recovery phrase.** It is the identity and wallet for this
    profile. Phone backups do not include your wallet or learning data, so the
    phrase is the only way to restore this identity if the phone is lost.
-7. Learners then reach **Goals and skills**, one optional step. Pick goals
+8. You then reach **Goals and skills**, one optional step. Pick goals
    (exams, jobs, school subjects or topics; search, filter or take a
    suggestion; a job description can still be pasted). Below the goals, add what
    you already know: a resume, transcript or certificate is read on the
    device, or pick skills by hand. Picked skills are self-reported until an
    assessment verifies them. Under-13s see school, exam and topic goals,
    tap-to-pick skills and a report card option.
-8. The P2P node starts and connects to the network.
+9. The P2P node starts and connects to the network.
 
-What happens next depends on your roles:
+What happens next depends on your age and the workspaces you added:
 
-| Role | Where you land |
+| You | Where you land |
 |---|---|
-| Minor (under 18) | A holding screen with a single-use, seven-day invite code. A parent installs Alexandria on **their own device**, creates a Parent profile and enters the code. An activation tracker on both devices shows each person, whether their device is open now, the four steps (code made, guardian adds you, you say yes, linked) and whose turn it is. You check that both screens show the same three pictures and say yes; linking then finishes in a few seconds while both devices are open. You can leave the page and finish later |
-| Instructor | Instructor mode, with the course composer and dashboards. Toggle learner/instructor mode with `Cmd/Ctrl + Shift + M`. A new course starts **blank**, **from an outline** (paste headings), by **importing a package**, or **from a tutorial** you made. To add someone to a teaching team or classroom, search names and @usernames of public profiles; a private profile is added by pasting its ID or invite link. IDs are not shown on screens; **Copy ID** is in each team member's ⋯ menu |
-| Parent/Guardian | The guardian dashboard, showing each linked child's activity. A link still in progress shows the same activation tracker on the **Notebooks** tab |
+| Minor (under 18) | A holding screen with a single-use, seven-day invite code. A parent installs Alexandria on **their own device**, adds the **Family** workspace and enters the code. An activation tracker on both devices shows each person, whether their device is open now, the four steps (code made, guardian adds you, you say yes, linked) and whose turn it is. You check that both screens show the same three pictures and say yes; linking then finishes in a few seconds while both devices are open. You can leave the page and finish later |
+| Added Teach | Learn opens first, with **Teach** in the same menu: the course composer, classes and the review inbox. A new course starts **blank**, **from an outline** (paste headings), by **importing a package**, or **from a tutorial** you made. To add someone to a teaching team or classroom, search names and @usernames of public profiles; a private profile is added by pasting its ID or invite link. IDs are not shown on screens; **Copy ID** is in each team member's ⋯ menu |
+| Added Family | Learn opens first, with **Family** in the same menu, showing each linked child's activity. A link still in progress shows the same activation tracker on the **Notebooks** tab |
 
 Later launches open the **profile picker**: every wallet on the device as a
 round avatar, a child's wallet labelled. Pick one and enter its password.
 
 ### Guided tour
 
-The first time you use each mode, a short tour points at the real controls:
-learner at first login, instructor the first time Instructor mode opens, and
-guardian. Arrow keys step through it and `Esc` closes it. Replay it from
+The first time you open Learn, Teach or Family, a short tour points at the real
+controls. If you added workspaces during setup, you choose which one to see
+first. Arrow keys step through it and `Esc` closes it. Replay it from
 **Help**: the **?** in the desktop top bar, or **Help and safety** in the
 profile menu.
+
+## Workspaces
+
+A workspace is a set of screens for one kind of work. **Learn** is always on.
+Add the others when you need them:
+
+| Workspace | What it holds |
+|---|---|
+| **Learn** | Home, courses, live sessions, goals, skills, discussions and credentials |
+| **Teach** | Your courses, classes and tutoring, the review inbox and your teaching team |
+| **Family** | Your children's notebooks, progress, alerts and the week planner |
+| **Hiring** | Interviews you run, and candidate reviews |
+
+- **Add or remove one** in **Settings → Workspaces**. Before it removes one,
+  the app lists what is waiting for you there. Removing deletes nothing and you
+  still get its notifications; adding it again brings back its colour and menu.
+- **Move between them** from the sidebar on a computer, or from the tab bar and
+  **More** on a phone. `Cmd/Ctrl + Shift + M` goes to the next one. Each has
+  its own highlight, so you can see where you are.
+- **Customize one** in **Settings → Workspaces → Customize**: its highlight,
+  menu order, phone tabs, pinned shortcuts and start page.
+- **Invitations and links open either way.** If a screen belongs to a workspace
+  you have not added, it opens and offers to keep that workspace in your menu.
+- **Each device has its own list.** Highlights and menus follow you to all your
+  devices. After you pair two devices, the app offers the workspaces the other
+  one has.
+
+Applying for jobs, attending an interview and joining tutoring all stay in
+Learn. Adding a workspace changes your menu. It never gives you access to
+somebody else's work.
 
 ## Switching users
 

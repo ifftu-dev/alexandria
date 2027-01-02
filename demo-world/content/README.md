@@ -5,7 +5,7 @@ unlock import the nine full courses as profile-owned drafts using inline
 text and quizzes, plus Plugins Showcase. They install no plugins: each
 plugin installs when a course using it is enrolled in or one of its
 activities is opened. Existing course edits are preserved. The seven video tutorials and external
-placeholder media are excluded. **Instructor → My courses → Load example
+placeholder media are excluded. **Teach → My Courses → Load example
 courses** remains available to restore missing example drafts.
 Nothing in this source corpus is authoritative: there are no signed rows, identities,
 credentials, enrolments, opinions or governance records.
@@ -30,7 +30,7 @@ attribution, before redistributing or embedding any of these files.
 
 ## Plugins Showcase
 
-Open **Instructor → My courses → Load plugin showcase** to open or create the
+Open **Teach → My Courses → Load plugin showcase** to open or create the
 showcase draft and install its plugins. A fresh import includes twelve lessons
 and resolves each to its current bundled plugin. If an existing draft predates Workout Assist, add a
 plugin element and select **Workout Assist** in its editor.
@@ -87,8 +87,8 @@ FFmpeg using `scripts/generate-demo-videos.py` on macOS.
 
 Profile setup stores Opinion examples separately from signed opinions, creates
 classrooms owned only by the current profile, and adds the two video courses
-as editable drafts. Videos are copied into the local content store and pinned
-for offline use. Existing course/classroom edits survive repeat setup. The
+as editable drafts. A video downloads when its lesson first opens and then
+plays offline. Existing course/classroom edits survive repeat setup. The
 retired seed's fake people, proofs, messages, and activity history are excluded.
 
 ## English for Hindi Speakers videos
@@ -97,7 +97,7 @@ retired seed's fake people, proofs, messages, and activity history are excluded.
 `course_english_hindi_101`, and `videos/eng_v_*.mp4` holds the rendered clips.
 Hindi carries the explanation; English voices speak only the English being
 taught. They are AI-generated with macOS synthetic voices (Lekha, Samantha,
-Rishi), and the Hindi still needs a native speaker's review. Profile setup
-copies and pins them like the other bundled videos. Regenerate on macOS with
+Rishi), and the Hindi still needs a native speaker's review. They
+download on first open like the other videos. Regenerate on macOS with
 `node scripts/generate-english-videos.mjs [video-id ...]` (needs FFmpeg and the
 Playwright Chromium build); it records each duration back into the JSON.

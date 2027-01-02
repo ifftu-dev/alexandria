@@ -1,7 +1,7 @@
 # Plugin downloads: plugins take space only while a course uses them
 
 Status: draft
-Updated: 2026-12-03
+Updated: 2027-01-01
 Triage: ready-for-agent
 Repos: alexandria, website
 
@@ -90,5 +90,5 @@ Three pull requests from one integration branch, in order, plus one in the websi
 ## Out of scope
 
 - Downloading graders. Revisit only if Apple's position changes.
-- Paid plugins and store review (see [plugin-store-spec.md](plugin-store-spec.md)).
+- The plugin store (see [plugin-store-spec.md](plugin-store-spec.md)). Every plugin is free.
 - Pitch accuracy and Thunder frame rate on real phones: the owner checks these by hand.

@@ -123,7 +123,7 @@ the BLAKE3 hash and size of every screen file of the release
 
 1. `plugins/builtin/` on disk (debug builds only);
 2. this profile's content store, then peers;
-3. each `plugin_file_origins` entry of the [network profile](network-profiles.md),
+3. each `release_file_origins` entry of the [network profile](network-profiles.md),
    as `{origin}/{release tag}/{BLAKE3}` (the release job uploads the files
    there).
 

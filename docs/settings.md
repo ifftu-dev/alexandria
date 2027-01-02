@@ -1,7 +1,7 @@
 # App Settings
 
 Status: implemented
-Updated: 2026-12-26
+Updated: 2027-01-01
 
 Every user-controlled preference Alexandria has — theme, sidebar
 collapsed, keyboard shortcuts, sentinel toggles, video defaults,
@@ -200,15 +200,30 @@ use the desktop layout. Narrowing a desktop window keeps the desktop layout.
 | `home.section_order_desktop` | `home.section_order_mobile` | `[]` | Drag sections into order. Missing sections follow in their default order. |
 | `dashboard.widget_config_desktop` | `dashboard.widget_config_mobile` | `{}` | Widget visibility, order and options. |
 | `ui.home_card_layout_desktop` | `ui.home_card_layout_mobile` | `row` | Courses and tutorials scroll horizontally (`row`) or stack vertically (`stacked`) on narrow screens. Wide windows use a grid. |
-| `nav.landing_page_desktop` | `nav.landing_page_mobile` | `auto` | Page to open after unlocking the profile. |
-| `nav.desktop_layout` | `nav.mobile_tabs` | `{}` | Sidebar order, hidden items and sections on desktop, or bottom tabs on mobile, saved by role. |
-| `nav.topbar_pinned` | — | `{}` | Desktop shortcuts pinned by role. |
+| `nav.start_pages_desktop` | `nav.start_pages_mobile` | `{}` | Page each workspace opens on. A workspace without one uses its built-in start page. |
+| `nav.desktop_layout` | `nav.mobile_tabs` | `{}` | Sidebar order, hidden items and sections on desktop, or bottom tabs on mobile, saved by workspace. |
+| `nav.topbar_pinned` | — | `{}` | Desktop shortcuts pinned by workspace. |
 
 Until a layout has its own saved value, it uses the existing
-`dashboard.widget_config` and `ui.home_card_layout` preferences and the
-device's local `nav.landing_page`, where available. Saving a value for
-one layout leaves the other layout unchanged. Incoming changes and resets
-apply without restarting the app.
+`dashboard.widget_config` and `ui.home_card_layout` preferences, where
+available. Saving a value for one layout leaves the other layout unchanged.
+Incoming changes and resets apply without restarting the app.
+
+### Workspaces
+
+**Settings → Workspaces** adds and removes workspaces and opens each one's
+highlight, menu, tabs and start page. The built-in workspaces and their
+defaults are in `src/workspaces/registry.ts`.
+
+| Key | Scope | Default | Use |
+|---|---|---|---|
+| `workspace.added` | device | `[]` | Workspaces added besides Learn, in the order they were added. Ids this build does not know are kept and skipped. |
+| `workspace.current` | device | `learn` | Workspace this device was last in. |
+| `workspace.offers_declined` | device | `[]` | Workspaces this device no longer offers to add. |
+| `workspace.accents` | sync | `{}` | Highlight by workspace. Learn uses `ui.accent`. |
+
+These keys decide what is on screen. No command reads them, and a Rust test
+keeps it that way ([ADR 0011](adr/0011-workspaces-are-views.md)).
 
 ### Shared display choices
 

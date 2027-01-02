@@ -17,6 +17,7 @@ Start with the [project README](../README.md) for what Alexandria is and the qui
 | [building.md](building.md) | Requirements, prerequisites, desktop dev and builds, optional Cardano setup |
 | [building-mobile.md](building-mobile.md) | iOS and Android builds |
 | [../cli/README.md](../cli/README.md) | The `alexandria` developer CLI |
+| [store-review-notes.md](store-review-notes.md) | What to send app store reviewers: how to open every workspace |
 | [releasing.md](releasing.md) | CI/CD workflows, cutting a release, required secrets |
 | [desktop-ui-validation.md](desktop-ui-validation.md) | Automated and native-package checks for desktop UI changes |
 | [project-structure.md](project-structure.md) | Where the code lives |

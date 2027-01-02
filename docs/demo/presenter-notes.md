@@ -1,7 +1,7 @@
 # Alexandria demo — presenter notes
 
 Status: live
-Updated: 2026-10-27
+Updated: 2027-01-01
 
 One-page cue card. Preparation is in [setup](setup.md); the full click path and
 troubleshooting are in the [runbook](runbook.md).
@@ -10,9 +10,9 @@ troubleshooting are in the [runbook](runbook.md).
 **Cloud:** `http://127.0.0.1:8787` in Alexandria → Settings → Developer → Alexandria Cloud address. Requests appear under Settings → Organisations. The demo organisation is **IFFTU**, verified by the DNS TXT record `_alexandria.alexandria.ifftu.dev`; Cloud → Settings → Organisation identity must say **Verified**, or Cloud refuses to contact candidates.
 **Test data (development builds):** Settings → Developer → Test data → **Seed everything**, or pick resources; see [setup](setup.md#development-test-data-picker).
 
-Courses appear under **Instructor → My courses** or **Courses**. To run a draft: **Review → Preview → Prepare and enroll → Continue learning**. Seeded discussion prompts and **Proposals** (one proposal-style draft per bundled subject field, with the field preselected) are local drafts: **Open draft**, edit, then publish with an accepted topic credential. There is no proposal, ballot or tally table to seed; governance is the pinned demo genesis only.
+Courses appear under **Teach → My Courses** or **Courses**. To run a draft: **Review → Preview → Prepare and enroll → Continue learning**. Seeded discussion prompts and **Proposals** (one proposal-style draft per bundled subject field, with the field preselected) are local drafts: **Open draft**, edit, then publish with an accepted topic credential. There is no proposal, ballot or tally table to seed; governance is the pinned demo genesis only.
 
-**Content tour:** Discussions → pick a thread. Instructor → My courses → **Algorithm Essentials — Video Lab** or **Web Foundations — Video Lab** (four videos plus transcripts each). Classroom templates appear in the sidebar. All 15 clips are local. Hover a long sidebar name to pause just that item and reveal its full title.
+**Content tour:** Discussions → pick a thread. Teach → My Courses → **Algorithm Essentials — Video Lab** or **Web Foundations — Video Lab** (four videos plus transcripts each). Classroom templates appear in the sidebar. Open each video lesson once beforehand: in a release build, a clip downloads the first time. Hover a long sidebar name to pause just that item and reveal its full title.
 
 ## Community and live rooms
 
