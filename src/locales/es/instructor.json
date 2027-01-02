@@ -261,7 +261,13 @@
       "applyPaste": "Importar capítulos",
       "sortChapters": "Ordenar",
       "jumpToMarker": "Previsualizar en esta marca de tiempo",
-      "startTimeFormat": "Hora de inicio (MM:SS o H:MM:SS)"
+      "startTimeFormat": "Hora de inicio (MM:SS o H:MM:SS)",
+      "captionsHint": "Añade un archivo .vtt o .srt para cada idioma. Los alumnos pueden activar los subtítulos, leerlos a la vez y saltar a cualquier línea.",
+      "captionsLanguage": "Idioma de los subtítulos",
+      "captionsAdd": "Añadir subtítulos",
+      "captionsReplace": "Reemplazar subtítulos",
+      "captionsRemove": "Quitar los subtítulos en {language}",
+      "captionsFailed": "No se añadieron estos subtítulos. {error}"
     },
     "file": {
       "pdfHeading": "Documento PDF",

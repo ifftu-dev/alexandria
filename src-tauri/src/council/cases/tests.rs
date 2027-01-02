@@ -58,6 +58,7 @@ fn course(
         sources: vec![],
         made_with: vec![],
         practice: false,
+        captions: vec![],
     };
     let payload = CourseDocumentPayload {
         version: COURSE_DOCUMENT_VERSION,

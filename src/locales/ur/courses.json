@@ -241,8 +241,6 @@
     "speedNormal": "معمول",
     "qualityAuto": "خودکار",
     "speedInfo": "رفتار: {label}",
-    "captionsSoon": "کیپشنز ابھی دستیاب نہیں ہیں۔",
-    "captionsOff": "کیپشنز بند",
     "pipUnavailable": "تصویر در تصویر دستیاب نہیں",
     "qualitySoon": "{label} کوالٹی ابھی دستیاب نہیں ہے۔",
     "qualityInfo": "کوالٹی: {label}",
@@ -278,7 +276,9 @@
       "connectionBody": "پہلی بار کھولنے پر یہ ڈاؤن لوڈ ہوتی ہے۔ سبق کا باقی حصہ چلتا رہے گا۔",
       "spaceTitle": "اس ویڈیو کے لیے جگہ کم ہے",
       "spaceBody": "اس ڈیوائس پر مزید {needed} جگہ خالی کریں، پھر دوبارہ کوشش کریں۔"
-    }
+    },
+    "captions": "کیپشن",
+    "transcript": "تحریری متن"
   },
   "download": {
     "download": "ڈاؤن لوڈ"

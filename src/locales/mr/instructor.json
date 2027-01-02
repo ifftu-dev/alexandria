@@ -261,7 +261,13 @@
       "applyPaste": "प्रकरणे आयात करा",
       "sortChapters": "क्रमवारी लावा",
       "jumpToMarker": "या वेळ-चिन्हावर पूर्वावलोकन करा",
-      "startTimeFormat": "सुरुवातीची वेळ (MM:SS किंवा H:MM:SS)"
+      "startTimeFormat": "सुरुवातीची वेळ (MM:SS किंवा H:MM:SS)",
+      "captionsHint": "प्रत्येक भाषेसाठी .vtt किंवा .srt फाइल जोडा. शिकणारे कॅप्शन सुरू करू शकतात, सोबत वाचू शकतात आणि कोणत्याही ओळीवर जाऊ शकतात.",
+      "captionsLanguage": "कॅप्शनची भाषा",
+      "captionsAdd": "कॅप्शन जोडा",
+      "captionsReplace": "कॅप्शन बदला",
+      "captionsRemove": "{language} कॅप्शन काढा",
+      "captionsFailed": "हे कॅप्शन जोडले गेले नाहीत. {error}"
     },
     "file": {
       "pdfHeading": "PDF दस्तऐवज",

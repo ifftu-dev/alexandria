@@ -48,6 +48,7 @@ struct Lesson {
     element_type: String,
     content: Option<String>,
     sources: Vec<LessonSource>,
+    captions: Vec<alexandria_studio::captions::Track>,
 }
 
 /// The source course, once it is known that it can be reused.
@@ -117,7 +118,17 @@ pub async fn reuse_lessons(
         contents.push(if lesson.is_text() {
             Content::Text(decode_utf8(found.bytes)?)
         } else {
-            Content::File(found.size)
+            let mut captions = Vec::with_capacity(lesson.captions.len());
+            for track in &lesson.captions {
+                let found = resolve_and_track(&state, &track.cid)
+                    .await
+                    .map_err(|error| format!("reuse_unavailable: {error}"))?;
+                captions.push((track.cid.clone(), found.size));
+            }
+            Content::File {
+                size: found.size,
+                captions,
+            }
         });
     }
 
@@ -134,8 +145,11 @@ pub async fn reuse_lessons(
 
 enum Content {
     Text(String),
-    /// A file of this many bytes, kept by its hash.
-    File(u64),
+    /// A file of this many bytes, kept by its hash, and its captions by theirs.
+    File {
+        size: u64,
+        captions: Vec<(String, u64)>,
+    },
 }
 
 impl Lesson {
@@ -194,7 +208,7 @@ fn read_source(conn: &Connection, course_id: &str) -> Result<Source, String> {
 
     let lessons = conn
         .prepare(
-            "SELECT e.id, e.title, e.element_type, e.content_cid, e.plugin_config_cid, e.sources_json
+            "SELECT e.id, e.title, e.element_type, e.content_cid, e.plugin_config_cid, e.sources_json, e.captions_json
              FROM course_elements e JOIN course_chapters c ON c.id = e.chapter_id
              WHERE c.course_id = ?1 ORDER BY c.position, e.position",
         )
@@ -238,6 +252,7 @@ fn read_source(conn: &Connection, course_id: &str) -> Result<Source, String> {
                         element_type,
                         content,
                         sources,
+                        captions: alexandria_studio::captions::from_json(row.get(6)?),
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
@@ -311,7 +326,10 @@ fn copy_lessons(
             validate_sources(&sources)?;
             let (hash, text) = match content {
                 Content::Text(text) => (None, Some(text)),
-                Content::File(size) => {
+                Content::File { size, captions } => {
+                    for (hash, size) in captions {
+                        storage::upsert_pin(conn, hash, "course", *size, false)?;
+                    }
                     let hash = lesson.content.as_deref().unwrap_or_default();
                     storage::upsert_pin(conn, hash, "course", *size, false)?;
                     (Some(hash), None)
@@ -371,6 +389,11 @@ mod tests {
         )
         .unwrap();
         conn.execute(
+            r#"UPDATE course_elements SET captions_json = '[{"lang":"hi","cid":"words-hash"}]' WHERE id = 'film'"#,
+            [],
+        )
+        .unwrap();
+        conn.execute(
             r#"UPDATE course_elements SET made_with_json = '[{"part":"lesson","by":"ai","model":"m"}]' WHERE id = 'bfs'"#,
             [],
         )
@@ -390,7 +413,10 @@ mod tests {
         let source = chosen(&db, &["bfs", "film"]).unwrap();
         let contents = [
             Content::Text("Start at one vertex.".into()),
-            Content::File(9),
+            Content::File {
+                size: 9,
+                captions: vec![("words-hash".into(), 3)],
+            },
         ];
         let target = copy_lessons(&db, &source, &contents, Some("mine".into())).unwrap();
         assert_eq!(target, "mine");
@@ -442,6 +468,16 @@ mod tests {
             )
             .unwrap();
         assert!(kept, "the author must be able to serve the file");
+        let captioned: bool = db
+            .conn()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pins WHERE cid = 'words-hash' AND auto_unpin = 0)
+                    AND (SELECT COUNT(*) = 2 FROM course_elements WHERE captions_json LIKE '%words-hash%')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(captioned, "a copied video keeps its captions");
     }
 
     #[test]

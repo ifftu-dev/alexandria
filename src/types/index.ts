@@ -350,6 +350,21 @@ export interface Element {
   made_with?: MadeWith[]
   /** A plugin lesson published with its answers: feedback only, no credential. */
   practice?: boolean
+  /** A video's captions, one file for each language. */
+  captions?: CaptionTrack[]
+}
+
+/** The captions of a video in one language (`hi`, `pt-BR`). */
+export interface CaptionTrack {
+  lang: string
+  cid: string
+}
+
+/** One caption: plain text and when it shows. */
+export interface CaptionCue {
+  start_ms: number
+  end_ms: number
+  text: string
 }
 
 export interface CreateElementRequest {

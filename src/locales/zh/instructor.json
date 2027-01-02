@@ -261,7 +261,13 @@
       "applyPaste": "导入章节",
       "sortChapters": "排序",
       "jumpToMarker": "在此时间戳预览",
-      "startTimeFormat": "开始时间（MM:SS 或 H:MM:SS）"
+      "startTimeFormat": "开始时间（MM:SS 或 H:MM:SS）",
+      "captionsHint": "为每种语言添加一个 .vtt 或 .srt 文件。学习者可以打开字幕、边看边读，并跳转到任意一行。",
+      "captionsLanguage": "字幕语言",
+      "captionsAdd": "添加字幕",
+      "captionsReplace": "替换字幕",
+      "captionsRemove": "移除{language}字幕",
+      "captionsFailed": "未能添加这些字幕。{error}"
     },
     "file": {
       "pdfHeading": "PDF 文档",

@@ -64,7 +64,7 @@ pub(crate) fn list_elements_db(
         .conn()
         .prepare(
             "SELECT id, chapter_id, title, element_type, content_cid, content_inline, position, duration_seconds, \
-             plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json, practice \
+             plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json, practice, captions_json \
              FROM course_elements WHERE chapter_id = ?1 ORDER BY position ASC",
         )
         .map_err(|e| e.to_string())?;
@@ -86,6 +86,7 @@ pub(crate) fn list_elements_db(
                 sources: sources_from_json(row.get(11)?),
                 made_with: credit::from_json(row.get(12)?),
                 practice: row.get(13)?,
+                captions: alexandria_studio::captions::from_json(row.get(14)?),
             })
         })
         .map_err(|e| e.to_string())?
@@ -183,6 +184,7 @@ fn create_element_db(
         sources: Vec::new(),
         made_with: Vec::new(),
         practice: false,
+        captions: Vec::new(),
     })
 }
 
@@ -336,7 +338,7 @@ fn update_element_db(
     db.conn()
         .query_row(
             "SELECT id, chapter_id, title, element_type, content_cid, content_inline, position, duration_seconds, \
-             plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json, practice \
+             plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json, practice, captions_json \
              FROM course_elements WHERE id = ?1",
             params![element_id],
             |row| {
@@ -355,6 +357,7 @@ fn update_element_db(
                     sources: sources_from_json(row.get(11)?),
                     made_with: credit::from_json(row.get(12)?),
                     practice: row.get(13)?,
+                    captions: alexandria_studio::captions::from_json(row.get(14)?),
                 })
             },
         )

@@ -354,6 +354,13 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "ALTER TABLE course_elements ADD COLUMN practice INTEGER NOT NULL DEFAULT 0
              CHECK (practice IN (0, 1));",
     ),
+    // A video's captions: a language and a WebVTT file for each.
+    (
+        101,
+        "lesson_captions",
+        "ALTER TABLE course_elements ADD COLUMN captions_json TEXT
+             CHECK (captions_json IS NULL OR json_valid(captions_json));",
+    ),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

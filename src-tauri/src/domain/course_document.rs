@@ -161,6 +161,9 @@ pub struct DocumentElement {
     /// gives feedback and never earns a credential.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub practice: bool,
+    /// A video's captions, one WebVTT file for each language.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub captions: Vec<alexandria_studio::captions::Track>,
 }
 
 /// A single chapter marker within a video element (used for

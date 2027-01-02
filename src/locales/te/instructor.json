@@ -261,7 +261,13 @@
       "applyPaste": "అధ్యాయాలను దిగుమతి చేయి",
       "sortChapters": "క్రమబద్ధీకరించు",
       "jumpToMarker": "ఈ టైమ్‌స్టాంప్ వద్ద ప్రివ్యూ",
-      "startTimeFormat": "ప్రారంభ సమయం (MM:SS లేదా H:MM:SS)"
+      "startTimeFormat": "ప్రారంభ సమయం (MM:SS లేదా H:MM:SS)",
+      "captionsHint": "ప్రతి భాషకు ఒక .vtt లేదా .srt ఫైల్ చేర్చండి. అభ్యాసకులు క్యాప్షన్‌లను ఆన్ చేయవచ్చు, చూస్తూ చదవవచ్చు, ఏ వాక్యానికైనా వెళ్లవచ్చు.",
+      "captionsLanguage": "క్యాప్షన్‌ల భాష",
+      "captionsAdd": "క్యాప్షన్‌లు చేర్చండి",
+      "captionsReplace": "క్యాప్షన్‌లను మార్చండి",
+      "captionsRemove": "{language} క్యాప్షన్‌లను తీసివేయండి",
+      "captionsFailed": "ఈ క్యాప్షన్‌లు చేర్చబడలేదు. {error}"
     },
     "file": {
       "pdfHeading": "PDF పత్రం",

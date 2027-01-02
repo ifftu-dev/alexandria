@@ -829,7 +829,7 @@ async function deleteCourse() {
         <div class="flex flex-wrap gap-2"><AppButton type="submit" :disabled="!selectedWorkflow" :loading="preparingRun">{{ t('instructor.studio.prepareRun') }}</AppButton><AppButton type="button" variant="ghost" @click="router.push('/instructor/workflows')">{{ t('instructor.studio.manageWorkflows') }}</AppButton></div>
       </form>
       <StudioRunPanel v-if="activeRun" :run-id="activeRun" :draft-dirty="editorDirty" @applied="reloadAfterRun" @close="activeRun = null" />
-      <div class="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
       <OutlinePanel
         :course-id="course.id"
         :chapters="chapters"

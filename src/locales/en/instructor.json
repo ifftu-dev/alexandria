@@ -261,7 +261,13 @@
       "applyPaste": "Import chapters",
       "sortChapters": "Sort",
       "jumpToMarker": "Preview at this timestamp",
-      "startTimeFormat": "Start time (MM:SS or H:MM:SS)"
+      "startTimeFormat": "Start time (MM:SS or H:MM:SS)",
+      "captionsHint": "Add a .vtt or .srt file for each language. Learners can turn captions on, read along and jump to any line.",
+      "captionsLanguage": "Language of the captions",
+      "captionsAdd": "Add captions",
+      "captionsReplace": "Replace captions",
+      "captionsRemove": "Remove {language} captions",
+      "captionsFailed": "These captions were not added. {error}"
     },
     "file": {
       "pdfHeading": "PDF document",

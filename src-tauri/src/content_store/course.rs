@@ -47,6 +47,8 @@ pub enum CourseDocError {
     InvalidTeachingRoster(String),
     #[error("invalid credit: {0}")]
     InvalidCredit(String),
+    #[error("invalid captions: {0}")]
+    InvalidCaptions(String),
 }
 
 /// Structural limits for an untrusted signed course document, checked before
@@ -200,6 +202,9 @@ fn validate_payload(payload: &CourseDocumentPayload) -> Result<(), CourseDocErro
         validate_sources(&element.sources).map_err(CourseDocError::InvalidCredit)?;
         alexandria_studio::credit::validate(&element.made_with)
             .map_err(|error| CourseDocError::InvalidCredit(error.to_string()))?;
+        alexandria_studio::captions::validate(&element.captions).map_err(|error| {
+            CourseDocError::InvalidCaptions(format!("element {}: {error}", element.id))
+        })?;
     }
     Ok(())
 }
@@ -381,6 +386,7 @@ mod tests {
                         sources: vec![],
                         made_with: vec![],
                         practice: false,
+                        captions: vec![],
                     },
                     DocumentElement {
                         id: "el_002".to_string(),
@@ -395,6 +401,7 @@ mod tests {
                         sources: vec![],
                         made_with: vec![],
                         practice: false,
+                        captions: vec![],
                     },
                 ],
             }],
@@ -490,6 +497,7 @@ mod tests {
             sources: vec![],
             made_with: vec![],
             practice: false,
+            captions: vec![],
         });
 
         let signed = sign_course_document(&payload, &key).unwrap();
@@ -522,6 +530,7 @@ mod tests {
             sources: vec![],
             made_with: vec![],
             practice: false,
+            captions: vec![],
         }
     }
 

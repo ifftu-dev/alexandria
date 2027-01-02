@@ -261,7 +261,13 @@
       "applyPaste": "अध्याय आयात करें",
       "sortChapters": "क्रम लगाएँ",
       "jumpToMarker": "इस टाइमस्टैम्प पर पूर्वावलोकन करें",
-      "startTimeFormat": "आरंभ समय (MM:SS या H:MM:SS)"
+      "startTimeFormat": "आरंभ समय (MM:SS या H:MM:SS)",
+      "captionsHint": "हर भाषा के लिए .vtt या .srt फ़ाइल जोड़ें। शिक्षार्थी कैप्शन चालू कर सकते हैं, साथ-साथ पढ़ सकते हैं और किसी भी पंक्ति पर जा सकते हैं।",
+      "captionsLanguage": "कैप्शन की भाषा",
+      "captionsAdd": "कैप्शन जोड़ें",
+      "captionsReplace": "कैप्शन बदलें",
+      "captionsRemove": "{language} कैप्शन हटाएँ",
+      "captionsFailed": "ये कैप्शन नहीं जोड़े गए। {error}"
     },
     "file": {
       "pdfHeading": "PDF दस्तावेज़",

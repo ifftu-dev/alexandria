@@ -241,8 +241,6 @@
     "speedNormal": "正常",
     "qualityAuto": "自动",
     "speedInfo": "速度：{label}",
-    "captionsSoon": "字幕暂不可用。",
-    "captionsOff": "字幕已关闭",
     "pipUnavailable": "画中画不可用",
     "qualitySoon": "{label} 画质暂不可用。",
     "qualityInfo": "画质：{label}",
@@ -278,7 +276,9 @@
       "connectionBody": "首次打开时会下载。课程的其余内容仍可使用。",
       "spaceTitle": "空间不足,无法下载此视频",
       "spaceBody": "请在此设备上再释放 {needed},然后重试。"
-    }
+    },
+    "captions": "字幕",
+    "transcript": "文字稿"
   },
   "download": {
     "download": "下载"

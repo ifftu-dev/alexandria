@@ -261,7 +261,13 @@
       "applyPaste": "ابواب درآمد کریں",
       "sortChapters": "ترتیب دیں",
       "jumpToMarker": "اس ٹائم اسٹیمپ پر پیش نظارہ",
-      "startTimeFormat": "آغاز کا وقت (MM:SS یا H:MM:SS)"
+      "startTimeFormat": "آغاز کا وقت (MM:SS یا H:MM:SS)",
+      "captionsHint": "ہر زبان کے لیے ایک .vtt یا .srt فائل شامل کریں۔ سیکھنے والے کیپشن چالو کر سکتے ہیں، ساتھ ساتھ پڑھ سکتے ہیں اور کسی بھی سطر پر جا سکتے ہیں۔",
+      "captionsLanguage": "کیپشن کی زبان",
+      "captionsAdd": "کیپشن شامل کریں",
+      "captionsReplace": "کیپشن بدلیں",
+      "captionsRemove": "{language} کیپشن ہٹائیں",
+      "captionsFailed": "یہ کیپشن شامل نہیں ہوئے۔ {error}"
     },
     "file": {
       "pdfHeading": "PDF دستاویز",

@@ -261,7 +261,13 @@
       "applyPaste": "Importer les chapitres",
       "sortChapters": "Trier",
       "jumpToMarker": "Prévisualiser à cet horodatage",
-      "startTimeFormat": "Heure de début (MM:SS ou H:MM:SS)"
+      "startTimeFormat": "Heure de début (MM:SS ou H:MM:SS)",
+      "captionsHint": "Ajoutez un fichier .vtt ou .srt par langue. Les apprenants peuvent activer les sous-titres, les suivre et aller à n’importe quelle ligne.",
+      "captionsLanguage": "Langue des sous-titres",
+      "captionsAdd": "Ajouter des sous-titres",
+      "captionsReplace": "Remplacer les sous-titres",
+      "captionsRemove": "Supprimer les sous-titres en {language}",
+      "captionsFailed": "Ces sous-titres n’ont pas été ajoutés. {error}"
     },
     "file": {
       "pdfHeading": "Document PDF",

@@ -47,6 +47,10 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
     { id: 'element-package', chapter_id: chapter.id, title: 'Workshop safety', element_type: 'package', content_cid: HASH,
       content_inline: null, position: 1, duration_seconds: null },
   ]
+  if (new URLSearchParams(location.search).has('filmed')) {
+    elements.push({ id: 'element-video', chapter_id: chapter.id, title: 'Watch the lockout', element_type: 'video', content_cid: HASH,
+      content_inline: null, position: 2, duration_seconds: 95, captions: [] })
+  }
   const imported = new Set<string>([HASH])
   const calls: { command: string, args: unknown }[] = []
   const control = { nextPath: GOOD_PACKAGE as string | null, refuseUpdate: false, draftReply: 'valid' as 'valid' | 'malformed' }
@@ -304,6 +308,14 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
         if (req.content_hash) element.content_cid = req.content_hash
         if (req.content_inline !== undefined) element.content_inline = req.content_inline
         return { ...element }
+      }
+      case 'set_video_captions': {
+        const element = elements.find(item => item.id === args.elementId)!
+        const file = args.file as string | null
+        if (file !== null && !file.includes('-->')) throw new Error('invalid_input: No captions were found in this file. Choose a .vtt or .srt file')
+        element.captions = [...(element.captions ?? []).filter(track => track.lang !== args.lang),
+          ...(file === null ? [] : [{ lang: String(args.lang), cid: HASH }])].sort((a, b) => a.lang.localeCompare(b.lang))
+        return element.captions
       }
       // A preview runs on the player fixture's attempt rules, through the
       // preview commands only. The cmi5 host answers them itself.

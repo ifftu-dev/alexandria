@@ -261,7 +261,13 @@
       "applyPaste": "অধ্যায় আমদানি করুন",
       "sortChapters": "সাজান",
       "jumpToMarker": "এই সময়চিহ্নে প্রিভিউ দেখুন",
-      "startTimeFormat": "শুরুর সময় (MM:SS বা H:MM:SS)"
+      "startTimeFormat": "শুরুর সময় (MM:SS বা H:MM:SS)",
+      "captionsHint": "প্রতিটি ভাষার জন্য একটি .vtt বা .srt ফাইল যোগ করুন। শিক্ষার্থীরা ক্যাপশন চালু করতে, সঙ্গে সঙ্গে পড়তে এবং যেকোনো লাইনে যেতে পারবেন।",
+      "captionsLanguage": "ক্যাপশনের ভাষা",
+      "captionsAdd": "ক্যাপশন যোগ করুন",
+      "captionsReplace": "ক্যাপশন বদলান",
+      "captionsRemove": "{language} ক্যাপশন সরান",
+      "captionsFailed": "এই ক্যাপশনগুলি যোগ হয়নি। {error}"
     },
     "file": {
       "pdfHeading": "PDF ডকুমেন্ট",

@@ -241,8 +241,6 @@
     "speedNormal": "Normal",
     "qualityAuto": "Auto",
     "speedInfo": "Speed: {label}",
-    "captionsSoon": "Captions aren't available yet.",
-    "captionsOff": "Captions off",
     "pipUnavailable": "Picture-in-picture unavailable",
     "qualitySoon": "{label} quality isn't available yet.",
     "qualityInfo": "Quality: {label}",
@@ -278,7 +276,9 @@
       "connectionBody": "It downloads the first time you open it. The rest of the lesson still works.",
       "spaceTitle": "Not enough space for this video",
       "spaceBody": "Free up {needed} more on this device, then try again."
-    }
+    },
+    "captions": "Captions",
+    "transcript": "Transcript"
   },
   "download": {
     "download": "Download"

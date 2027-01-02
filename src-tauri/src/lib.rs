@@ -2154,6 +2154,8 @@ pub fn run() {
             commands::elements::move_element,
             commands::elements::set_video_chapters,
             commands::elements::list_video_chapters,
+            commands::captions::set_video_captions,
+            commands::captions::read_video_captions,
             commands::video_signals::video_record_signal,
             commands::video_signals::video_get_signals,
             commands::family_planner::family_learner_contacts,
