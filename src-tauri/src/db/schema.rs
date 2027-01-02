@@ -340,6 +340,14 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Fingerprints of published courses, and the sampled index that finds
     // courses sharing text. See `crate::overlap::index`.
     (98, "course_overlap", include_str!("course_overlap.sql")),
+    // Keep every hash until the index is full, so that a course sharing one
+    // paragraph is found. Courses are indexed again.
+    (
+        99,
+        "course_overlap_whole",
+        "DELETE FROM course_prints;
+         UPDATE course_marks_sample SET bits = 0;",
+    ),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

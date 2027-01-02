@@ -95,5 +95,25 @@
       "kind": "这类课时无法复制。"
     }
   },
-  "listSeparator": "、"
+  "listSeparator": "、",
+  "matches": {
+    "heading": "与其他课程相同的内容",
+    "compared": "仅与 Alexandria 课程比较：此设备上有 {count} 门，{when}更新。 | 仅与 Alexandria 课程比较：此设备上有 {count} 门，{when}更新。",
+    "nothingYet": "此设备上还没有可供比较的其他课程。",
+    "waiting": "还有 {count} 门课程暂时无法读取。 | 还有 {count} 门课程暂时无法读取。",
+    "again": "再次检查",
+    "checking": "正在与其他课程比较…",
+    "failed": "比较未完成。请再次检查，或直接发布。",
+    "none": "没有发现相同的段落。",
+    "uncredited": "“{lesson}”没有为这段内容致谢 | “{lesson}”没有为这些内容致谢",
+    "yours": "你的课时",
+    "permission": "我已获得许可",
+    "edit": "编辑我的课时",
+    "morePassages": "还有 {count} 段。 | 还有 {count} 段。",
+    "showAll": "显示全部 {count} 处",
+    "matches": "{lesson} 与 {source} 有相同内容",
+    "credited": "已致谢",
+    "note": "有相同内容也可以发布。只比较文字课时。",
+    "confirm": "与其他课程的 {count} 处相同内容尚未致谢。 | 与其他课程的 {count} 处相同内容尚未致谢。"
+  }
 }

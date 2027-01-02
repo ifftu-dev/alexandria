@@ -95,5 +95,25 @@
       "kind": "Ce type de leçon ne peut pas être copié."
     }
   },
-  "listSeparator": ", "
+  "listSeparator": ", ",
+  "matches": {
+    "heading": "Correspondances avec d’autres cours",
+    "compared": "Comparé uniquement aux cours Alexandria : {count} sur cet appareil, mis à jour {when}. | Comparé uniquement aux cours Alexandria : {count} sur cet appareil, mis à jour {when}.",
+    "nothingYet": "Il n’y a pas encore d’autres cours sur cet appareil pour comparer.",
+    "waiting": "{count} autre cours n’a pas encore pu être lu. | {count} autres cours n’ont pas encore pu être lus.",
+    "again": "Vérifier à nouveau",
+    "checking": "Comparaison avec d’autres cours…",
+    "failed": "La comparaison n’a pas abouti. Vérifiez à nouveau ou publiez sans elle.",
+    "none": "Aucun passage correspondant.",
+    "uncredited": "« {lesson} » n’a pas de crédit pour ce passage | « {lesson} » n’a pas de crédit pour ces passages",
+    "yours": "Votre leçon",
+    "permission": "J’ai l’autorisation",
+    "edit": "Modifier ma leçon",
+    "morePassages": "Et {count} autre passage. | Et {count} autres passages.",
+    "showAll": "Tout afficher ({count})",
+    "matches": "{lesson} correspond à {source}",
+    "credited": "Crédité",
+    "note": "Vous pouvez publier malgré des correspondances. Seules les leçons écrites sont comparées.",
+    "confirm": "{count} correspondance avec un autre cours n’a pas encore de crédit. | {count} correspondances avec d’autres cours n’ont pas encore de crédit."
+  }
 }
