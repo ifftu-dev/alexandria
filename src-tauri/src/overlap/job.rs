@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use super::course::{CourseFingerprint, MAX_BYTES};
-use super::index::{self, LessonBody, Pending, Source};
+use super::index::{self, LessonBody, Source};
 use super::Text;
 use crate::content_store::content;
 use crate::content_store::node::ContentNode;
@@ -75,7 +75,7 @@ pub(crate) async fn start(state: &ProfileState<'_, AppState>) {
         .await;
 }
 
-async fn index_waiting(
+pub(super) async fn index_waiting(
     db: &impl PackageDb,
     node: &ContentNode,
     resolver: Option<&ContentResolver>,
@@ -90,9 +90,9 @@ async fn index_waiting(
         else {
             return Ok(());
         };
-        let found = match own(node, &pending).await {
+        let found = match own(node, &pending.lessons).await {
             Some(print) => Some((Source::Text, print)),
-            None => published(resolver, &pending)
+            None => published(resolver, pending.fingerprint_cid.as_deref())
                 .await
                 .map(|print| (Source::Published, print)),
         };
@@ -106,30 +106,49 @@ async fn index_waiting(
 
 /// Worked out here, when every written lesson is on this device. That is
 /// worth more than the author's word.
-async fn own(node: &ContentNode, pending: &Pending) -> Option<CourseFingerprint> {
-    let mut lessons = Vec::with_capacity(pending.lessons.len());
-    for (id, body) in &pending.lessons {
+pub(super) async fn own(
+    node: &ContentNode,
+    lessons: &[(String, LessonBody)],
+) -> Option<CourseFingerprint> {
+    let mut texts = Vec::with_capacity(lessons.len());
+    for (id, body) in lessons {
         let text = match body {
             LessonBody::Here(text) => text.clone(),
             LessonBody::Named(hash) => stored_lesson(node, hash).await?,
         };
-        lessons.push((id.clone(), text));
+        texts.push((id.clone(), text));
     }
-    Some(fingerprint_of(lessons).await.unwrap_or_default())
+    Some(fingerprint_of(texts).await.unwrap_or_default())
 }
 
 /// The one the signed course document names, not kept after this.
-async fn published(
+pub(super) async fn published(
     resolver: Option<&ContentResolver>,
-    pending: &Pending,
+    fingerprint_cid: Option<&str>,
 ) -> Option<CourseFingerprint> {
-    let hash = pending.fingerprint_cid.as_deref()?;
-    let fetch = resolver?.resolve_preview_bounded(hash, MAX_BYTES);
-    let found = tokio::time::timeout(FETCH_TIMEOUT, fetch)
-        .await
-        .ok()?
-        .ok()?;
-    CourseFingerprint::decode(&found.bytes)
+    CourseFingerprint::decode(&fetched(resolver?, fingerprint_cid?, MAX_BYTES).await?)
+}
+
+/// A lesson's text, from this device or another, not kept after this.
+pub(super) async fn lesson_text(
+    node: &ContentNode,
+    resolver: Option<&ContentResolver>,
+    body: &LessonBody,
+) -> Option<String> {
+    let hash = match body {
+        LessonBody::Here(text) => return Some(text.clone()),
+        LessonBody::Named(hash) => hash,
+    };
+    if let Some(text) = stored_lesson(node, hash).await {
+        return Some(text);
+    }
+    String::from_utf8(fetched(resolver?, hash, MAX_LESSON_BYTES).await?).ok()
+}
+
+async fn fetched(resolver: &ContentResolver, hash: &str, most: usize) -> Option<Vec<u8>> {
+    let fetch = resolver.resolve_preview_bounded(hash, most);
+    let found = tokio::time::timeout(FETCH_TIMEOUT, fetch).await.ok()?;
+    Some(found.ok()?.bytes)
 }
 
 #[cfg(test)]
