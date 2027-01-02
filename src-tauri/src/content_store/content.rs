@@ -137,6 +137,15 @@ pub async fn add_bytes_unencrypted(
     })
 }
 
+/// Store the plaintext of content this device holds, so others can read it.
+///
+/// For publishing what [`add_bytes`] encrypted for the author alone. Content
+/// already stored in the clear keeps its hash.
+pub async fn publish_copy(node: &ContentNode, hash_hex: &str) -> Result<AddResult, ContentError> {
+    let bytes = get_bytes(node, hash_hex).await?;
+    add_bytes_unencrypted(node, &bytes).await
+}
+
 /// Fetch content from the local store by BLAKE3 hash.
 ///
 /// Returns the raw bytes. Returns `ContentError::NotFound` if the
