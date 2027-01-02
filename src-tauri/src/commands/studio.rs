@@ -743,6 +743,10 @@ pub async fn studio_prepare_scenes(
     })
 }
 
+/// Starts the error of a draft its check refused. The draft panel explains it;
+/// it is not one of the chat's codes.
+const ACTIVITY_CHECK: &str = "activity_check";
+
 /// Checks a draft beyond its shape: an activity with its plugin, and a
 /// video's scenes against the pictures Alexandria draws. Others pass.
 async fn verify_draft(run: &StudioRun, reply: &str) -> Result<(), String> {
@@ -816,7 +820,7 @@ pub async fn studio_send_draft(
             let again = match again {
                 Ok(text) => match verify_draft(run, &text).await {
                     Err(problem) if !usable_scenes(run, &text) => {
-                        Err(format!("activity_check: {problem}"))
+                        Err(format!("{ACTIVITY_CHECK}: {problem}"))
                     }
                     _ => Ok(text),
                 },
@@ -850,7 +854,7 @@ pub async fn studio_keep_draft(
     let run = with_db(&state, |db| store::run(db, &run_id))?.value;
     verify_draft(&run, &text)
         .await
-        .map_err(|problem| format!("activity_check: {problem}"))?;
+        .map_err(|problem| format!("{ACTIVITY_CHECK}: {problem}"))?;
     let terms = review_terms(&run, &text)?;
     let terms = match terms {
         Some(terms) => Some(

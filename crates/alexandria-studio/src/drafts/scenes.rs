@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 use crate::guides::{fits, object, unbounded};
 use crate::{Error, Result};
 
-const MAX_SCENES: u64 = 12;
+const MAX_SCENES: usize = 12;
 /// More bars than this leave no room for their values.
 const MAX_BARS: usize = 12;
 
@@ -90,17 +90,20 @@ pub(super) struct Read {
 
 /// Reads a reply. Small models often write a label that is too long for its
 /// picture, so a picture that does not fit gives way to the scene's title
-/// and the scene is kept. A reply that is not scenes at all is refused.
+/// and the scene is kept. Scenes beyond what was asked for are dropped. A
+/// reply that is not scenes at all is refused.
 pub(super) fn read(reply: &str, only_one: bool) -> Result<Read> {
     let invalid = |why: &str| Error::Invalid(format!("The draft does not fit: {why}"));
     let mut draft: Value =
         serde_json::from_str(reply).map_err(|_| invalid("it must be one JSON object"))?;
     tidy(&mut draft);
+    if let Some(scenes) = draft["scenes"].as_array_mut() {
+        scenes.truncate(if only_one { 1 } else { MAX_SCENES });
+    }
     let any = json!({"type": "any"});
-    let most = if only_one { 1 } else { MAX_SCENES };
     let outline = object(
         &["scenes"],
-        json!({"scenes": {"type": "array", "minItems": 1, "maxItems": most, "items": scene(any.clone(), any)}}),
+        json!({"scenes": {"type": "array", "minItems": 1, "items": scene(any.clone(), any)}}),
     );
     fits(&outline, &draft)?;
     let mut problems = Vec::new();
@@ -209,9 +212,8 @@ mod tests {
 
     #[test]
     fn one_scene_means_one() {
-        assert!(read(REPLY, true).is_err());
-        let reply: Value = serde_json::from_str(REPLY).unwrap();
-        let one = json!({"scenes": [reply["scenes"][0]]}).to_string();
-        assert!(read(&one, true).is_ok());
+        let Read { draft, .. } = read(REPLY, true).unwrap();
+        assert_eq!(draft["scenes"].as_array().unwrap().len(), 1);
+        assert_eq!(draft["scenes"][0]["title"], "The question");
     }
 }
