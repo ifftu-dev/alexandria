@@ -9,7 +9,7 @@ import {
 } from '@/composables/learningPersonalizationRegistry'
 import { useLearningPersonalization } from '@/composables/useLearningPersonalization'
 import { buildRevisionQueue, type CourseStudySnapshot } from '@/composables/useLearningInsights'
-import type { SavedRecallQuestion } from '@/types'
+import type { RecallRating, SavedRecallQuestion } from '@/types'
 
 const props = defineProps<{
   preferencesOnly?: boolean
@@ -20,13 +20,14 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'review-recall', id: string, retire: boolean): void
+  (e: 'review-recall', id: string, rating: RecallRating): void
   (e: 'retry'): void
 }>()
 
 const { t } = useI18n()
 const prefs = useLearningPersonalization()
 const promptDismissed = ref(false)
+const RATINGS = { again: 'notes.recall.again', got_it: 'notes.recall.gotIt', retire: 'notes.recall.retire' } as const
 
 const queue = computed(() =>
   buildRevisionQueue(
@@ -37,6 +38,7 @@ const queue = computed(() =>
   ),
 )
 
+const answers = computed(() => new Map(props.questions.map(q => [q.id as string | null, q.answer])))
 const nextPromptItem = computed(() => queue.value[0] ?? null)
 const showInAppPrompt = computed(() =>
   prefs.revisionAutoPrompt.value && !promptDismissed.value && queue.value.length > 0,
@@ -194,6 +196,10 @@ const showInAppPrompt = computed(() =>
               <div class="min-w-0 flex-1">
                 <p class="break-words text-sm font-medium text-foreground">{{ item.title }}</p>
                 <p class="truncate text-xs text-muted-foreground">{{ item.subtitle }}</p>
+                <details v-if="answers.get(item.recallQuestionId)" class="mt-1 text-xs text-foreground">
+                  <summary class="cursor-pointer text-primary-text">{{ t('notes.recall.showAnswer') }}</summary>
+                  <p class="mt-1 whitespace-pre-wrap break-words">{{ answers.get(item.recallQuestionId) }}</p>
+                </details>
               </div>
               <span
                 class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium"
@@ -219,20 +225,14 @@ const showInAppPrompt = computed(() =>
               </router-link>
               <template v-if="item.recallQuestionId">
                 <AppButton
+                  v-for="(label, rating) in RATINGS"
+                  :key="rating"
                   variant="outline"
                   size="sm"
                   :disabled="busy"
-                  @click="emit('review-recall', item.recallQuestionId, false)"
+                  @click="emit('review-recall', item.recallQuestionId, rating)"
                 >
-                  {{ t('learn.notebook.keep') }}
-                </AppButton>
-                <AppButton
-                  variant="outline"
-                  size="sm"
-                  :disabled="busy"
-                  @click="emit('review-recall', item.recallQuestionId, true)"
-                >
-                  {{ t('learn.notebook.retire') }}
+                  {{ t(label) }}
                 </AppButton>
               </template>
             </div>

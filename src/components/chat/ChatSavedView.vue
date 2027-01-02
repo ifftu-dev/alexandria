@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ConfirmDialog } from '@/components/ui'
 import { useChat } from '@/composables/useChat'
 import { chatErrorCode } from '@/utils/chatErrors'
-import { useCourseNotes } from '@/composables/useCourseNotes'
+import { useNotes } from '@/composables/useNotes'
 import type { ChatArtifact } from '@/types'
 import { vFormulaText } from '@/utils/formulas'
 
@@ -16,24 +16,20 @@ const studying = ref<string | null>(null)
 const position = ref(0)
 const revealed = ref(false)
 const deleting = ref<string | null>(null)
-const courseNotes = useCourseNotes()
-/** Per note: copying to its course, copied, or why it could not be. */
-const courseState = ref<Record<string, 'busy' | 'saved' | 'not_enrolled' | 'failed'>>({})
+const notes = useNotes()
+/** Per note: copying to the notebook, copied, or that it could not be. */
+const copies = ref<Record<string, 'busy' | 'saved' | 'failed'>>({})
 
-function citedLesson(item: DeepReadonly<ChatArtifact>) {
-  return item.body.kind === 'note' ? item.sources.find((s) => s.kind === 'lesson') : undefined
-}
-
-/** Copies a saved note into the course of the lesson it cites. */
-async function toCourse(item: DeepReadonly<ChatArtifact>) {
-  courseState.value = { ...courseState.value, [item.id]: 'busy' }
-  let next: 'saved' | 'not_enrolled' | 'failed' = 'saved'
+/** Copies a saved note into the notebook, beside the lesson it cites if it has one. */
+async function toNotebook(id: string) {
+  copies.value = { ...copies.value, [id]: 'busy' }
+  let next: 'saved' | 'failed' = 'saved'
   try {
-    await courseNotes.saveFromChat(item.id)
-  } catch (e) {
-    next = chatErrorCode(e) === 'not_enrolled' ? 'not_enrolled' : 'failed'
+    await notes.saveFromChat(id)
+  } catch {
+    next = 'failed'
   }
-  courseState.value = { ...courseState.value, [item.id]: next }
+  copies.value = { ...copies.value, [id]: next }
 }
 
 onMounted(() => {
@@ -113,17 +109,16 @@ function formatDate(value: string) {
         <div v-else-if="open === item.id" class="border-t border-border px-3 py-2 text-sm">
           <template v-if="item.body.kind === 'note'">
             <p class="whitespace-pre-wrap" v-formula-text="item.body.text" />
-            <div v-if="citedLesson(item)" class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-              <span v-if="courseState[item.id] === 'saved'" class="text-success-text">{{ t('chat.courseNotes.saved', { lesson: citedLesson(item)!.label }) }}</span>
+            <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span v-if="copies[item.id] === 'saved'" role="status" class="text-success-text">{{ t('notes.chat.saved') }}</span>
               <button
                 v-else
                 type="button"
                 class="rounded-full border border-border px-2 py-0.5 font-medium hover:bg-muted disabled:opacity-60"
-                :disabled="courseState[item.id] === 'busy'"
-                @click="toCourse(item)"
-              >{{ t('chat.courseNotes.add', { lesson: citedLesson(item)!.label }) }}</button>
-              <span v-if="courseState[item.id] === 'not_enrolled'" class="text-muted-foreground">{{ t('chat.courseNotes.notEnrolled') }}</span>
-              <span v-else-if="courseState[item.id] === 'failed'" class="text-error">{{ t('chat.courseNotes.failed') }}</span>
+                :disabled="copies[item.id] === 'busy'"
+                @click="toNotebook(item.id)"
+              >{{ t('notes.chat.add') }}</button>
+              <span v-if="copies[item.id] === 'failed'" class="text-error">{{ t('notes.errors.generic') }}</span>
             </div>
           </template>
           <dl v-else class="space-y-1.5">

@@ -1,0 +1,147 @@
+{
+  "title": "Notes",
+  "notebook": "My notebook",
+  "new": "New note",
+  "inbox": "Inbox",
+  "trash": "Trash",
+  "review": "Review",
+  "reviewDue": "Review · {count}",
+  "studyPlan": "Study plan",
+  "choose": "Choose a note to read it here.",
+  "empty": {
+    "title": "A place for your ideas",
+    "body": "Write something now, or save a passage as you learn.",
+    "write": "Write a note"
+  },
+  "paused": {
+    "title": "Notebook paused",
+    "body": "Finish your assessment to use notes and review questions."
+  },
+  "list": {
+    "label": "Your notes",
+    "search": "Search notes",
+    "place": "Where to look",
+    "all": "All notes ({count})",
+    "counted": "{name} ({count})",
+    "courses": "Courses",
+    "sort": "Sort by",
+    "recent": "Recent",
+    "byTitle": "Title",
+    "noMatches": "No matches",
+    "nothingHere": "Nothing here yet",
+    "showAll": "Show all notes",
+    "more": "Show more"
+  },
+  "capture": {
+    "saveTo": "Save to",
+    "label": "Note",
+    "placeholder": "Write a note…",
+    "save": "Save note",
+    "quote": "Quote selection",
+    "draft": "Draft, not saved yet",
+    "markdown": "Markdown works here",
+    "removePlace": "Don’t link to {place}",
+    "addPlace": "Link to {place}"
+  },
+  "dock": {
+    "title": "Lesson notes",
+    "notebook": "Notebook",
+    "close": "Close notes",
+    "thisLesson": "This lesson",
+    "otherLessons": "Other lessons",
+    "take": "Take a note",
+    "at": "Note · {time}"
+  },
+  "editor": {
+    "write": "Write",
+    "preview": "Preview",
+    "makeQuestion": "Make question",
+    "askAboutThis": "Ask about this",
+    "file": "File",
+    "restore": "Restore",
+    "more": "Note actions",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "title": "Title",
+    "untitled": "Untitled",
+    "text": "Note text",
+    "format": "Formatting",
+    "heading": "Heading",
+    "bold": "Bold",
+    "checklist": "Checklist",
+    "code": "Code",
+    "formula": "Formula",
+    "left": "{count} characters left",
+    "saved": "Saved on this device",
+    "saving": "Saving…",
+    "empty": "Not saved while empty",
+    "failed": "Not saved",
+    "inTrash": "Deleted after 30 days in Trash"
+  },
+  "file": {
+    "title": "Move to a course",
+    "move": "Move note",
+    "done": "Moved to {place}"
+  },
+  "trashing": {
+    "move": "Move to Trash",
+    "moved": "Moved to Trash",
+    "undo": "Undo",
+    "restored": "Restored",
+    "empty": "Empty Trash",
+    "emptyTitle": "Empty Trash?",
+    "deleteForever": "Delete forever",
+    "deleteTitle": "Delete this note forever?",
+    "foreverBody": "This can’t be undone. It is also removed from your other devices."
+  },
+  "conflict": {
+    "badge": "Two versions",
+    "banner": "This note was also changed on another device.",
+    "compare": "Compare",
+    "title": "Two versions saved",
+    "explain": "Two devices changed this note before they could sync. Nothing was lost.",
+    "useThis": "Use this one",
+    "keepBoth": "Keep both"
+  },
+  "export": {
+    "one": "Export this note",
+    "all": "Export all notes",
+    "done": "Exported"
+  },
+  "recall": {
+    "question": "Question",
+    "questionHint": "What do you want to remember?",
+    "answer": "Answer",
+    "private": "Questions stay on this device.",
+    "add": "Ask me later",
+    "saved": "Saved. You’ll be asked again later.",
+    "aboutLesson": "Want to remember something from this lesson?",
+    "position": "{current} of {total}",
+    "openNote": "Open the note",
+    "showAnswer": "Show answer",
+    "aloud": "Try answering aloud, then choose.",
+    "again": "Again",
+    "gotIt": "Got it",
+    "retire": "Stop asking",
+    "complete": "Review complete",
+    "nothingDue": "Nothing to review now",
+    "next": "Next question: {when}",
+    "how": "Make a question from a note and it will come back here.",
+    "done": "Done"
+  },
+  "family": {
+    "banner": "You choose what to show your guardian.",
+    "title": "Sharing with family"
+  },
+  "chat": {
+    "attach": "Ask AI about this note",
+    "attachCourse": "Ask AI about these notes",
+    "add": "Add to my notebook",
+    "saved": "In your notebook"
+  },
+  "errors": {
+    "generic": "That didn’t work. Try again.",
+    "paused": "Notes are paused until you finish your assessment.",
+    "assessmentItem": "This matches an assessment question, so it can’t be saved as a note."
+  }
+}

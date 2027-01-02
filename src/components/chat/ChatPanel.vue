@@ -130,12 +130,9 @@ watch(
 
 function cite(source: ChatSourceRef) {
   if (source.kind === 'goal') void router.push('/goals')
-  else if (source.kind === 'note' || source.kind === 'notebook') {
-    void router.push({
-      name: 'learner-notebook',
-      query: source.course_id ? { course: source.course_id } : undefined,
-    })
-  } else {
+  else if (source.kind === 'note') void router.push({ name: 'learner-notebook', query: { note: source.element_id } })
+  else if (source.kind === 'notebook') void router.push({ name: 'learner-notebook', query: { course: source.course_id } })
+  else {
     void router.push({ path: `/learn/${source.course_id}`, query: { element: source.element_id } })
   }
 }

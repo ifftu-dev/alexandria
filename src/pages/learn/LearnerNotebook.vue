@@ -1,463 +1,424 @@
 <script setup lang="ts">
-import StudyPlannerPanel from '@/components/learn/StudyPlannerPanel.vue'
-import RevisionDeckPanel from '@/components/learn/RevisionDeckPanel.vue'
-import LearningAnalyticsPanel from '@/components/learn/LearningAnalyticsPanel.vue'
-import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+// The notebook: every note, found and written in one place, and the questions
+// made from them. The note on show is in the address, so Back works.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import LearnerPlanner from '@/components/guardian/LearnerPlanner.vue'
-import NotebookTransparency from '@/components/guardian/NotebookTransparency.vue'
+import { AppButton, AppModal, ConfirmDialog, EmptyState } from '@/components/ui'
+import NoteCapture from '@/components/notes/NoteCapture.vue'
+import NoteEditor from '@/components/notes/NoteEditor.vue'
+import NoteIcon from '@/components/notes/NoteIcon.vue'
+import NoteList from '@/components/notes/NoteList.vue'
+import NoteVersions from '@/components/notes/NoteVersions.vue'
+import MakeQuestion from '@/components/notes/MakeQuestion.vue'
+import RecallCards from '@/components/notes/RecallCards.vue'
 import NotebookShare from '@/components/guardian/NotebookShare.vue'
-import AppButton from '@/components/ui/AppButton.vue'
-import AppInput from '@/components/ui/AppInput.vue'
-import AppTextarea from '@/components/ui/AppTextarea.vue'
-import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
-import { useLearnerNotebook } from '@/composables/useLearnerNotebook'
-import { useLearningInsights } from '@/composables/useLearningInsights'
-import { useCourseNotes } from '@/composables/useCourseNotes'
-import { useGuardian } from '@/composables/useGuardian'
+import NotebookTransparency from '@/components/guardian/NotebookTransparency.vue'
+import StudyPlan from '@/components/learn/StudyPlan.vue'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useChat } from '@/composables/useChat'
 import { useChatAvailability } from '@/composables/useChatAvailability'
-import type { CourseNote, SavedRecallQuestion } from '@/types'
-import { vFormulaText } from '@/utils/formulas'
+import { useGuardian } from '@/composables/useGuardian'
+import { useLearnerNotebook } from '@/composables/useLearnerNotebook'
+import { useNotes } from '@/composables/useNotes'
+import { usePhoneLayout } from '@/composables/usePhoneLayout'
+import type { Note, NoteFilter, NoteOrder, NotesOverview, NoteSummary } from '@/types'
+import { noteErrorKey, notesPaused } from '@/utils/noteErrors'
 
-type FilterTab = 'all' | 'video_timestamp' | 'subscreen' | 'recall'
+type Dialog =
+  | { kind: 'new' | 'review' | 'family' | 'lessonQuestion' }
+  | { kind: 'ask', note: Note, passage: string }
+  | { kind: 'file' | 'more' | 'versions', note: Note }
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
+const notes = useNotes()
 const notebook = useLearnerNotebook()
-const insights = useLearningInsights()
-const courseNotes = useCourseNotes()
-const { guardians, loaded: guardiansLoaded, refreshLinks } = useGuardian()
-const { isMinor } = useAccountStatus()
 const chat = useChat()
 const { restricted: chatRestricted } = useChatAvailability()
+const { guardians, loaded: guardiansLoaded, refreshLinks } = useGuardian()
+const { isMinor } = useAccountStatus()
+const phone = usePhoneLayout()
 
-const notes = ref<CourseNote[]>([])
-const questions = ref<SavedRecallQuestion[]>([])
-const draft = ref('')
-const busy = ref(false)
+const text = (key: string) => typeof route.query[key] === 'string' ? route.query[key] : ''
+const selected = computed(() => text('note') || null)
+const studyPlan = computed(() => text('view') === 'plan')
+/** The lesson the learner came from, which a question can be about. */
+const lesson = computed(() => text('course') && text('element') ? { courseId: text('course'), elementId: text('element') } : null)
+const guarded = computed(() => isMinor.value || guardians.value.length > 0)
+
+const root = ref<HTMLElement | null>(null)
+const overview = ref<NotesOverview | null>(null)
+const list = ref<NoteSummary[]>([])
+const cursor = ref<string | null>(null)
+const due = ref(0)
+const filter = ref<NoteFilter>(text('course') ? { kind: 'course', course_id: text('course') } : { kind: 'all' })
+const order = ref<NoteOrder>('recent')
+const query = ref('')
+const loading = ref(true)
+const paused = ref(false)
 const error = ref('')
+const dialog = ref<Dialog | null>(null)
+const message = ref<{ text: string, undo?: string } | null>(null)
+const emptying = ref(false)
+const deleting = ref<Note | null>(null)
+const target = ref('')
 
-// Filters & search
-const activeTab = ref<FilterTab>('all')
-const searchQuery = ref('')
-const selectedCourseFilter = ref<string>('')
+const courses = computed(() => overview.value?.courses.map(c => ({ id: c.course_id, title: c.title })) ?? [])
+const empty = computed(() => overview.value !== null && !overview.value.all && !overview.value.trash)
 
-// Quick note composer (when opened with ?course=... or creating a note on an existing course)
-const newNoteOpen = ref(false)
-const newNoteTitle = ref('')
-const newNoteBody = ref('')
-const newNoteCourseId = ref('')
-const noteSaving = ref(false)
+// ── Reading the list ────────────────────────────────────────────────
 
-// Inline edit / delete
-const editingId = ref<string | null>(null)
-const editTitle = ref('')
-const editBody = ref('')
-const deletingId = ref<string | null>(null)
-
-const course = computed(() => (typeof route.query.course === 'string' ? route.query.course : ''))
-const element = computed(() => (typeof route.query.element === 'string' ? route.query.element : ''))
-
-// Children & profiles with linked guardians get the guardian sharing,
-// transparency, and family planner layer right inside this same notebook.
-const showGuardianLayer = computed(() => isMinor.value || guardians.value.length > 0)
-
-function formatTimestamp(seconds: number | null | undefined): string {
-  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return '0:00'
-  const total = Math.floor(seconds)
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const s = total % 60
-  return h > 0
-    ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-    : `${m}:${String(s).padStart(2, '0')}`
+function failed(e: unknown) {
+  paused.value = notesPaused(e)
+  error.value = paused.value ? '' : t(noteErrorKey(e))
 }
 
-const courseOptions = computed(() => {
-  const seen = new Map<string, string>()
-  for (const n of notes.value) {
-    if (!seen.has(n.course_id)) {
-      seen.set(n.course_id, n.course_title || n.course_id)
-    }
-  }
-  return Array.from(seen.entries()).map(([id, title]) => ({ id, title }))
-})
-
-const filteredNotes = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  return notes.value.filter((n) => {
-    if (selectedCourseFilter.value && n.course_id !== selectedCourseFilter.value) return false
-    if (activeTab.value === 'video_timestamp' && n.video_timestamp_seconds == null) return false
-    if (activeTab.value === 'subscreen' && !n.anchor_subscreen) return false
-    if (q) {
-      const hay = `${n.title ?? ''} ${n.body} ${n.course_title ?? ''} ${n.element_title ?? ''} ${n.anchor_label ?? ''}`.toLowerCase()
-      if (!hay.includes(q)) return false
-    }
-    return true
-  })
-})
-
-const videoNoteCount = computed(() => notes.value.filter((n) => n.video_timestamp_seconds != null).length)
-const subscreenNoteCount = computed(() => notes.value.filter((n) => !!n.anchor_subscreen).length)
-
-function noteLink(note: CourseNote) {
-  const query: Record<string, string> = {}
-  if (note.element_id) query.element = note.element_id
-  if (note.video_timestamp_seconds != null) query.t = String(note.video_timestamp_seconds)
-  if (note.anchor_subscreen) query.section = note.anchor_subscreen
-  return { name: 'learn', params: { id: note.course_id }, query }
-}
-
-async function refresh(action?: () => Promise<void>) {
-  if (busy.value) return
-  busy.value = true
-  error.value = ''
+let loads = 0
+/** Reads the list again from its start, as far down as the learner had got. */
+async function load() {
+  const turn = ++loads
+  const wanted = list.value.length
+  loading.value = true
   try {
-    await action?.()
-    const [nextNotes, nextQuestions] = await Promise.all([
-      courseNotes.listAll().catch(() => [] as CourseNote[]),
-      notebook.questions().catch(() => [] as SavedRecallQuestion[]),
-    ])
-    notes.value = Array.isArray(nextNotes) ? nextNotes : []
-    questions.value = Array.isArray(nextQuestions) ? nextQuestions : []
+    const counts = await notes.overview()
+    const found: NoteSummary[] = []
+    let from: string | null = null
+    do {
+      const page = await notes.page({ filter: filter.value, order: order.value, query: query.value, cursor: from })
+      found.push(...page.notes)
+      from = page.next_cursor
+    } while (from && found.length < wanted)
+    const questions = await notebook.questions()
+    if (turn !== loads) return
+    overview.value = counts
+    list.value = found
+    cursor.value = from
+    due.value = questions.filter(q => Date.parse(q.due_at) <= Date.now()).length
+    paused.value = false
+    error.value = ''
   } catch (e) {
-    error.value = String(e)
+    if (turn === loads) failed(e)
   } finally {
-    busy.value = false
+    if (turn === loads) loading.value = false
   }
 }
 
-async function save() {
-  await refresh(async () => {
-    await notebook.saveQuestion(course.value, element.value, draft.value)
-    draft.value = ''
-  })
-}
-async function reviewRecall(id: string, retire: boolean) {
-  await refresh(() => notebook.reviewQuestion(id, retire))
-}
-
-
-async function createNote() {
-  const targetCourse = newNoteCourseId.value || course.value || courseOptions.value[0]?.id || ''
-  if (!targetCourse || !newNoteBody.value.trim() || noteSaving.value) return
-  noteSaving.value = true
-  error.value = ''
+async function more() {
+  if (loading.value || !cursor.value) return
+  const turn = ++loads
+  loading.value = true
   try {
-    await courseNotes.create({
-      course_id: targetCourse,
-      element_id: targetCourse === course.value && element.value ? element.value : null,
-      title: newNoteTitle.value.trim() || null,
-      body: newNoteBody.value.trim(),
-    })
-    newNoteTitle.value = ''
-    newNoteBody.value = ''
-    newNoteOpen.value = false
-    notes.value = await courseNotes.listAll().catch(() => notes.value)
+    const page = await notes.page({ filter: filter.value, order: order.value, query: query.value, cursor: cursor.value })
+    if (turn !== loads) return
+    list.value = [...list.value, ...page.notes]
+    cursor.value = page.next_cursor
   } catch (e) {
-    error.value = String(e)
+    if (turn === loads) failed(e)
   } finally {
-    noteSaving.value = false
+    if (turn === loads) loading.value = false
   }
 }
 
-function startEdit(note: CourseNote) {
-  editingId.value = note.id
-  editTitle.value = note.title ?? ''
-  editBody.value = note.body
+/** With both panes in view there is always a note to read, when there is one. */
+async function showFirst() {
+  if (!phone.value && !studyPlan.value) await open(list.value[0]?.id ?? null, true)
 }
 
-async function saveEdit() {
-  if (!editingId.value || !editBody.value.trim()) return
-  noteSaving.value = true
-  error.value = ''
-  try {
-    await courseNotes.update(editingId.value, editTitle.value.trim() || null, editBody.value.trim())
-    editingId.value = null
-    notes.value = await courseNotes.listAll().catch(() => notes.value)
-  } catch (e) {
-    error.value = String(e)
-  } finally {
-    noteSaving.value = false
-  }
-}
-
-async function confirmDelete() {
-  const id = deletingId.value
-  deletingId.value = null
-  if (!id) return
-  try {
-    await courseNotes.remove(id)
-    notes.value = await courseNotes.listAll().catch(() => notes.value)
-  } catch (e) {
-    error.value = String(e)
-  }
-}
-
-watch(() => courseNotes.revision.value, () => {
-  void courseNotes.listAll().then((list) => {
-    notes.value = Array.isArray(list) ? list : []
-  }).catch(() => {})
+watch([filter, order, query], async () => {
+  list.value = []
+  await load()
+  if (!list.value.some(note => note.id === selected.value)) await showFirst()
 })
+watch(notes.revision, () => void load())
+watch(studyPlan, (now) => { if (!now && !selected.value) void showFirst() })
 
-onMounted(() => {
-  if (course.value) {
-    selectedCourseFilter.value = course.value
-    newNoteCourseId.value = course.value
-  }
+// Notes written on another device arrive while this one is out of sight.
+onMounted(async () => {
+  window.addEventListener('focus', notes.reread)
   if (!guardiansLoaded.value) void refreshLinks()
-  void refresh()
-  void insights.refresh()
+  await load()
+  if (!selected.value) await showFirst()
 })
+onBeforeUnmount(() => window.removeEventListener('focus', notes.reread))
+
+/** The room the page has, whatever bars and banners the window shows. */
+const room = ref(0)
+let resize: ResizeObserver | undefined
+onMounted(() => {
+  const main = scroller()
+  const page = root.value?.parentElement
+  if (!main || !page || typeof ResizeObserver === 'undefined') return
+  const padding = getComputedStyle(page)
+  resize = new ResizeObserver(() => {
+    room.value = main.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom)
+  })
+  resize.observe(main)
+})
+onBeforeUnmount(() => resize?.disconnect())
+
+// ── Moving between notes ────────────────────────────────────────────
+
+/** Where the list was scrolled to on a phone, where the note takes its place. */
+let listTop = 0
+const scroller = () => root.value?.closest('main') ?? null
+
+async function open(id: string | null, replace = false) {
+  if (id === selected.value) return
+  if (phone.value && id && !selected.value) listTop = scroller()?.scrollTop ?? 0
+  const to = { query: { ...route.query, note: id ?? undefined, view: undefined } }
+  await (replace || !phone.value ? router.replace(to) : router.push(to))
+}
+watch(selected, async (now) => {
+  await nextTick()
+  if (phone.value) scroller()?.scrollTo?.(0, now ? 0 : listTop)
+})
+
+function back() {
+  const previous: unknown = window.history.state?.back
+  if (typeof previous === 'string' && previous.startsWith(route.path)) router.back()
+  else void open(null, true)
+}
+
+/** The note on show left the list: shows the one that took its place. */
+async function leave(id: string) {
+  const at = list.value.findIndex(note => note.id === id)
+  await load()
+  if (selected.value !== id) return
+  if (phone.value) back()
+  else await open((list.value[at] ?? list.value[list.value.length - 1])?.id ?? null, true)
+}
+
+async function missing(e: unknown) {
+  if (notesPaused(e)) failed(e)
+  else if (selected.value) await open(null, true).then(showFirst)
+}
+
+// ── Acting on a note ────────────────────────────────────────────────
+
+const title = computed(() => {
+  switch (dialog.value?.kind) {
+    case 'new': return t('notes.new')
+    case 'file': return t('notes.file.title')
+    case 'more': return t('notes.editor.more')
+    case 'ask':
+    case 'lessonQuestion': return t('notes.editor.makeQuestion')
+    case 'review': return t('notes.review')
+    case 'versions': return t('notes.conflict.title')
+    case 'family': return t('notes.family.title')
+    default: return ''
+  }
+})
+
+async function attempt(action: () => Promise<void>) {
+  message.value = null
+  try {
+    await action()
+  } catch (e) {
+    dialog.value = null
+    failed(e)
+  }
+}
+
+async function created(note: Note) {
+  dialog.value = null
+  query.value = ''
+  if (filter.value.kind !== 'all' && !(filter.value.kind === 'course' && filter.value.course_id === note.course_id)) filter.value = { kind: 'all' }
+  await open(note.id)
+}
+
+function startFiling(note: Note) {
+  target.value = note.course_id ?? ''
+  dialog.value = { kind: 'file', note }
+}
+const file = (note: Note) => attempt(async () => {
+  const filed = await notes.file(note.id, target.value || null)
+  dialog.value = null
+  message.value = { text: t('notes.file.done', { place: filed.course_title ?? t('notes.inbox') }) }
+})
+
+const trash = (note: Note) => attempt(async () => {
+  dialog.value = null
+  await notes.trash(note.id)
+  message.value = { text: t('notes.trashing.moved'), undo: note.id }
+  await leave(note.id)
+})
+const restore = (id: string) => attempt(async () => {
+  await notes.restore(id)
+  query.value = ''
+  filter.value = { kind: 'all' }
+  message.value = { text: t('notes.trashing.restored') }
+  await open(id, true)
+})
+const deleteForever = (note: Note) => attempt(async () => {
+  deleting.value = null
+  await notes.deleteForever(note.id)
+  await leave(note.id)
+})
+const emptyTrash = () => attempt(async () => {
+  emptying.value = false
+  await open(null, true)
+  await notes.emptyTrash()
+})
+const exportTo = (id: string | null) => attempt(async () => {
+  dialog.value = null
+  if (await notes.exportTo(id)) message.value = { text: t('notes.export.done') }
+})
+function toChat(note: Note) {
+  dialog.value = null
+  void chat.attachNote(note.id)
+}
+function courseToChat() {
+  if (filter.value.kind === 'course') void chat.attachNotebook(filter.value.course_id)
+}
+
+/** What a question made from a note is about: the chosen words, or its first line. */
+const answerFor = (note: Note, passage: string) => passage || (note.body.split('\n').find(line => line.trim()) ?? '').replace(/^[#>\s-]+/, '')
+
+async function questionSaved() {
+  dialog.value = null
+  message.value = { text: t('notes.recall.saved') }
+  await load()
+}
+async function settled(note: Note) {
+  dialog.value = null
+  await open(note.id, true)
+}
 </script>
 
 <template>
-  <main class="mx-auto max-w-4xl space-y-6">
-    <!-- Header -->
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 class="page-title">{{ $t('learn.notebook.title') }}</h1>
-        <p class="mt-1 text-sm text-muted-foreground">{{ $t('learn.notebook.subtitle') }}</p>
+  <div ref="root" class="notebook flex flex-col gap-4" :class="{ detail: selected, plan: studyPlan }" :style="room ? { '--room': `${room}px` } : undefined" data-testid="notebook">
+    <header class="head flex flex-wrap items-center justify-between gap-2">
+      <h1 class="page-title max-md:sr-only">{{ t('notes.notebook') }}</h1>
+      <div v-if="!paused" class="flex flex-wrap items-center gap-2 max-md:w-full">
+        <AppButton variant="ghost" size="sm" data-testid="study-plan" @click="router.push({ query: studyPlan ? {} : { view: 'plan' } })">{{ studyPlan ? t('notes.title') : t('notes.studyPlan') }}</AppButton>
+        <AppButton variant="outline" size="sm" class="max-md:ms-auto" data-testid="review" @click="dialog = { kind: 'review' }">{{ due ? t('notes.reviewDue', { count: due }) : t('notes.review') }}</AppButton>
+        <AppButton v-if="!studyPlan" size="sm" data-testid="new-note" @click="dialog = { kind: 'new' }"><NoteIcon name="plus" />{{ t('notes.new') }}</AppButton>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <AppButton
-          v-if="!chatRestricted && notes.length > 0"
-          variant="outline"
-          size="sm"
-          data-testid="attach-notebook-chat"
-          @click="void chat.attachNotebook(selectedCourseFilter || null)"
-        >
-          {{ selectedCourseFilter ? t('learn.notes.attachCourseToChat') : t('learn.notes.attachAllToChat') }}
-        </AppButton>
-        <AppButton
-          v-if="course || courseOptions.length > 0"
-          size="sm"
-          @click="newNoteOpen = !newNoteOpen"
-        >
-          {{ newNoteOpen ? t('common.actions.cancel') : t('learn.notes.newNote') }}
-        </AppButton>
+    </header>
+
+    <EmptyState v-if="paused" illustration="books" data-testid="notes-paused" :title="t('notes.paused.title')" :description="t('notes.paused.body')" />
+    <StudyPlan v-else-if="studyPlan" :guarded="guarded" @reviewed="load" />
+    <template v-else>
+      <div v-if="guarded" class="family flex flex-wrap items-center gap-3 rounded-lg bg-primary/8 p-3 text-sm text-primary-text">
+        <NoteIcon name="lock" /><span class="me-auto">{{ t('notes.family.banner') }}</span>
+        <button type="button" class="font-semibold hover:underline" @click="dialog = { kind: 'family' }">{{ t('learn.notebook.who') }}</button>
       </div>
-    </div>
-
-    <!-- Quick Note Composer -->
-    <form v-if="newNoteOpen" class="space-y-3 rounded-xl border border-border bg-card p-4 shadow-sm" @submit.prevent="createNote">
-      <div v-if="courseOptions.length > 1 || (!course && courseOptions.length > 0)" class="flex items-center gap-2">
-        <label class="text-xs font-medium text-muted-foreground">{{ t('learn.notes.courseLabel') }}</label>
-        <select
-          v-model="newNoteCourseId"
-          class="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
-        >
-          <option v-if="course && !courseOptions.some(c => c.id === course)" :value="course">{{ t('learn.notes.currentCourse') }}</option>
-          <option v-for="c in courseOptions" :key="c.id" :value="c.id">{{ c.title }}</option>
-        </select>
+      <div v-if="lesson" class="family flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted p-3 text-sm">
+        <span>{{ t('notes.recall.aboutLesson') }}</span>
+        <AppButton size="sm" variant="outline" data-testid="lesson-question" @click="dialog = { kind: 'lessonQuestion' }">{{ t('notes.editor.makeQuestion') }}</AppButton>
       </div>
-      <AppInput v-model="newNoteTitle" :placeholder="t('learn.notes.titlePlaceholder')" size="sm" />
-      <AppTextarea v-model="newNoteBody" :placeholder="t('learn.notes.bodyPlaceholder')" :rows="3" />
-      <div class="flex justify-end gap-2">
-        <AppButton type="button" variant="ghost" size="sm" @click="newNoteOpen = false">{{ t('common.actions.cancel') }}</AppButton>
-        <AppButton type="submit" size="sm" :loading="noteSaving" :disabled="!newNoteBody.trim()">{{ t('learn.notes.saveNote') }}</AppButton>
+      <div v-if="message" role="status" class="flex items-center gap-3 rounded-lg bg-muted px-3 py-2 text-sm">
+        {{ message.text }}
+        <button v-if="message.undo" type="button" class="font-semibold text-primary-text" @click="restore(message.undo)">{{ t('notes.trashing.undo') }}</button>
+        <button type="button" class="ms-auto grid size-8 place-items-center" :aria-label="t('common.actions.close')" @click="message = null">×</button>
       </div>
-    </form>
+      <p v-if="error" role="alert" class="flex items-center gap-3 rounded-lg bg-error/10 px-3 py-2 text-sm text-error">
+        {{ error }}<AppButton size="sm" variant="outline" class="ms-auto" @click="load">{{ t('common.actions.retry') }}</AppButton>
+      </p>
 
-    <!-- Search & Filter Tabs -->
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div class="flex flex-wrap items-center gap-1.5" role="tablist">
-        <button
-          v-for="tab in [
-            { id: 'all' as const, label: t('learn.notebook.tabAll'), count: notes.length },
-            { id: 'video_timestamp' as const, label: t('learn.notebook.tabVideo'), count: videoNoteCount },
-            { id: 'subscreen' as const, label: t('learn.notebook.tabSections'), count: subscreenNoteCount },
-            { id: 'recall' as const, label: t('learn.notebook.recall'), count: questions.length },
-          ]"
-          :key="tab.id"
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === tab.id"
-          class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors"
-          :class="activeTab === tab.id ? 'bg-primary text-primary-foreground' : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'"
-          @click="activeTab = tab.id"
+      <EmptyState v-if="empty" illustration="books" data-testid="notes-empty" :title="t('notes.empty.title')" :description="t('notes.empty.body')">
+        <template #action><AppButton @click="dialog = { kind: 'new' }">{{ t('notes.empty.write') }}</AppButton></template>
+      </EmptyState>
+      <div v-else-if="overview" class="panes card min-h-0 flex-1 overflow-hidden p-0">
+        <NoteList
+          v-model:filter="filter"
+          v-model:order="order"
+          v-model:query="query"
+          class="list"
+          :notes="list"
+          :overview="overview"
+          :selected="selected"
+          :loading="loading"
+          :more="cursor !== null"
+          @select="open($event.id)"
+          @more="more"
         >
-          <span>{{ tab.label }}</span>
-          <span v-if="tab.count > 0" class="rounded-full bg-black/15 px-1.5 py-0.5 text-[10px] leading-none">
-            {{ tab.count }}
-          </span>
-        </button>
+          <AppButton v-if="filter.kind === 'trash' && overview.trash" size="sm" variant="danger-quiet" @click="emptying = true">{{ t('notes.trashing.empty') }}</AppButton>
+          <button
+            v-else-if="filter.kind === 'course' && !chatRestricted && list.length"
+            type="button"
+            class="text-xs font-medium text-primary-text hover:underline"
+            data-testid="attach-notebook-chat"
+            @click="courseToChat"
+          >{{ t('notes.chat.attachCourse') }}</button>
+        </NoteList>
+        <NoteEditor
+          v-if="selected"
+          :key="selected"
+          class="page"
+          :note-id="selected"
+          @back="back"
+          @ask="(note, passage) => dialog = { kind: 'ask', note, passage }"
+          @file="startFiling"
+          @more="dialog = { kind: 'more', note: $event }"
+          @compare="dialog = { kind: 'versions', note: $event }"
+          @restore="restore($event.id)"
+          @missing="missing"
+        />
+        <div v-else class="hidden place-items-center p-8 text-sm text-muted-foreground md:grid">{{ t('notes.choose') }}</div>
       </div>
-
-      <div v-if="activeTab !== 'recall'" class="flex items-center gap-2">
-        <select
-          v-if="courseOptions.length > 0"
-          v-model="selectedCourseFilter"
-          class="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
-          :aria-label="t('learn.notebook.filterCourse')"
-        >
-          <option value="">{{ t('learn.notebook.allCourses') }}</option>
-          <option v-for="c in courseOptions" :key="c.id" :value="c.id">{{ c.title }}</option>
-        </select>
-        <input
-          v-model="searchQuery"
-          type="search"
-          :placeholder="t('learn.notebook.searchPlaceholder')"
-          class="w-44 sm:w-56 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground"
-        >
-      </div>
-    </div>
-
-    <!-- Notes Grid / Feed -->
-    <section v-if="activeTab !== 'recall'" class="space-y-3">
-      <div v-if="!filteredNotes.length && !busy" class="rounded-xl border border-dashed border-border bg-card/40 p-8 text-center">
-        <p class="text-sm font-medium text-foreground">{{ t('learn.notes.emptyTitle') }}</p>
-        <p class="mt-1 text-xs text-muted-foreground">{{ t('learn.notes.emptyBody') }}</p>
-      </div>
-
-      <article
-        v-for="note in filteredNotes"
-        :key="note.id"
-        class="rounded-xl border border-border bg-card p-4 space-y-2.5 transition-colors hover:border-border/90"
-      >
-        <template v-if="editingId === note.id">
-          <AppInput v-model="editTitle" :placeholder="t('learn.notes.titlePlaceholder')" size="sm" />
-          <AppTextarea v-model="editBody" :rows="3" />
-          <div class="flex justify-end gap-2">
-            <AppButton size="xs" variant="ghost" @click="editingId = null">{{ t('common.actions.cancel') }}</AppButton>
-            <AppButton size="xs" :loading="noteSaving" :disabled="!editBody.trim()" @click="saveEdit">{{ t('common.actions.save') }}</AppButton>
-          </div>
-        </template>
-
-        <template v-else>
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <h2 class="text-sm font-semibold text-foreground leading-snug">
-                {{ note.title || t('learn.notes.untitled') }}
-              </h2>
-              <p class="mt-0.5 text-xs text-muted-foreground">
-                <span>{{ note.course_title || note.course_id }}</span>
-                <template v-if="note.element_title"> · <span>{{ note.element_title }}</span></template>
-              </p>
-            </div>
-
-            <!-- 1-click anchor jump chip -->
-            <router-link
-              v-if="note.video_timestamp_seconds != null"
-              :to="noteLink(note)"
-              class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25"
-            >
-              ▶ {{ formatTimestamp(note.video_timestamp_seconds) }}
-              <span v-if="note.anchor_label" class="font-sans font-normal">· {{ note.anchor_label }}</span>
-            </router-link>
-            <router-link
-              v-else-if="note.anchor_subscreen && note.anchor_label"
-              :to="noteLink(note)"
-              class="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2.5 py-1 text-[11px] font-medium text-primary hover:bg-primary/20"
-            >
-              § {{ note.anchor_label }}
-            </router-link>
-            <router-link
-              v-else-if="note.element_id"
-              :to="noteLink(note)"
-              class="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted/80"
-            >
-              {{ t('learn.notes.openLesson') }}
-            </router-link>
-          </div>
-
-          <p class="whitespace-pre-wrap text-sm text-foreground/90 leading-relaxed" v-formula-text="note.body" />
-
-          <div class="flex flex-wrap items-center gap-3 pt-1 text-xs text-muted-foreground">
-            <button
-              v-if="!chatRestricted"
-              type="button"
-              class="font-medium text-primary hover:underline"
-              @click="void chat.attachNote(note.id)"
-            >
-              {{ t('learn.notes.attachToChat') }}
-            </button>
-            <button type="button" class="hover:text-foreground" @click="startEdit(note)">
-              {{ t('common.actions.edit') }}
-            </button>
-            <button type="button" class="hover:text-error" @click="deletingId = note.id">
-              {{ t('learn.notes.delete') }}
-            </button>
-            <span v-if="note.origin === 'chat'" class="ms-auto text-[11px]">{{ t('learn.notes.fromChat') }}</span>
-          </div>
-        </template>
-      </article>
-    </section>
-
-    <!-- Recall Questions (shown in All and Recall tabs) -->
-    <section
-      v-if="activeTab === 'all' || activeTab === 'recall'"
-      class="space-y-3 rounded-xl border border-border bg-card/50 p-4"
-    >
-      <h2 class="text-base font-semibold text-foreground">{{ $t('learn.notebook.recall') }}</h2>
-      <p class="text-xs text-muted-foreground">{{ $t('learn.notebook.local') }}</p>
-      <form v-if="course && element" class="space-y-2" @submit.prevent="save">
-        <label class="block text-xs font-medium text-foreground">{{ $t('learn.notebook.question') }}
-          <textarea v-model="draft" maxlength="1000" required class="input mt-1 block w-full rounded-lg border border-border bg-background p-2 text-sm" />
-        </label>
-        <AppButton type="submit" size="sm" :disabled="busy || !draft.trim()">{{ $t('common.actions.save') }}</AppButton>
-      </form>
-      <p v-if="!questions.length && !busy" class="text-xs text-muted-foreground">{{ $t('learn.notebook.emptyRecall') }}</p>
-      <p v-if="questions.length" class="text-xs text-muted-foreground">{{ $t('learn.notebook.recallAloud') }}</p>
-      <article v-for="q in questions" :key="q.id" class="space-y-2 border-t border-border py-3">
-        <p class="break-words font-medium text-foreground">{{ q.question_text }}</p>
-        <router-link
-          v-if="q.course_id && q.element_id"
-          class="inline-block text-xs font-medium text-primary hover:underline"
-          :to="{ name: 'learn', params: { id: q.course_id }, query: { element: q.element_id } }"
-        >
-          {{ q.lesson_title }}
-        </router-link>
-        <div class="flex flex-wrap gap-2">
-          <AppButton variant="outline" size="xs" :disabled="busy" @click="refresh(() => notebook.reviewQuestion(q.id, false))">{{ $t('learn.notebook.keep') }}</AppButton>
-          <AppButton variant="outline" size="xs" :disabled="busy" @click="refresh(() => notebook.reviewQuestion(q.id, true))">{{ $t('learn.notebook.retire') }}</AppButton>
-        </div>
-      </article>
-      <p v-if="error" role="alert" class="text-xs text-error">{{ error }}</p>
-    </section>
-    <StudyPlannerPanel
-      :snapshots="insights.snapshots.value"
-      :loading="insights.loading.value"
-      :error="insights.error.value"
-      @retry="insights.refresh()"
-    />
-    <RevisionDeckPanel
-      :questions="questions"
-      :snapshots="insights.snapshots.value"
-      :busy="busy"
-      :error="insights.error.value"
-      @review-recall="reviewRecall"
-      @retry="insights.refresh()"
-    />
-    <LearningAnalyticsPanel
-      :snapshots="insights.snapshots.value"
-      :recall-count="questions.length"
-      :loading="insights.loading.value"
-      :error="insights.error.value"
-      @retry="insights.refresh()"
-    />
-    <NotebookShare :lesson-id="element" />
-    <NotebookTransparency />
-    <LearnerPlanner />
-
-    <!-- Supervised / Guardian Layer (only for children or profiles with linked guardians) -->
-    <template v-if="showGuardianLayer">
-      <NotebookShare :lesson-id="element" />
-      <NotebookTransparency />
-      <LearnerPlanner />
     </template>
 
+    <AppModal :open="dialog !== null" phone-sheet :title="title" :max-width="dialog?.kind === 'family' || dialog?.kind === 'versions' ? '42rem' : undefined" @close="dialog = null">
+      <NoteCapture v-if="dialog?.kind === 'new'" :courses="courses" :course-id="filter.kind === 'course' ? filter.course_id : null" @saved="created" />
+      <form v-else-if="dialog?.kind === 'file'" class="space-y-4" @submit.prevent="file(dialog.note)">
+        <select v-model="target" class="input w-full" data-testid="file-target" :aria-label="t('notes.capture.saveTo')">
+          <option value="">{{ t('notes.inbox') }}</option>
+          <option v-for="c in courses" :key="c.id" :value="c.id">{{ c.title }}</option>
+        </select>
+        <AppButton type="submit" :disabled="target === (dialog.note.course_id ?? '')">{{ t('notes.file.move') }}</AppButton>
+      </form>
+      <div v-else-if="dialog?.kind === 'more'" class="actions">
+        <button v-if="dialog.note.trashed_at" type="button" class="text-error" @click="deleting = dialog.note; dialog = null">{{ t('notes.trashing.deleteForever') }}</button>
+        <template v-else>
+          <button type="button" @click="startFiling(dialog.note)">{{ t('notes.file.title') }}</button>
+          <button v-if="!chatRestricted" type="button" @click="toChat(dialog.note)">{{ t('notes.chat.attach') }}</button>
+          <button v-if="guarded" type="button" @click="dialog = { kind: 'family' }">{{ t('learn.notebook.show') }}</button>
+          <button type="button" data-testid="note-export" @click="exportTo(dialog.note.id)">{{ t('notes.export.one') }}</button>
+          <button type="button" @click="exportTo(null)">{{ t('notes.export.all') }}</button>
+          <button type="button" class="text-error" data-testid="note-trash" @click="trash(dialog.note)">{{ t('notes.trashing.move') }}</button>
+        </template>
+      </div>
+      <MakeQuestion v-else-if="dialog?.kind === 'ask'" :note-id="dialog.note.id" :answer="answerFor(dialog.note, dialog.passage)" @saved="questionSaved" />
+      <MakeQuestion v-else-if="dialog?.kind === 'lessonQuestion' && lesson" :course-id="lesson.courseId" :element-id="lesson.elementId" @saved="questionSaved" />
+      <RecallCards v-else-if="dialog?.kind === 'review'" @done="dialog = null" @reviewed="load" />
+      <NoteVersions v-else-if="dialog?.kind === 'versions'" :note="dialog.note" @settled="settled" />
+      <div v-else-if="dialog?.kind === 'family'" class="space-y-4"><NotebookTransparency /><NotebookShare :lesson-id="text('element')" /></div>
+    </AppModal>
     <ConfirmDialog
-      :open="deletingId !== null"
-      :title="t('learn.notes.deleteTitle')"
-      :message="t('learn.notes.deleteBody')"
-      :confirm-label="t('learn.notes.delete')"
+      :open="emptying"
+      :title="t('notes.trashing.emptyTitle')"
+      :message="t('notes.trashing.foreverBody')"
+      :confirm-label="t('notes.trashing.empty')"
       confirm-variant="danger"
-      @confirm="confirmDelete"
-      @cancel="deletingId = null"
+      @confirm="emptyTrash"
+      @cancel="emptying = false"
     />
-  </main>
+    <ConfirmDialog
+      :open="deleting !== null"
+      :title="t('notes.trashing.deleteTitle')"
+      :message="t('notes.trashing.foreverBody')"
+      :confirm-label="t('notes.trashing.deleteForever')"
+      confirm-variant="danger"
+      @confirm="deleting && deleteForever(deleting)"
+      @cancel="deleting = null"
+    />
+  </div>
 </template>
+
+<style scoped>
+.actions > button, .actions > template > button { display: block; width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 10px; text-align: start; font-size: 14px; }
+.actions > button:hover { background: var(--app-muted); }
+@media (min-width: 768px) {
+  /* The two panes fill the window below the heading and scroll on their own. */
+  .notebook:not(.plan) { height: var(--room, calc(100dvh - 132px)); min-height: 460px; }
+  .panes { display: grid; grid-template-columns: clamp(285px, 25vw, 385px) minmax(0, 1fr); }
+  .list { border-inline-end: 1px solid var(--app-border); }
+}
+@media (max-width: 767px) {
+  .panes { overflow: clip; }
+  .detail .list, .detail .head, .detail .family { display: none; }
+}
+</style>

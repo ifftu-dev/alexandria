@@ -341,8 +341,8 @@ export function useChat() {
     }
   }
 
-  /** Attaches the learner's entire notebook (or one course's notes) to the active chat. */
-  async function attachNotebook(courseId?: string | null, openPanel = true) {
+  /** Attaches the learner's notes in one course to the active chat. */
+  async function attachNotebook(courseId: string, openPanel = true) {
     error.value = null
     if (openPanel) setOpen(true)
     try {
@@ -350,10 +350,7 @@ export function useChat() {
       const t = await ensureThread()
       if (!t) return
       await guard(() =>
-        invoke<ChatBinding>('chat_attach_notebook', {
-          threadId: t.id,
-          courseId: courseId ?? null,
-        }),
+        invoke<ChatBinding>('chat_attach_notebook', { threadId: t.id, courseId }),
       )
       await reloadThread(t.id)
     } catch (e) {

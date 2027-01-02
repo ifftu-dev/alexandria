@@ -4372,34 +4372,82 @@ export type ChatArtifactBody = { [K in ProposalKind]: { kind: K } & ChatArtifact
 /** Something a chat asked to save or change. A proposal waits for the learner to allow or decline it; once allowed, notes and flashcards are `saved` (and outlive their chat) and everything else is `added` where it belongs; a declined one stays as a record. */
 export interface ChatArtifact { id: string; status: 'proposed' | 'saved' | 'added' | 'declined'; title: string; body: ChatArtifactBody; sources: ChatSourceRef[]; thread_id: string | null; message_id: string | null; created_at: string; updated_at: string }
 /** A learner's note anchored to a course, lesson, sub-screen, or video timestamp. */
-export type CourseNoteAnchorKind = 'course' | 'element' | 'subscreen' | 'video_timestamp'
-export interface CourseNote {
+export type NoteAnchorKind = 'course' | 'element' | 'subscreen' | 'video_timestamp'
+
+/** A note as the notebook lists it. */
+export interface NoteSummary {
   id: string
-  course_id: string
+  title: string | null
+  /** The title, or else the first line of the text. */
+  heading: string
+  /** The start of the text, or where a search matched, with each match between U+0002 and U+0003. */
+  preview: string
+  /** The course it is filed in; null is the Inbox. */
+  course_id: string | null
   course_title: string | null
+  source_course_id: string | null
+  source_course_title: string | null
   element_id: string | null
   element_title: string | null
-  title: string | null
-  body: string
   origin: 'chat' | 'learner' | null
-  anchor_kind: CourseNoteAnchorKind
+  anchor_kind: NoteAnchorKind
   anchor_label: string | null
   anchor_subscreen: string | null
   video_timestamp_seconds: number | null
+  quote: string | null
+  pinned: boolean
+  /** The note this one was split from after both were edited apart. */
+  conflict_of: string | null
+  trashed_at: string | null
   created_at: string
   updated_at: string
 }
-export interface CreateCourseNoteRequest {
-  course_id: string
+
+export interface Note extends NoteSummary {
+  body: string
+}
+
+export interface CreateNoteRequest {
+  course_id?: string | null
+  source_course_id?: string | null
   element_id?: string | null
   title?: string | null
   body: string
-  anchor_kind?: CourseNoteAnchorKind | null
+  anchor_kind?: NoteAnchorKind | null
   anchor_label?: string | null
   anchor_subscreen?: string | null
   video_timestamp_seconds?: number | null
   video_duration_seconds?: number | null
+  quote?: string | null
 }
+
+export type NoteFilter =
+  | { kind: 'all' | 'inbox' | 'trash' }
+  | { kind: 'course', course_id: string }
+
+export type NoteOrder = 'recent' | 'title'
+
+export interface NotesRequest {
+  filter: NoteFilter
+  order: NoteOrder
+  query: string
+  cursor: string | null
+}
+
+export interface NotesPage {
+  notes: NoteSummary[]
+  next_cursor: string | null
+}
+
+export interface NotesOverview {
+  all: number
+  inbox: number
+  trash: number
+  /** Every course the learner is taking or keeps notes in. */
+  courses: { course_id: string, title: string, count: number }[]
+}
+
+export type NoteConflictChoice = 'keep_both' | 'keep_note' | 'keep_other'
 export interface ChatStatus { assessment_active: boolean }
 export interface ChatDestination { connection_id: string; connection_name: string; location: ChatLocation; host: string; model_id: string }
 export interface ChatReviewItem { kind: 'instructions' | 'message' | 'history' | 'lesson' | 'goal' | 'note' | 'notebook' | 'memory'; label: string; tokens: number; required: boolean; included: boolean; binding_id: string | null; memory_id: string | null; truncated: boolean }
@@ -5254,10 +5302,24 @@ export interface LocalNotebook {
 export interface SavedRecallQuestion {
   id: string
   question_text: string
+  answer: string | null
+  note_id: string | null
   course_id: string | null
   element_id: string | null
+  /** The lesson or note it is about. */
   lesson_title: string
+  due_at: string
 }
+
+export interface SaveQuestionRequest {
+  question: string
+  answer?: string | null
+  note_id?: string | null
+  course_id?: string | null
+  element_id?: string | null
+}
+
+export type RecallRating = 'again' | 'got_it' | 'retire'
 
 export interface NotebookWork {
   id: string

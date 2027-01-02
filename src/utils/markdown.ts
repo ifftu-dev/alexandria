@@ -71,6 +71,33 @@ export function renderMarkdown(source: string): string {
   })
 }
 
+/** Notes never load anything from elsewhere: a picture shows as its description. */
+const note = new Marked({
+  extensions,
+  renderer: {
+    html: ({ text }) => escape(text),
+    link({ href, tokens }) {
+      const label = this.parser.parseInline(tokens)
+      return /^(https?:|mailto:)/i.test(href)
+        ? `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label
+    },
+    image: ({ text }) => escape(text),
+    checkbox: ({ checked }) => `<span data-task>${checked ? '☑' : '☐'} </span>`,
+  },
+})
+
+/** A learner's note as sanitized HTML. Pair `v-html` with `v-formulas`. */
+export function renderNote(source: string): string {
+  return DOMPurify.sanitize(note.parse(source, { async: false, breaks: true }).trim(), {
+    ALLOWED_TAGS: [
+      'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'strong', 'em', 'del', 'code',
+      'pre', 'ul', 'ol', 'li', 'blockquote', 'hr', 'br', 'span',
+      'table', 'thead', 'tbody', 'tr', 'th', 'td',
+    ],
+    ALLOWED_ATTR: ['href', 'target', 'rel', 'start', 'data-formula', 'data-task'],
+  })
+}
+
 /**
  * A lesson's text as sanitized HTML. Lessons are written in Markdown, which
  * may hold HTML; one that starts with an HTML tag is taken as HTML throughout.

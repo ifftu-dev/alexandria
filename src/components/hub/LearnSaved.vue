@@ -9,9 +9,9 @@ import HubList from './HubList.vue'
 import HubRow from './HubRow.vue'
 import { useChat } from '@/composables/useChat'
 import { useChatAvailability } from '@/composables/useChatAvailability'
-import { useCourseNotes } from '@/composables/useCourseNotes'
+import { useNotes } from '@/composables/useNotes'
 import { useLearnerNotebook } from '@/composables/useLearnerNotebook'
-import type { CourseNote, SavedRecallQuestion } from '@/types'
+import type { NoteSummary, SavedRecallQuestion } from '@/types'
 
 /** The latest few of each; the notebook holds and searches them all. */
 const LIMIT = 10
@@ -19,12 +19,12 @@ const NOTE_ICON = 'M6 3h12v18l-6-4-6 4z'
 const QUESTION_ICON = 'M9 9a3 3 0 114 2.8c-.7.3-1 .9-1 1.7M12 17h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z'
 
 const { t } = useI18n()
-const courseNotes = useCourseNotes()
+const savedNotes = useNotes()
 const notebook = useLearnerNotebook()
 const chat = useChat()
 const { restricted: chatRestricted } = useChatAvailability()
 
-const notes = ref<CourseNote[]>([])
+const notes = ref<NoteSummary[]>([])
 const questions = ref<SavedRecallQuestion[]>([])
 const loading = ref(true)
 const failed = ref(false)
@@ -33,7 +33,12 @@ const chatFailed = ref(false)
 async function load() {
   failed.value = false
   try {
-    [notes.value, questions.value] = await Promise.all([courseNotes.listAll(), notebook.questions()])
+    const [page, saved] = await Promise.all([
+      savedNotes.page({ filter: { kind: 'all' }, order: 'recent', query: '', cursor: null }),
+      notebook.questions(),
+    ])
+    notes.value = page.notes
+    questions.value = saved
   } catch {
     failed.value = true
   } finally {
@@ -41,24 +46,13 @@ async function load() {
   }
 }
 onMounted(load)
-watch(courseNotes.revision, load)
+watch(savedNotes.revision, load)
 
 const shownNotes = computed(() => notes.value.slice(0, LIMIT))
 const shownQuestions = computed(() => questions.value.slice(0, LIMIT))
 const showChat = computed(() => !chatRestricted.value && chat.savedArtifacts.value.length > 0)
 const nothing = computed(() => !shownNotes.value.length && !shownQuestions.value.length && !showChat.value && !chatFailed.value)
 
-function noteLink(note: CourseNote) {
-  return {
-    name: 'learn',
-    params: { id: note.course_id },
-    query: {
-      ...note.element_id ? { element: note.element_id } : {},
-      ...note.video_timestamp_seconds !== null ? { t: String(note.video_timestamp_seconds) } : {},
-      ...note.anchor_subscreen ? { section: note.anchor_subscreen } : {},
-    },
-  }
-}
 function questionLink(question: SavedRecallQuestion) {
   return question.course_id && question.element_id
     ? { name: 'learn', params: { id: question.course_id }, query: { element: question.element_id } }
@@ -93,10 +87,10 @@ onMounted(loadChat)
         <HubRow
           v-for="note in shownNotes"
           :key="note.id"
-          :to="noteLink(note)"
+          :to="{ name: 'learner-notebook', query: { note: note.id } }"
           :icon="NOTE_ICON"
-          :title="note.title || note.body.split('\n')[0]!.slice(0, 120)"
-          :detail="[note.course_title, note.element_title].filter(Boolean).join(' · ')"
+          :title="note.heading"
+          :detail="[note.course_title ?? t('notes.inbox'), note.element_title].filter(Boolean).join(' · ')"
         />
       </HubList>
       <HubList v-if="shownQuestions.length" :title="t('learn.notebook.recall')" data-testid="saved-questions">

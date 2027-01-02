@@ -217,6 +217,7 @@ export function buildRevisionQueue(
   const items: RevisionQueueItem[] = []
 
   for (const q of recallQuestions) {
+    if (Date.parse(q.due_at) > nowMs) continue
     items.push({
       id: `recall:${q.id}`,
       kind: 'recall',

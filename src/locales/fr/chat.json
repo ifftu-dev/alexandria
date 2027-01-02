@@ -68,7 +68,6 @@
     "note": "Note · {title}",
     "notebook": "Carnet · {title}",
     "notebookSection": "Depuis votre carnet",
-    "attachEntireNotebook": "Joindre tout le carnet",
     "searchNotes": "Filtrer les notes…"
   },
   "review": {
@@ -328,18 +327,11 @@
       "wouldEmpty": "L'objectif se retrouverait sans compétences, ce changement ne peut donc pas être appliqué."
     },
     "errors": {
-      "notEnrolled": "Inscrivez-vous d'abord à ce cours pour y garder des notes.",
       "openCourse": "Terminez l'inscription sur la page du cours. Il faudra peut-être d'abord préparer quelque chose.",
       "stale": "Ceci ne peut plus être appliqué. Redemandez si vous le voulez toujours.",
       "assessmentItem": "Cela ressemble à une question d'évaluation, donc cela ne peut pas être enregistré.",
       "generic": "Cela n'a pas pu être fait. Réessayez."
     }
-  },
-  "courseNotes": {
-    "add": "Ajouter aux notes du cours · {lesson}",
-    "saved": "Ajouté à tes notes sur {lesson}",
-    "notEnrolled": "Inscris-toi au cours pour y garder des notes.",
-    "failed": "Impossible de l'ajouter. Réessaie."
   },
   "signin": {
     "chatgpt": "Continuer avec ChatGPT",

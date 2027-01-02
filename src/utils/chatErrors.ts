@@ -71,8 +71,6 @@ const CHAT_ERROR_MESSAGES: Record<ChatErrorDisplay, MessageKey> = {
   context_stale: 'chat.errors.context_stale',
   too_many_runs: 'chat.errors.too_many_runs',
   source_unavailable: 'chat.errors.source_unavailable',
-  not_enrolled: 'chat.errors.generic',
-  no_lesson: 'chat.errors.generic',
   needs_plugins: 'chat.errors.generic',
   open_course: 'chat.errors.generic',
   conflict: 'chat.errors.generic',

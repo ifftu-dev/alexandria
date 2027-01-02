@@ -1,0 +1,147 @@
+{
+  "title": "Notes",
+  "notebook": "Mon carnet",
+  "new": "Nouvelle note",
+  "inbox": "Boîte de réception",
+  "trash": "Corbeille",
+  "review": "Réviser",
+  "reviewDue": "Réviser · {count}",
+  "studyPlan": "Plan d’étude",
+  "choose": "Choisissez une note pour la lire ici.",
+  "empty": {
+    "title": "Un endroit pour vos idées",
+    "body": "Écrivez quelque chose maintenant ou gardez un passage en apprenant.",
+    "write": "Écrire une note"
+  },
+  "paused": {
+    "title": "Carnet en pause",
+    "body": "Terminez votre évaluation pour utiliser les notes et les questions de révision."
+  },
+  "list": {
+    "label": "Vos notes",
+    "search": "Rechercher dans les notes",
+    "place": "Où chercher",
+    "all": "Toutes les notes ({count})",
+    "counted": "{name} ({count})",
+    "courses": "Cours",
+    "sort": "Trier par",
+    "recent": "Récentes",
+    "byTitle": "Titre",
+    "noMatches": "Aucun résultat",
+    "nothingHere": "Rien ici pour l’instant",
+    "showAll": "Afficher toutes les notes",
+    "more": "Afficher plus"
+  },
+  "capture": {
+    "saveTo": "Enregistrer dans",
+    "label": "Note",
+    "placeholder": "Écrivez une note…",
+    "save": "Enregistrer la note",
+    "quote": "Citer la sélection",
+    "draft": "Brouillon non enregistré",
+    "markdown": "Markdown est accepté",
+    "removePlace": "Ne pas lier à {place}",
+    "addPlace": "Lier à {place}"
+  },
+  "dock": {
+    "title": "Notes de la leçon",
+    "notebook": "Carnet",
+    "close": "Fermer les notes",
+    "thisLesson": "Cette leçon",
+    "otherLessons": "Autres leçons",
+    "take": "Prendre une note",
+    "at": "Note · {time}"
+  },
+  "editor": {
+    "write": "Écrire",
+    "preview": "Aperçu",
+    "makeQuestion": "Créer une question",
+    "askAboutThis": "Interroger là-dessus",
+    "file": "Classer",
+    "restore": "Restaurer",
+    "more": "Actions de la note",
+    "pin": "Épingler",
+    "unpin": "Désépingler",
+    "title": "Titre",
+    "untitled": "Sans titre",
+    "text": "Texte de la note",
+    "format": "Mise en forme",
+    "heading": "Titre de section",
+    "bold": "Gras",
+    "checklist": "Liste à cocher",
+    "code": "Code",
+    "formula": "Formule",
+    "left": "{count} caractères restants",
+    "saved": "Enregistré sur cet appareil",
+    "saving": "Enregistrement…",
+    "empty": "Non enregistrée si vide",
+    "failed": "Non enregistré",
+    "inTrash": "Supprimée après 30 jours dans la corbeille"
+  },
+  "file": {
+    "title": "Déplacer vers un cours",
+    "move": "Déplacer la note",
+    "done": "Déplacée vers {place}"
+  },
+  "trashing": {
+    "move": "Mettre à la corbeille",
+    "moved": "Mise à la corbeille",
+    "undo": "Annuler",
+    "restored": "Restaurée",
+    "empty": "Vider la corbeille",
+    "emptyTitle": "Vider la corbeille ?",
+    "deleteForever": "Supprimer définitivement",
+    "deleteTitle": "Supprimer définitivement cette note ?",
+    "foreverBody": "Cette action est définitive et s’applique aussi à vos autres appareils."
+  },
+  "conflict": {
+    "badge": "Deux versions",
+    "banner": "Cette note a aussi été modifiée sur un autre appareil.",
+    "compare": "Comparer",
+    "title": "Deux versions enregistrées",
+    "explain": "Deux appareils ont modifié cette note avant de se synchroniser. Rien n’a été perdu.",
+    "useThis": "Garder celle-ci",
+    "keepBoth": "Garder les deux"
+  },
+  "export": {
+    "one": "Exporter cette note",
+    "all": "Exporter toutes les notes",
+    "done": "Exporté"
+  },
+  "recall": {
+    "question": "Question",
+    "questionHint": "Que voulez-vous retenir ?",
+    "answer": "Réponse",
+    "private": "Les questions restent sur cet appareil.",
+    "add": "Me le redemander plus tard",
+    "saved": "Enregistrée. Elle vous sera reposée plus tard.",
+    "aboutLesson": "Envie de retenir quelque chose de cette leçon ?",
+    "position": "{current} sur {total}",
+    "openNote": "Ouvrir la note",
+    "showAnswer": "Afficher la réponse",
+    "aloud": "Essayez de répondre à voix haute, puis choisissez.",
+    "again": "Encore",
+    "gotIt": "Je sais",
+    "retire": "Ne plus demander",
+    "complete": "Révision terminée",
+    "nothingDue": "Rien à réviser pour l’instant",
+    "next": "Prochaine question : {when}",
+    "how": "Créez une question à partir d’une note : elle reviendra ici.",
+    "done": "Terminé"
+  },
+  "family": {
+    "banner": "Vous choisissez ce que voit votre responsable.",
+    "title": "Partage avec la famille"
+  },
+  "chat": {
+    "attach": "Interroger l’IA sur cette note",
+    "attachCourse": "Interroger l’IA sur ces notes",
+    "add": "Ajouter à mon carnet",
+    "saved": "Dans votre carnet"
+  },
+  "errors": {
+    "generic": "Cela n’a pas fonctionné. Réessayez.",
+    "paused": "Les notes sont en pause jusqu’à la fin de votre évaluation.",
+    "assessmentItem": "Ce texte correspond à une question d’évaluation et ne peut pas être enregistré."
+  }
+}
