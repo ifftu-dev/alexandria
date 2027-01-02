@@ -117,5 +117,25 @@
       "voice": "Voz",
       "captions": "Subtítulos"
     }
+  },
+  "matches": {
+    "heading": "Coincidencias con otros cursos",
+    "compared": "Comparado solo con cursos de Alexandria: {count} en este dispositivo, actualizado {when}. | Comparado solo con cursos de Alexandria: {count} en este dispositivo, actualizados {when}.",
+    "nothingYet": "Todavía no hay otros cursos en este dispositivo con los que comparar.",
+    "waiting": "Aún no se ha podido leer {count} curso más. | Aún no se han podido leer {count} cursos más.",
+    "again": "Comprobar de nuevo",
+    "checking": "Comparando con otros cursos…",
+    "failed": "La comparación no ha terminado. Compruébalo de nuevo o publica sin ella.",
+    "none": "No se han encontrado pasajes que coincidan.",
+    "uncredited": "«{lesson}» no tiene crédito para este pasaje | «{lesson}» no tiene crédito para estos pasajes",
+    "yours": "Tu lección",
+    "permission": "Tengo permiso",
+    "edit": "Editar mi lección",
+    "morePassages": "Y {count} pasaje más. | Y {count} pasajes más.",
+    "showAll": "Mostrar las {count}",
+    "matches": "{lesson} coincide con {source}",
+    "credited": "Con crédito",
+    "note": "Puedes publicar aunque haya coincidencias. Solo se comparan las lecciones escritas.",
+    "confirm": "{count} coincidencia con otro curso aún no tiene crédito. | {count} coincidencias con otros cursos aún no tienen crédito."
   }
 }

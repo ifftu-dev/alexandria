@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { InboxItem } from '@/types'
 import { useStaffNames } from '@/composables/useStaffNames'
+import { timeAgo } from '@/utils/timeAgo'
 import CourseThumb, { type ThumbCourse } from './CourseThumb.vue'
 
 const props = defineProps<{
@@ -24,11 +25,7 @@ const wait = computed(() => {
   const utc = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw) ? raw.replace(' ', 'T') + 'Z' : raw
   const timestamp = Date.parse(utc)
   if (!Number.isFinite(timestamp)) return raw
-  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000))
-  const format = new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' })
-  if (minutes < 60) return format.format(-minutes, 'minute')
-  if (minutes < 1440) return format.format(-Math.floor(minutes / 60), 'hour')
-  return format.format(-Math.floor(minutes / 1440), 'day')
+  return timeAgo(timestamp / 1000, locale.value)
 })
 const kind = computed(() => props.item.review_reason
   ? t(`instructor.workspace.${props.item.review_reason}`)

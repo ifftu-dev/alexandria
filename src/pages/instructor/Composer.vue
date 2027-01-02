@@ -15,6 +15,7 @@ import OutlinePanel from '@/components/composer/OutlinePanel.vue'
 import NewCourseStart, { type NewCourseStart as StartFrom } from '@/components/composer/NewCourseStart.vue'
 import ElementEditorHost from '@/components/composer/ElementEditorHost.vue'
 import LicencePicker from '@/components/composer/LicencePicker.vue'
+import MatchesPanel from '@/components/composer/MatchesPanel.vue'
 import StudioRunPanel from '@/components/composer/StudioRunPanel.vue'
 import StudioDraftPanel from '@/components/composer/drafts/StudioDraftPanel.vue'
 import StudioDraftSetup from '@/components/composer/drafts/StudioDraftSetup.vue'
@@ -484,7 +485,7 @@ function removeCover() {
 
 // ── Element selection + mutation fan-in ─────────────────────────
 function onElementUpdated(el: Element) {
-  selectedElement.value = el
+  if (selectedElement.value?.id === el.id) selectedElement.value = el
   const list = elements.value[el.chapter_id]
   if (list) {
     const idx = list.findIndex(e => e.id === el.id)
@@ -499,6 +500,22 @@ function onElementDeleted(id: string) {
 
 // ── Publish / delete ────────────────────────────────────────────
 const showPublishConfirm = ref(false)
+const lessonsInOrder = computed(() => chapters.value.flatMap(ch => elements.value[ch.id] ?? []))
+const matchesPanel = ref<InstanceType<typeof MatchesPanel> | null>(null)
+const publishMessage = computed(() => {
+  const open = matchesPanel.value?.open.length ?? 0
+  return [t('instructor.compose.confirmPublishMessage', { title: course.value?.title ?? '' }),
+    open && t('credits.matches.confirm', { count: open }, open)].filter(Boolean).join(' ')
+})
+/** Compares once more; the answer joins the question when it arrives. */
+function confirmPublish() {
+  showPublishConfirm.value = true
+  void matchesPanel.value?.check()
+}
+async function editLesson(lesson: Element) {
+  selectedElement.value = lesson
+  await switchStage('curriculum')
+}
 const releaseReviewed = ref(false)
 watch([courseStudio, elements, course], () => { releaseReviewed.value = false }, { deep: true })
 const publishing = ref(false)
@@ -723,7 +740,8 @@ async function deleteCourse() {
         <header><h2 class="text-xl font-semibold">{{ t('instructor.studio.reviewHeading') }}</h2><p class="mt-2 text-sm text-muted-foreground">{{ t('instructor.studio.reviewHelp') }}</p></header>
         <p class="text-sm">{{ courseStudio?.value.outcome }}</p>
         <div class="flex flex-wrap gap-3"><AppButton type="button" variant="secondary" @click="switchStage('curriculum')">{{ t('instructor.studio.reviewLessons') }}</AppButton><AppButton type="button" variant="secondary" @click="router.push(`/courses/${course.id}`)">{{ t('instructor.studio.preview') }}</AppButton></div>
-        <LicencePicker :course="course" :lessons="chapters.flatMap(ch => elements[ch.id] ?? [])" @updated="course = $event" />
+        <MatchesPanel ref="matchesPanel" :course-id="course.id" :lessons="lessonsInOrder" @credited="onElementUpdated" @edit="editLesson" />
+        <LicencePicker :course="course" :lessons="lessonsInOrder" @updated="course = $event" />
         <div class="rounded-xl border border-border bg-card">
           <div class="border-b border-border p-4"><h3 class="font-semibold">{{ t('instructor.studio.learnerFeedback') }}</h3><p class="mt-1 text-xs text-muted-foreground">{{ t('instructor.studio.learnerFeedbackHelp') }}</p></div>
           <div v-if="lessonFeedback.length" class="divide-y divide-border">
@@ -794,7 +812,7 @@ async function deleteCourse() {
           </div>
         </section>
         <label class="flex items-start gap-3 text-sm"><input v-model="releaseReviewed" type="checkbox" class="mt-1">{{ t('instructor.studio.releaseReviewed') }}</label>
-        <AppButton type="button" :disabled="!releaseReviewed || publishBlockers.length > 0" :loading="publishing" @click="showPublishConfirm = true">{{ t('instructor.studio.reviewPublish') }}</AppButton>
+        <AppButton type="button" :disabled="!releaseReviewed || publishBlockers.length > 0" :loading="publishing" @click="confirmPublish">{{ t('instructor.studio.reviewPublish') }}</AppButton>
       </section>
     <!-- Publish blockers / result -->
     <div v-if="stage === 'review' && publishBlockers.length" class="rounded-lg border border-warning/30 bg-warning/5 px-4 py-3">
@@ -870,7 +888,7 @@ async function deleteCourse() {
     <ConfirmDialog
       :open="showPublishConfirm"
       :title="$t('instructor.compose.confirmPublishTitle')"
-      :message="$t('instructor.compose.confirmPublishMessage', { title: course.title })"
+      :message="publishMessage"
       :confirm-label="$t('instructor.compose.publish')"
       :loading="publishing"
       @confirm="publish"
