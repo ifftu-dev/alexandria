@@ -5,8 +5,9 @@
       "id": "exercise",
       "name": "Write JavaScript",
       "evidence": "The learner can write a short program that gives the right output for inputs they have not seen.",
-      "use_when": "The lesson teaches JavaScript, or an idea best shown by writing a small program in it.",
+      "use_when": "The lesson teaches JavaScript.",
       "avoid_when": "The lesson only mentions programming, or the task needs files, a network, a screen or outside packages.",
+      "mentions": ["javascript", "जावास्क्रिप्ट", "জাভাস্ক্রিপ্ট", "జావాస్క్రిప్ట్", "جاوا اسکرپٹ"],
       "checked_by": "grader",
       "content_schema": {
         "type": "object",

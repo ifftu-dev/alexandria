@@ -24,6 +24,8 @@ const MAX_RULES: usize = 12;
 const MAX_TEXT: usize = 600;
 const MAX_DEPTH: usize = 8;
 const MAX_TITLE: usize = 120;
+const MAX_MENTIONS: usize = 24;
+const MAX_MENTION: usize = 40;
 /// Suggestions in one plan.
 pub const SUGGESTIONS: std::ops::RangeInclusive<usize> = 1..=5;
 
@@ -54,6 +56,10 @@ pub struct Activity {
     pub evidence: String,
     pub use_when: String,
     pub avoid_when: String,
+    /// Suggested only for a lesson that names one of these, such as the
+    /// programming language. Empty suggests it for any lesson.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<String>,
     pub checked_by: CheckedBy,
     pub content_schema: Value,
     /// Required when a grader marks it.
@@ -98,6 +104,19 @@ pub struct Choice {
     pub evidence: String,
     pub use_when: String,
     pub avoid_when: String,
+    /// See [`Activity::mentions`]. Applied before the model is asked.
+    #[serde(default, skip_serializing)]
+    pub mentions: Vec<String>,
+}
+
+impl Choice {
+    /// Whether to suggest this for a lesson. Models reach for a coding
+    /// exercise in lessons that never teach code, whatever they are told.
+    pub fn suits(&self, lesson: &str) -> bool {
+        let lesson = lesson.to_lowercase();
+        let named = |word: &String| lesson.contains(&word.to_lowercase());
+        self.mentions.is_empty() || self.mentions.iter().any(named)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -166,6 +185,16 @@ impl Activity {
         {
             return Err(invalid("an activity's text is missing or too long"));
         }
+        if self.mentions.len() > MAX_MENTIONS
+            || self
+                .mentions
+                .iter()
+                .any(|word| word.trim().is_empty() || word.chars().count() > MAX_MENTION)
+        {
+            return Err(invalid(
+                "the words a lesson must mention are too many or too long",
+            ));
+        }
         strict(&self.content_schema, 0)?;
         fits(&self.content_schema, &self.example.content)?;
         let graded = self.checked_by == CheckedBy::Grader;
@@ -190,6 +219,7 @@ impl Activity {
             evidence: self.evidence.clone(),
             use_when: self.use_when.clone(),
             avoid_when: self.avoid_when.clone(),
+            mentions: self.mentions.clone(),
         }
     }
 
@@ -273,24 +303,34 @@ impl Activity {
     }
 }
 
+/// What a grader made of one answer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mark {
+    /// From 0 to 1.
+    pub score: f64,
+    /// What did not work, in the grader's words. May be empty.
+    pub reason: String,
+}
+
 /// Marks the draft's own answers with the plugin's grader. `grade` returns a
-/// score from 0 to 1, or what the grader said was wrong with the input. The
+/// mark, or what the grader said was wrong with the input. The
 /// error says what to fix, for the model's second try and for the author.
 pub fn check(
     activity: &Activity,
     filled: &Filled,
     pass: f64,
-    mut grade: impl FnMut(&Value, &Value) -> std::result::Result<f64, String>,
+    mut grade: impl FnMut(&Value, &Value) -> std::result::Result<Mark, String>,
 ) -> std::result::Result<(), String> {
     let (Some(right), Some(wrong)) = (&filled.right, &filled.wrong) else {
         return Ok(());
     };
-    let score = grade(&filled.content, right)?;
+    let Mark { score, reason } = grade(&filled.content, right)?;
     if score < 1.0 {
-        return Err(format!(
-            "The right answer scored {:.0} out of 100. It must score 100.",
+        let text = format!(
+            "The right answer scored {:.0} out of 100. It must score 100. {reason}",
             score * 100.0
-        ));
+        );
+        return Err(text.trim_end().to_owned());
     }
     let untouched = activity.untouched(&filled.content);
     for (answer, name) in [
@@ -298,7 +338,7 @@ pub fn check(
         (&untouched, "Doing nothing, or leaving the start as it is,"),
     ] {
         // A grader may refuse an empty answer outright, which is no pass.
-        if grade(&filled.content, answer).is_ok_and(|score| score >= pass) {
+        if grade(&filled.content, answer).is_ok_and(|mark| mark.score >= pass) {
             return Err(format!("{name} passes. It must not."));
         }
     }
@@ -438,50 +478,69 @@ fn strict(schema: &Value, depth: usize) -> Result<()> {
     good.then_some(()).ok_or_else(bad)
 }
 
-/// Whether `value` fits a schema that [`strict`] accepted.
+/// Whether `value` fits a schema that [`strict`] accepted. The error names the
+/// field and what it must be, for the model's second try and for the author.
 fn fits(schema: &Value, value: &Value) -> Result<()> {
     fn at(schema: &Value, value: &Value, path: &str) -> std::result::Result<(), String> {
-        let within = |low: &str, high: &str, size: f64| {
-            schema[low].as_f64().is_none_or(|bound| size >= bound)
-                && schema[high].as_f64().is_none_or(|bound| size <= bound)
+        let must = |what: String| {
+            Err(format!(
+                "{} must {what}",
+                if path.is_empty() { "it" } else { path }
+            ))
         };
-        let good = match (schema["type"].as_str(), value) {
+        let within = |low: &str, high: &str, size: f64, unit: &str| {
+            let (low, high) = (schema[low].as_f64(), schema[high].as_f64());
+            if low.is_none_or(|low| size >= low) && high.is_none_or(|high| size <= high) {
+                return Ok(());
+            }
+            let (low, high) = (low.unwrap_or(0.0), high.unwrap_or(f64::INFINITY));
+            must(format!("be {low} to {high}{unit}, and is {size}"))
+        };
+        match (schema["type"].as_str(), value) {
             (Some("object"), Value::Object(fields)) => {
-                let properties = schema["properties"].as_object();
-                for (name, property) in properties.into_iter().flatten() {
+                let empty = serde_json::Map::new();
+                let properties = schema["properties"].as_object().unwrap_or(&empty);
+                for (name, property) in properties {
                     let inner = fields
                         .get(name)
                         .ok_or_else(|| format!("{path}/{name} is missing"))?;
                     at(property, inner, &format!("{path}/{name}"))?;
                 }
-                fields.len() == properties.map_or(0, |properties| properties.len())
+                match fields.keys().find(|name| !properties.contains_key(*name)) {
+                    Some(_) => must("have only the fields it was given".into()),
+                    None => Ok(()),
+                }
             }
             (Some("array"), Value::Array(items)) => {
+                within("minItems", "maxItems", items.len() as f64, " items long")?;
                 for (index, item) in items.iter().enumerate() {
                     at(&schema["items"], item, &format!("{path}/{index}"))?;
                 }
-                within("minItems", "maxItems", items.len() as f64)
+                Ok(())
             }
             (Some("string"), Value::String(text)) => match schema["enum"].as_array() {
-                Some(values) => values.contains(value),
-                None => {
-                    let size = text.chars().count();
-                    let blank = text.trim().is_empty() && schema["minLength"].as_u64() > Some(0);
-                    within("minLength", "maxLength", size as f64) && !blank
+                Some(values) if values.contains(value) => Ok(()),
+                Some(values) => must(format!("be one of {}", json!(values))),
+                None if text.trim().is_empty() && schema["minLength"].as_u64() > Some(0) => {
+                    must("not be empty".into())
                 }
+                None => within(
+                    "minLength",
+                    "maxLength",
+                    text.chars().count() as f64,
+                    " characters long",
+                ),
             },
-            (Some("integer"), Value::Number(number)) => {
-                (number.is_i64() || number.is_u64())
-                    && within("minimum", "maximum", number.as_f64().unwrap_or(f64::NAN))
+            (Some("integer"), Value::Number(number)) if !number.is_i64() && !number.is_u64() => {
+                must("be a whole number".into())
             }
-            (Some("number"), Value::Number(number)) => {
-                within("minimum", "maximum", number.as_f64().unwrap_or(f64::NAN))
+            (Some("integer" | "number"), Value::Number(number)) => {
+                let number = number.as_f64().unwrap_or(f64::NAN);
+                within("minimum", "maximum", number, "")
             }
-            (Some("boolean"), Value::Bool(_)) => true,
-            _ => false,
-        };
-        good.then_some(())
-            .ok_or_else(|| format!("{} does not fit", if path.is_empty() { "/" } else { path }))
+            (Some("boolean"), Value::Bool(_)) => Ok(()),
+            (kind, _) => must(format!("be of type {}", kind.unwrap_or("unknown"))),
+        }
     }
     at(schema, value, "")
         .map_err(|error| Error::Invalid(format!("The draft does not fit: {error}")))
@@ -539,17 +598,35 @@ mod tests {
         let activity = python();
         let reply = serde_json::to_value(filled(&activity)).unwrap();
         assert!(activity.read(&reply.to_string()).is_ok());
-        for (path, value) in [
-            ("/title", json!("two\nlines")),
-            ("/content/tests", json!([])),
-            ("/content/prompt", json!(7)),
-            ("/content/grader_private", json!({})),
-            ("/right", json!({"source": "x", "extra": 1})),
-            ("/wrong", Value::Null),
+        for (path, value, says) in [
+            ("/title", json!("two\nlines"), "needs a short title"),
+            (
+                "/content/tests",
+                json!([]),
+                "/tests must be 1 to 4 items long, and is 0",
+            ),
+            (
+                "/content/prompt",
+                json!(7),
+                "/prompt must be of type string",
+            ),
+            ("/content/prompt", json!(" "), "/prompt must not be empty"),
+            (
+                "/content/grader_private",
+                json!({}),
+                "/grader_private/tests is missing",
+            ),
+            (
+                "/right",
+                json!({"source": "x", "extra": 1}),
+                "it must have only the fields it was given",
+            ),
+            ("/wrong", Value::Null, "needs a right and a wrong answer"),
         ] {
             let mut bad = reply.clone();
-            *bad.pointer_mut(path).unwrap() = value.clone();
-            assert!(activity.read(&bad.to_string()).is_err(), "{path} = {value}");
+            *bad.pointer_mut(path).unwrap() = value;
+            let error = activity.read(&bad.to_string()).unwrap_err().to_string();
+            assert!(error.contains(says), "{path}: {error}");
         }
     }
 
@@ -572,26 +649,43 @@ mod tests {
         let draft = filled(&activity);
         let starter = draft.content["starter_code"].clone();
         let marks = |right: f64, wrong: f64, start: f64| {
+            let mark = |score| Mark {
+                score,
+                reason: "\"zero\" printed \"1\".".into(),
+            };
             check(&activity, &draft, 0.7, |_, answer| {
-                Ok(if Some(answer) == draft.right.as_ref() {
+                Ok(mark(if Some(answer) == draft.right.as_ref() {
                     right
                 } else if answer["source"] == starter {
                     start
                 } else {
                     wrong
-                })
+                }))
             })
         };
         assert!(marks(1.0, 0.3, 0.0).is_ok());
         assert!(marks(0.9, 0.0, 0.0)
             .unwrap_err()
-            .contains("right answer scored 90"));
+            .ends_with("scored 90 out of 100. It must score 100. \"zero\" printed \"1\"."));
         assert!(marks(1.0, 0.7, 0.0)
             .unwrap_err()
             .contains("wrong answer passes"));
         assert!(marks(1.0, 0.0, 1.0)
             .unwrap_err()
             .contains("leaving the start"));
+    }
+
+    #[test]
+    fn a_coding_exercise_is_offered_only_where_its_language_is_taught() {
+        let python = python().choice("editor-python");
+        assert!(python.suits("Your first loop in Python <p>…</p>"));
+        assert!(python.suits("पायथन में पहला लूप"));
+        assert!(!python.suits("Remove the copied rows in your spreadsheet"));
+        let sent = serde_json::to_string(&python).unwrap();
+        assert!(
+            !sent.contains("\"mentions\":"),
+            "the model is not asked to decide"
+        );
     }
 
     #[test]

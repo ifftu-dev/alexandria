@@ -4,7 +4,7 @@
 //! like the manifests and graders they belong to.
 
 use alexandria_studio::drafts::{ActivityPlugin, Brief};
-use alexandria_studio::guides::{check, Activity, CheckedBy, Choice, Guide};
+use alexandria_studio::guides::{check, Activity, CheckedBy, Choice, Guide, Mark};
 use serde_json::{json, Value};
 
 use super::builtins::{self, BUILTIN_PLUGINS};
@@ -67,7 +67,7 @@ fn offer(activity: &str) -> Result<Offer, String> {
         .ok_or_else(|| "This activity is not available".into())
 }
 
-/// A plan chooses among every activity.
+/// A plan chooses among every activity that suits the lesson.
 pub fn plan_brief() -> Result<Brief, String> {
     let choices = offers()?.iter().map(Offer::choice).collect();
     Ok(Brief::Plan { choices })
@@ -128,7 +128,7 @@ impl Offer {
     /// The plugin's own grader, for marking a draft's answers. Nothing is
     /// recorded.
     #[cfg(grader)]
-    pub fn grader(&self) -> Result<impl FnMut(&Value, &Value) -> Result<f64, String>, String> {
+    pub fn grader(&self) -> Result<impl FnMut(&Value, &Value) -> Result<Mark, String>, String> {
         let wasm = self.bundle.grader_wasm;
         let cid = manifest::parse_and_validate(self.bundle.manifest_json)?
             .grader
@@ -148,10 +148,41 @@ impl Offer {
             )?;
             match record.details.get("error").and_then(Value::as_str) {
                 Some(error) => Err(error.to_owned()),
-                None => Ok(record.score),
+                None => Ok(Mark {
+                    score: record.score,
+                    reason: failed_cases(&record.details),
+                }),
             }
         })
     }
+}
+
+/// The cases an answer failed, as the coding graders report them. A case the
+/// learner cannot see is named without what the answer printed.
+#[cfg(grader)]
+fn failed_cases(details: &Value) -> String {
+    let short = |value: &Value| {
+        let text: String = value
+            .as_str()
+            .unwrap_or_default()
+            .chars()
+            .take(200)
+            .collect();
+        text
+    };
+    let cases = details["cases"].as_array().map_or(&[][..], Vec::as_slice);
+    let failed = cases.iter().filter(|case| case["passed"] == false).take(3);
+    let lines: Vec<String> = failed
+        .map(|case| {
+            let name = short(&case["name"]);
+            match (case["error"].as_str(), case["got"].as_str()) {
+                (Some(_), _) => format!("Test \"{name}\" stopped: {}", short(&case["error"])),
+                (None, Some(_)) => format!("Test \"{name}\" printed {:?}.", short(&case["got"])),
+                (None, None) => format!("Hidden test \"{name}\" failed."),
+            }
+        })
+        .collect();
+    lines.join(" ")
 }
 
 #[cfg(all(test, grader))]
@@ -216,7 +247,10 @@ mod tests {
                 ASSESSMENT_PASS_SCORE,
                 offer.grader().unwrap(),
             );
-            assert!(result.is_err(), "{activity}");
+            let problem = result.expect_err(activity);
+            if activity.starts_with("editor-") {
+                assert!(problem.contains("printed \"8\""), "{problem}");
+            }
         }
     }
 

@@ -108,7 +108,7 @@ pub fn prepare_activity(
     conn: &Connection,
     course_id: &str,
     element_id: &str,
-    brief: Brief,
+    mut brief: Brief,
     connection_id: &str,
 ) -> Result<StudioDocument<StudioRun>> {
     if let Brief::Write { goal, .. } = &brief {
@@ -124,6 +124,10 @@ pub fn prepare_activity(
         return Err(Error::Invalid(
             "Write the lesson before asking for a draft".into(),
         ));
+    }
+    if let Brief::Plan { choices } = &mut brief {
+        let lesson = format!("{} {text}", target.title);
+        choices.retain(|choice| choice.suits(&lesson));
     }
     let context = serde_json::to_string(&brief.payload(&target.title, text))?;
     store_request(
