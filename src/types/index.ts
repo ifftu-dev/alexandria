@@ -204,6 +204,16 @@ export interface LessonSource {
   ref?: { course_id: string, course_title: string, document: string, lesson_id: string }
 }
 
+export type MadeWithPart = 'lesson' | 'summary' | 'quiz' | 'hints' | 'flashcards' | 'image_description'
+  | 'activity' | 'words' | 'pictures' | 'voice' | 'captions'
+
+/** One line of a lesson's AI credit. Mirrors `alexandria_studio::credit::MadeWith`. */
+export interface MadeWith {
+  part: MadeWithPart
+  by: 'ai' | 'ai_edited'
+  model: string
+}
+
 /** One lesson as the reuse dialog lists it. Mirrors `commands::reuse::ReusableLesson`. */
 export interface ReusableLesson {
   id: string
@@ -336,6 +346,8 @@ export interface Element {
   plugin_config_cid?: string | null
   /** The work this lesson builds on. */
   sources?: LessonSource[]
+  /** What AI did in this lesson, worked out by the app. */
+  made_with?: MadeWith[]
 }
 
 export interface CreateElementRequest {

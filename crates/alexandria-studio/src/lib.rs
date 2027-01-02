@@ -2,6 +2,7 @@ pub mod access;
 #[cfg(unix)]
 pub mod broker;
 pub mod credentials;
+pub mod credit;
 pub mod drafts;
 pub mod gate;
 pub mod grants;

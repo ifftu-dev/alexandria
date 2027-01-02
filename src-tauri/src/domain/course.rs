@@ -139,6 +139,9 @@ pub struct Element {
     /// The work this lesson builds on.
     #[serde(default)]
     pub sources: Vec<LessonSource>,
+    /// What AI did in this lesson. Worked out, never set by a request.
+    #[serde(default)]
+    pub made_with: Vec<alexandria_studio::credit::MadeWith>,
 }
 
 /// Request to create a new element.

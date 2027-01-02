@@ -95,5 +95,27 @@
       "kind": "This kind of lesson cannot be copied."
     }
   },
-  "listSeparator": ", "
+  "listSeparator": ", ",
+  "ai": {
+    "label": "Made with AI help",
+    "reviewed": "The instructor chose what to keep.",
+    "by": {
+      "ai": "made by AI",
+      "ai_edited": "made by AI, edited by the instructor"
+    },
+    "line": "{part}: {by}. Model: {model}",
+    "part": {
+      "lesson": "Lesson text",
+      "summary": "Summary",
+      "quiz": "Quiz",
+      "hints": "Hints",
+      "flashcards": "Flashcards",
+      "image_description": "Image descriptions",
+      "activity": "Activity",
+      "words": "Words in the video",
+      "pictures": "Pictures in the video",
+      "voice": "Voice",
+      "captions": "Captions"
+    }
+  }
 }

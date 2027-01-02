@@ -154,6 +154,9 @@ pub struct DocumentElement {
     /// The work this lesson builds on, as its author credits it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<LessonSource>,
+    /// What AI did in this lesson, as Alexandria worked it out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub made_with: Vec<alexandria_studio::credit::MadeWith>,
 }
 
 /// A single chapter marker within a video element (used for

@@ -62,3 +62,18 @@ test('a learner sees the credits but no reuse button, and nothing stated on an o
   await openShell(page, '/courses/course-sorting', { motion: 'off' })
   await expect(page.locator('[data-course-credits]')).toContainText('No licence stated')
 })
+
+for (const [width, theme] of [[1280, 'light'], [360, 'dark']] as const) {
+  test(`a learner sees what AI did before reading a lesson at ${width}px`, async ({ page }, info) => {
+    await openShell(page, '/learn/course-open?element=open-1', { viewport: { width, height: 844 }, theme, motion: 'off' })
+    const credit = page.getByTestId('lesson-made-with')
+    await credit.getByText('Made with AI help').click()
+    await expect(credit).toContainText('Lesson text: made by AI, edited by the instructor. Model: open-model-8b')
+    await expect(credit).toContainText('Quiz: made by AI. Model: open-model-8b')
+    await expect(credit).toContainText('The instructor chose what to keep.')
+    expect(await noOverflow(page)).toBe(true)
+    await page.screenshot({ path: info.outputPath('made-with.png') })
+    await openShell(page, '/learn/course-open?element=open-2', { viewport: { width, height: 844 }, theme, motion: 'off' })
+    await expect(page.getByTestId('lesson-made-with')).toHaveCount(0)
+  })
+}

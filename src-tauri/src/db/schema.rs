@@ -340,6 +340,13 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Fingerprints of published courses, and the sampled index that finds
     // courses sharing text. See `crate::overlap::index`.
     (98, "course_overlap", include_str!("course_overlap.sql")),
+    // What AI did in each lesson. See `alexandria_studio::credit`.
+    (
+        99,
+        "lesson_made_with",
+        "ALTER TABLE course_elements ADD COLUMN made_with_json TEXT
+             CHECK (made_with_json IS NULL OR json_valid(made_with_json));",
+    ),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

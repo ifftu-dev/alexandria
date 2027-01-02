@@ -198,6 +198,8 @@ fn validate_payload(payload: &CourseDocumentPayload) -> Result<(), CourseDocErro
             })?;
         }
         validate_sources(&element.sources).map_err(CourseDocError::InvalidCredit)?;
+        alexandria_studio::credit::validate(&element.made_with)
+            .map_err(|error| CourseDocError::InvalidCredit(error.to_string()))?;
     }
     Ok(())
 }
@@ -377,6 +379,7 @@ mod tests {
                         plugin_config_cid: None,
                         video_chapters: vec![],
                         sources: vec![],
+                        made_with: vec![],
                     },
                     DocumentElement {
                         id: "el_002".to_string(),
@@ -389,6 +392,7 @@ mod tests {
                         plugin_config_cid: None,
                         video_chapters: vec![],
                         sources: vec![],
+                        made_with: vec![],
                     },
                 ],
             }],
@@ -482,6 +486,7 @@ mod tests {
             plugin_config_cid: None,
             video_chapters: vec![],
             sources: vec![],
+            made_with: vec![],
         });
 
         let signed = sign_course_document(&payload, &key).unwrap();
@@ -512,6 +517,7 @@ mod tests {
             plugin_config_cid: None,
             video_chapters: vec![],
             sources: vec![],
+            made_with: vec![],
         }
     }
 

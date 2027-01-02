@@ -95,5 +95,27 @@
       "kind": "Ce type de leçon ne peut pas être copié."
     }
   },
-  "listSeparator": ", "
+  "listSeparator": ", ",
+  "ai": {
+    "label": "Réalisé avec l’aide de l’IA",
+    "reviewed": "L’instructeur a choisi ce qu’il gardait.",
+    "by": {
+      "ai": "réalisé par l’IA",
+      "ai_edited": "réalisé par l’IA et modifié par l’instructeur"
+    },
+    "line": "{part} : {by}. Modèle : {model}",
+    "part": {
+      "lesson": "Texte de la leçon",
+      "summary": "Résumé",
+      "quiz": "Quiz",
+      "hints": "Indices",
+      "flashcards": "Cartes mémoire",
+      "image_description": "Descriptions d’images",
+      "activity": "Activité",
+      "words": "Texte de la vidéo",
+      "pictures": "Images de la vidéo",
+      "voice": "Voix",
+      "captions": "Sous-titres"
+    }
+  }
 }

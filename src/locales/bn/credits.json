@@ -95,5 +95,27 @@
       "kind": "এ ধরনের পাঠ কপি করা যায় না।"
     }
   },
-  "listSeparator": ", "
+  "listSeparator": ", ",
+  "ai": {
+    "label": "AI-এর সাহায্যে তৈরি",
+    "reviewed": "কী রাখা হবে তা শিক্ষক বেছে নিয়েছেন।",
+    "by": {
+      "ai": "AI তৈরি করেছে",
+      "ai_edited": "AI তৈরি করেছে, শিক্ষক সম্পাদনা করেছেন"
+    },
+    "line": "{part}: {by}। মডেল: {model}",
+    "part": {
+      "lesson": "পাঠের লেখা",
+      "summary": "সারাংশ",
+      "quiz": "কুইজ",
+      "hints": "ইঙ্গিত",
+      "flashcards": "ফ্ল্যাশকার্ড",
+      "image_description": "ছবির বিবরণ",
+      "activity": "কার্যকলাপ",
+      "words": "ভিডিওর কথা",
+      "pictures": "ভিডিওর ছবি",
+      "voice": "কণ্ঠ",
+      "captions": "ক্যাপশন"
+    }
+  }
 }

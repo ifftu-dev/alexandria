@@ -95,5 +95,27 @@
       "kind": "Este tipo de lección no se puede copiar."
     }
   },
-  "listSeparator": ", "
+  "listSeparator": ", ",
+  "ai": {
+    "label": "Hecho con ayuda de IA",
+    "reviewed": "El instructor eligió qué conservar.",
+    "by": {
+      "ai": "hecho por IA",
+      "ai_edited": "hecho por IA y editado por el instructor"
+    },
+    "line": "{part}: {by}. Modelo: {model}",
+    "part": {
+      "lesson": "Texto de la lección",
+      "summary": "Resumen",
+      "quiz": "Cuestionario",
+      "hints": "Pistas",
+      "flashcards": "Tarjetas",
+      "image_description": "Descripciones de imágenes",
+      "activity": "Actividad",
+      "words": "Texto del vídeo",
+      "pictures": "Imágenes del vídeo",
+      "voice": "Voz",
+      "captions": "Subtítulos"
+    }
+  }
 }
