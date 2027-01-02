@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useHaptics } from '@/composables/useHaptics'
 import { useChat } from '@/composables/useChat'
 import { useChatAvailability } from '@/composables/useChatAvailability'
@@ -15,16 +14,6 @@ const haptics = useHaptics()
 const { mobileTabs, askTab, open } = useNavigationLayout()
 const chat = useChat()
 const { restricted: chatRestricted } = useChatAvailability()
-
-// The raised Ask tab sits in the middle of the bar (Home, Learn, Ask, Live,
-// More), so it is in reach of either thumb.
-type BarItem = { kind: 'tab', tab: NavTab } | { kind: 'ask' }
-const items = computed<BarItem[]>(() => {
-  const tabs: BarItem[] = mobileTabs.value.map((tab) => ({ kind: 'tab', tab }))
-  if (!askTab.value) return tabs
-  tabs.splice(Math.floor(tabs.length / 2), 0, { kind: 'ask' })
-  return tabs
-})
 
 function openAsk() {
   if (chatRestricted.value) return
@@ -47,53 +36,49 @@ function navigate(path: string, tab: NavTab) {
 </script>
 
 <template>
-  <!-- Reserve the dock and gesture inset in flow, including the raised Ask target. -->
-  <div class="mobile-dock hide-with-keyboard md:hidden relative z-40 shrink-0">
-    <nav class="flex min-h-[55px] items-stretch rounded-2xl border border-border bg-card" :aria-label="t('settings.navigation.mobileTitle')">
-      <template v-for="item in items" :key="item.kind === 'ask' ? 'ask' : item.tab.id">
+  <!-- Reserve the dock and gesture inset in flow. Ask stands apart from the tabs:
+       it opens chat over the current page instead of going somewhere. -->
+  <div class="mobile-dock hide-with-keyboard md:hidden relative z-40 flex shrink-0 items-stretch gap-2">
+    <nav class="dock-surface flex min-w-0 flex-1 items-stretch rounded-full p-1" :aria-label="t('settings.navigation.mobileTitle')">
       <button
-        v-if="item.kind === 'ask'"
-        type="button"
-        class="ask-tab pressable flex flex-1 min-w-0 min-h-[44px] flex-col items-center justify-end gap-0.5 pb-1.5"
-        :class="chatRestricted ? 'text-muted-foreground' : 'text-primary'"
-        :disabled="chatRestricted"
-        :aria-label="chatRestricted ? t('chat.paused') : undefined"
-        aria-haspopup="dialog"
-        data-testid="mobile-tab-ask"
-        @click="openAsk"
+        v-for="tab in mobileTabs"
+        :key="tab.id"
+        class="tab-item pressable selection-indicator flex flex-1 min-w-0 min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-full py-1"
+        :class="isActive(tab) ? 'text-primary' : 'text-muted-foreground'"
+        :aria-current="isActive(tab) ? 'page' : undefined"
+        :data-testid="`mobile-tab-${tab.id}`"
+        @click="navigate(tab.path, tab)"
       >
-        <!-- Label first, like every tab; the disc is ordered above it. -->
-        <span class="max-w-full truncate px-1 text-[0.6875rem] font-semibold leading-[0.875rem]">{{ t('nav.primary.ask') }}</span>
-        <span class="ask-tab__disc" aria-hidden="true">
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z" /></svg>
-        </span>
-      </button>
-      <button
-        v-else
-        class="tab-item pressable selection-indicator flex flex-1 min-w-0 min-h-[44px] flex-col items-center justify-center gap-0.5 pt-1.5 pb-1"
-        :class="isActive(item.tab) ? 'text-primary' : 'text-muted-foreground'"
-        :aria-current="isActive(item.tab) ? 'page' : undefined"
-        :data-testid="`mobile-tab-${item.tab.id}`"
-        @click="navigate(item.tab.path, item.tab)"
-      >
-        <svg v-if="item.tab.icon" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" :stroke-width="isActive(item.tab) ? 2.25 : 1.75">
-          <path stroke-linecap="round" stroke-linejoin="round" :d="item.tab.icon" />
+        <svg v-if="tab.icon" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" :stroke-width="isActive(tab) ? 2.25 : 1.75">
+          <path stroke-linecap="round" stroke-linejoin="round" :d="tab.icon" />
         </svg>
-        <svg v-else class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" :stroke-width="isActive(item.tab) ? 2.25 : 1.75">
+        <svg v-else class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" :stroke-width="isActive(tab) ? 2.25 : 1.75">
           <circle cx="12" cy="12" r="8.25" />
           <circle cx="12" cy="12" r="4.5" />
           <circle cx="12" cy="12" r="0.75" fill="currentColor" />
         </svg>
-        <span class="max-w-full truncate px-1 text-[0.6875rem] font-medium leading-[0.875rem]">{{ t(item.tab.mobileLabelKey ?? item.tab.labelKey) }}</span>
+        <span class="max-w-full truncate px-1 text-[0.6875rem] font-medium leading-[0.875rem]">{{ t(tab.mobileLabelKey ?? tab.labelKey) }}</span>
       </button>
-      </template>
     </nav>
+    <button
+      v-if="askTab"
+      type="button"
+      class="ask-button dock-surface pressable grid shrink-0 place-items-center rounded-full"
+      :class="chatRestricted ? 'text-muted-foreground' : 'text-primary'"
+      :disabled="chatRestricted"
+      :aria-label="chatRestricted ? t('chat.paused') : t('nav.primary.ask')"
+      aria-haspopup="dialog"
+      data-testid="mobile-tab-ask"
+      @click="openAsk"
+    >
+      <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>
+    </button>
   </div>
 </template>
 
 <style scoped>
 .mobile-dock {
-  padding: 0.875rem clamp(8px, 3vw, 12px) max(10px, var(--sab, env(safe-area-inset-bottom)));
+  padding: 0.375rem clamp(8px, 3vw, 12px) max(10px, var(--sab, env(safe-area-inset-bottom)));
 }
 .mobile-dock::before {
   content: '';
@@ -102,50 +87,27 @@ function navigate(path: string, tab: NavTab) {
   background: linear-gradient(transparent, var(--app-background));
   pointer-events: none;
 }
-.mobile-dock nav {
+.dock-surface {
+  border: 1px solid var(--app-border);
+  background: var(--app-card);
   box-shadow: 0 2px 4px rgb(0 0 0 / 5%), 0 8px 22px -7px rgb(0 0 0 / 23%);
 }
 
 /* Let a long label borrow room from short neighbours.
    Keep equal columns whenever the labels already fit. */
-.tab-item, .ask-tab { min-inline-size: min-content; }
-:is(.tab-item, .ask-tab) > .truncate { max-inline-size: 21vw; }
-:is(.tab-item, .ask-tab):not(:lang(en)) > .truncate {
+.tab-item { min-inline-size: min-content; }
+.tab-item > .truncate { max-inline-size: 21vw; }
+.tab-item:not(:lang(en)) > .truncate {
   padding-inline: 1px;
   line-height: 1.45;
 }
 
-/* Anchor the selection to the bar edge, clear of the icon and label. */
-.tab-item::before {
-  inset: -1px auto auto 50%;
-  width: min(2rem, 50%);
-  height: 3px;
-  translate: -50% 0;
-  border-radius: 0 0 3px 3px;
-  --selection-background: currentColor;
-}
-
+.tab-item { --selection-background: color-mix(in srgb, currentColor 12%, transparent); }
 .tab-item[aria-current] > span { font-weight: 600; }
 
-/* The raised Ask tab: a disc that rises above the bar's top edge, ringed in
-   the page background so it reads as cut out of the bar. */
-.ask-tab { position: relative; }
-.ask-tab__disc {
-  order: -1;
-  display: grid;
-  place-items: center;
-  width: 2.875rem;
-  height: 2.875rem;
-  margin-top: -0.9375rem; /* 14px of lift plus the bar border at default scale. */
-  border-radius: 9999px;
-  background: var(--app-primary);
-  color: var(--app-primary-foreground, #fff);
-  border: 3px solid var(--app-background);
-  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--app-primary) 70%, transparent);
-}
-.ask-tab:disabled .ask-tab__disc {
-  background: var(--app-muted);
-  color: var(--app-muted-foreground);
-  box-shadow: none;
+/* A circle as tall as the tabs beside it. */
+.ask-button {
+  inline-size: 3.625rem;
+  min-block-size: 3.625rem;
 }
 </style>

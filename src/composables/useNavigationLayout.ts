@@ -74,7 +74,7 @@ export const MOBILE_TAB_MIN = 3
 export const MOBILE_TAB_MAX = 5
 
 /**
- * How many destination tabs (including More) fit beside the raised Ask tab,
+ * How many destination tabs (including More) fit beside the Ask button,
  * which takes one of the bar's five places when chat opens from the tab bar.
  */
 export function mobileTabMax(askTab: boolean): number {
@@ -82,7 +82,7 @@ export function mobileTabMax(askTab: boolean): number {
 }
 
 /**
- * Whether a workspace's phone tab bar carries the raised Ask tab when
+ * Whether a workspace's phone tab bar has the Ask button beside it when
  * `ui.chat_entry` chooses it. Only Learn's does; the others keep all five
  * places, and their chat opens from the floating button instead.
  */
@@ -419,7 +419,7 @@ export interface TabContext {
 
 export function defaultMobileTabs(ws: WorkspaceId, { askTab = false, extras = [] }: TabContext = {}): NavTabId[] {
   if (ws !== 'learn') return ['ws:learn', ...WORKSPACES[ws].tabs, 'more']
-  // With the Ask tab in the middle, Goals moves under More. The first
+  // With Ask beside the bar, Goals moves under More. The first
   // workspace added takes Live's place.
   const first = extras[0]
   return [

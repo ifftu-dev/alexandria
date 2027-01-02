@@ -25,7 +25,7 @@ export interface ShellOptions {
   motion?: 'system' | 'reduced' | 'off'
   /** Persist fixture settings overrides in sessionStorage across reloads/remounts. */
   persistSettings?: boolean
-  /** A stored `ui.chat_entry` choice; omitted, the raised Ask tab (the default). */
+  /** A stored `ui.chat_entry` choice; omitted, the Ask button beside the tabs (the default). */
   chatEntry?: 'tab' | 'search' | 'floating' | 'hidden'
   /** A stored `ui.home_card_layout` choice; omitted, side by side (the default). */
   homeLayout?: 'row' | 'stacked'
@@ -85,11 +85,11 @@ export const desktopSidebar = (page: Page) => page.locator('aside').filter({ has
 /** The phone tab bar: the navigation landmark that always ends with the More tab. */
 export const tabBar = (page: Page) => page.getByRole('navigation').filter({ has: page.getByRole('button', { name: 'More', exact: true }) })
 
-// Content meets the dock. The visible bar floats inside it, with room above
-// for Ask and a minimum gap below when the OS supplies no gesture inset.
+// Content meets the dock. The tabs and Ask float inside it, with a minimum gap
+// below when the OS supplies no gesture inset.
 export const phoneDock = (page: Page) => page.locator('.mobile-dock')
-export const PHONE_BAR_HEIGHT = 55
-export const PHONE_DOCK_HEIGHT = 14 + PHONE_BAR_HEIGHT + 10
+export const PHONE_BAR_HEIGHT = 58
+export const PHONE_DOCK_HEIGHT = 6 + PHONE_BAR_HEIGHT + 10
 
 /** The routed page's root element, inside the shell's content area. */
 export const routeRoot = (page: Page) => page.locator('main > div > :first-child')

@@ -230,7 +230,7 @@ keeps it that way ([ADR 0011](adr/0011-workspaces-are-views.md)).
 | Key | Scope | Kind | Default | Use |
 |---|---|---|---|---|
 | `ui.cover_progress_color` | sync | string | `gold` | `gold` or `accent`: the progress bar along a course or tutorial cover. **Personalization → Home**. |
-| `ui.chat_entry` | sync | string | `tab` | Where chat opens on a phone: `tab` (a raised Ask tab in the learner tab bar; instructors and parents get the floating button instead), `search`, `floating` or `hidden`. `hidden` also removes the chat button on desktop but keeps the lesson player's own chat button. **Personalization → Navigation**. |
+| `ui.chat_entry` | sync | string | `tab` | Where chat opens on a phone: `tab` (an Ask button set apart at the end of the learner tab bar; instructors and parents get the floating button instead), `search`, `floating` or `hidden`. `hidden` also removes the chat button on desktop but keeps the lesson player's own chat button. **Personalization → Navigation**. |
 
 The display choices and card layouts accept only the listed values.
 
