@@ -1,0 +1,100 @@
+{
+  "scenes": [
+    {
+      "title": "The question",
+      "narration": " Sales rose in the week of the offer. Did the offer do it? ",
+      "picture": { "layout": "title", "heading": "Cause or coincidence?", "detail": "" },
+      "workings": []
+    },
+    {
+      "title": "In the shop",
+      "narration": "Maya sent 1,200 customers an offer. 240 of them bought.",
+      "picture": {
+        "layout": "story", "place": "shop", "weather": "snow", "sign": "Maya's Warm Goods",
+        "people": [
+          { "name": "Maya", "look": "a", "mood": "happy", "says": "It worked!", "at": 1 },
+          { "name": "Dev", "look": "b", "mood": "puzzled", "says": "", "at": 0 }
+        ]
+      },
+      "workings": []
+    },
+    {
+      "title": "How to check",
+      "narration": "Split the customers at random. Send the offer to one group.",
+      "picture": {
+        "layout": "steps", "heading": "Test it",
+        "items": [
+          { "label": "Split", "detail": "At random", "at": 0 },
+          { "label": "Send", "detail": "", "at": 2 }
+        ]
+      },
+      "workings": []
+    },
+    {
+      "title": "Two groups",
+      "narration": "One group saw the offer. The other did not.",
+      "picture": {
+        "layout": "compare", "heading": "Who saw it?",
+        "sides": [
+          { "title": "Offer", "points": ["Got the message"], "at": 1 },
+          { "title": "No offer", "points": ["Bought as usual"], "at": 2 }
+        ]
+      },
+      "workings": []
+    },
+    {
+      "title": "What happened",
+      "narration": "Twenty percent bought after the offer. Sixteen percent bought without it.",
+      "picture": {
+        "layout": "bars", "heading": "Share who bought", "prefix": "", "suffix": "%", "series": ["Offer", "No offer"],
+        "groups": [{ "label": "Customers", "values": [20, 16], "at": 0 }]
+      },
+      "workings": [{ "result": 20, "from": "240 / 1200 * 100" }]
+    },
+    {
+      "title": "The lift",
+      "narration": "Take one share from the other.",
+      "picture": {
+        "layout": "formula", "heading": "The offer's own work",
+        "lines": [{ "left": "20% - 16%", "right": "4 points", "at": 0 }]
+      },
+      "workings": [
+        { "result": 20, "from": "240 / 1200 * 100" },
+        { "result": 4, "from": "20 - 16" }
+      ]
+    },
+    {
+      "title": "The plan",
+      "narration": "Run the test for a week, then compare.",
+      "picture": {
+        "layout": "schedule", "heading": "One test", "unit": "days",
+        "tasks": [
+          { "label": "Test", "start": 0, "length": 7, "critical": true, "at": 0 },
+          { "label": "Compare", "start": 7, "length": 1.5, "critical": false, "at": 0 }
+        ]
+      },
+      "workings": []
+    },
+    {
+      "title": "Send it again?",
+      "narration": "Send it again only if it changed what people did.",
+      "picture": {
+        "layout": "decision", "question": "Did the offer group buy more?",
+        "branches": [
+          { "answer": "Yes", "outcome": "Send it again", "at": 0 },
+          { "answer": "No", "outcome": "Try something else", "at": 0 }
+        ]
+      },
+      "workings": []
+    },
+    {
+      "title": "Your turn",
+      "narration": "What would you compare?",
+      "picture": {
+        "layout": "question", "prompt": "Sales rose after a new sign. What do you check first?",
+        "options": ["A similar shop without the sign", "The colour of the sign"]
+      },
+      "workings": []
+    }
+  ]
+}

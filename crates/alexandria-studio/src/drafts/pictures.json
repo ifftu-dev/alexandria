@@ -1,0 +1,220 @@
+{
+  "title": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["layout", "heading", "detail"],
+    "properties": {
+      "layout": {"type": "string", "enum": ["title"]},
+      "heading": {"type": "string", "minLength": 1, "maxLength": 90},
+      "detail": {"type": "string", "maxLength": 140}
+    }
+  },
+  "story": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["layout", "place", "weather", "sign", "people"],
+    "properties": {
+      "layout": {"type": "string", "enum": ["story"]},
+      "place": {"type": "string", "enum": ["plain", "shop", "office"]},
+      "weather": {"type": "string", "enum": ["clear", "snow", "rain"]},
+      "sign": {"type": "string", "maxLength": 28},
+      "people": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 3,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "look", "mood", "says", "at"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1, "maxLength": 20},
+            "look": {"type": "string", "enum": ["a", "b", "c", "d", "e", "f"]},
+            "mood": {"type": "string", "enum": ["calm", "happy", "worried", "puzzled"]},
+            "says": {"type": "string", "maxLength": 90},
+            "at": {"type": "integer", "minimum": 0, "maximum": 60}
+          }
+        }
+      }
+    }
+  },
+  "steps": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["layout", "heading", "items"],
+    "properties": {
+      "layout": {"type": "string", "enum": ["steps"]},
+      "heading": {"type": "string", "minLength": 1, "maxLength": 90},
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 5,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label", "detail", "at"],
+          "properties": {
+            "label": {"type": "string", "minLength": 1, "maxLength": 40},
+            "detail": {"type": "string", "maxLength": 80},
+            "at": {"type": "integer", "minimum": 0, "maximum": 60}
+          }
+        }
+      }
+    }
+  },
+  "compare": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["layout", "heading", "sides"],
+    "properties": {
+      "layout": {"type": "string", "enum": ["compare"]},
+      "heading": {"type": "string", "minLength": 1, "maxLength": 90},
+      "sides": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "points", "at"],
+          "properties": {
+            "title": {"type": "string", "minLength": 1, "maxLength": 40},
+            "points": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": {"type": "string", "minLength": 1, "maxLength": 70}
+            },
+            "at": {"type": "integer", "minimum": 0, "maximum": 60}
+          }
+        }
+      }
+    }
+  },
+  "bars": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["layout", "heading", "prefix", "suffix", "series", "groups"],
+    "properties": {
+      "layout": {"type": "string", "enum": ["bars"]},
+      "heading": {"type": "string", "minLength": 1, "maxLength": 90},
+      "prefix": {"type": "string", "maxLength": 4},
+      "suffix": {"type": "string", "maxLength": 12},
+      "series": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 3,
+        "items": {"type": "string", "minLength": 1, "maxLength": 24}
+      },
+      "groups": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 6,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label", "values", "at"],
+          "properties": {
+            "label": {"type": "string", "minLength": 1, "maxLength": 28},
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {"type": "number", "minimum": 0, "maximum": 1000000000000}
+            },
+            "at": {"type": "integer", "minimum": 0, "maximum": 60}
+          }
+        }
+      }
+    }
+  },
+  "formula": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["layout", "heading", "lines"],
+    "properties": {
+      "layout": {"type": "string", "enum": ["formula"]},
+      "heading": {"type": "string", "minLength": 1, "maxLength": 90},
+      "lines": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["left", "right", "at"],
+          "properties": {
+            "left": {"type": "string", "minLength": 1, "maxLength": 48},
+            "right": {"type": "string", "minLength": 1, "maxLength": 24},
+            "at": {"type": "integer", "minimum": 0, "maximum": 60}
+          }
+        }
+      }
+    }
+  },
+  "schedule": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["layout", "heading", "unit", "tasks"],
+    "properties": {
+      "layout": {"type": "string", "enum": ["schedule"]},
+      "heading": {"type": "string", "minLength": 1, "maxLength": 90},
+      "unit": {"type": "string", "minLength": 1, "maxLength": 12},
+      "tasks": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 6,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label", "start", "length", "critical", "at"],
+          "properties": {
+            "label": {"type": "string", "minLength": 1, "maxLength": 28},
+            "start": {"type": "number", "minimum": 0, "maximum": 1000},
+            "length": {"type": "number", "minimum": 0.1, "maximum": 1000},
+            "critical": {"type": "boolean"},
+            "at": {"type": "integer", "minimum": 0, "maximum": 60}
+          }
+        }
+      }
+    }
+  },
+  "decision": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["layout", "question", "branches"],
+    "properties": {
+      "layout": {"type": "string", "enum": ["decision"]},
+      "question": {"type": "string", "minLength": 1, "maxLength": 90},
+      "branches": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 3,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["answer", "outcome", "at"],
+          "properties": {
+            "answer": {"type": "string", "minLength": 1, "maxLength": 20},
+            "outcome": {"type": "string", "minLength": 1, "maxLength": 80},
+            "at": {"type": "integer", "minimum": 0, "maximum": 60}
+          }
+        }
+      }
+    }
+  },
+  "question": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["layout", "prompt", "options"],
+    "properties": {
+      "layout": {"type": "string", "enum": ["question"]},
+      "prompt": {"type": "string", "minLength": 1, "maxLength": 120},
+      "options": {
+        "type": "array",
+        "minItems": 0,
+        "maxItems": 4,
+        "items": {"type": "string", "minLength": 1, "maxLength": 70}
+      }
+    }
+  }
+}

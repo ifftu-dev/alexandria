@@ -60,6 +60,8 @@ So Whisper turbo is the default for English, Spanish, French, Chinese and Urdu, 
 
 **Chosen over.** Remotion needs a paid licence for larger companies. Motion Canvas and Revideo are MIT but run scene code, which AI would have to write. Manim needs Python. Piper voices cover more languages but each has its own data licence. Operating-system voices restrict publishing what they say. FFmpeg would add a download and patent questions that the system encoder avoids.
 
+**AI drafts a plan, never a picture.** The model returns scenes as values for the nine layouts. A reply whose picture does not fit is sent back once with the reason. If it still does not fit, the scene keeps its words and shows its title instead. For a number the lesson does not contain, the model must give the sum that makes it, and the app works the sum out from the lesson's own numbers. Any other number is listed on its scene until the instructor corrects or confirms it. A new draft keeps locked scenes in their places. The credit compares each scene with every draft made for the lesson, so a scene the instructor rewrites stops being credited to AI.
+
 **Saving is a job you can leave.** Each sentence's sound is stored under a hash of its text, voice and model version, so changing one scene voices only that scene. Closing the app keeps the plan and finished sound. Nothing resumes by itself.
 
 ## Tutorials

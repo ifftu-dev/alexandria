@@ -6,7 +6,7 @@ import { COVER_PALETTE_IDS, type CoverPaletteId } from '@/utils/courseCover'
  * below, so a plan holds values only, never code, markup or addresses.
  *
  * `at` is the sentence of the narration (counting from 1) that brings an item
- * on screen, or a person to speak. Without it, items spread evenly over the
+ * on screen, or a person to speak. Without it, or at 0, items spread evenly over the
  * narration.
  */
 export interface VideoPlan {
@@ -40,6 +40,8 @@ export interface Scene {
   locked: boolean
   picture: Picture
   recording?: Recording
+  /** Numbers AI wrote that the lesson does not bear out, until the author says they are right. */
+  doubts?: string[]
 }
 
 interface Timed {
@@ -96,6 +98,7 @@ export const LAYOUT_IDS = ['title', 'story', 'steps', 'compare', 'bars', 'formul
 export const MAX_SCENES = 20
 export const MAX_NARRATION = 1_200
 export const MAX_SAYINGS = 40
+export const MAX_DOUBTS = 40
 
 /** Why a plan was refused, naming the field. */
 export class PlanError extends Error {}
@@ -131,7 +134,7 @@ function choice<T extends string>(from: Fields, key: string, allowed: readonly T
   return found
 }
 function timing(from: Fields, where: string): Timed {
-  return from.at === undefined || from.at === null ? {} : { at: Math.round(number(from, 'at', where, 1, 60)) }
+  return from.at === undefined || from.at === null || from.at === 0 ? {} : { at: Math.round(number(from, 'at', where, 1, 60)) }
 }
 const words = (max: number) => (value: unknown, where: string) => text({ value }, 'value', max, where)
 
@@ -221,6 +224,7 @@ export function readPlan(value: unknown): VideoPlan {
       if (seen.has(id)) throw new PlanError(`${where}.id is used twice`)
       seen.add(id)
       const recording = scene.recording === undefined || scene.recording === null ? undefined : fields(scene.recording, `${where}.recording`)
+      const doubts = scene.doubts === undefined ? [] : list(scene, 'doubts', 0, MAX_DOUBTS, where, words(40))
       return {
         ...(recording ? { recording: {
           cid: text(recording, 'cid', 64, `${where}.recording`),
@@ -228,6 +232,7 @@ export function readPlan(value: unknown): VideoPlan {
           cuts: list(recording, 'cuts', 2, 200, `${where}.recording`, (cut, at) => number({ cut }, 'cut', at, 0, 3_600)),
         } } : {}),
         id, title: text(scene, 'title', 60, where), narration: text(scene, 'narration', MAX_NARRATION, where),
+        ...(doubts.length ? { doubts } : {}),
         locked: scene.locked === true, picture: readPicture(scene.picture, `${where}.picture`),
       }
     }),

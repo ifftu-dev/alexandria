@@ -936,7 +936,24 @@
           }
         }
       },
-      "keepOpen": "Keep this window in view until it finishes."
+      "keepOpen": "Keep this window in view until it finishes.",
+      "draft": {
+        "open": "Draft scenes with AI",
+        "heading": "Draft the whole video",
+        "help": "A model you set up plans the scenes from this lesson. They replace the scenes you have not locked. Check each one before you make the video.",
+        "scene": "Draft again with AI",
+        "sceneHeading": "Draft this scene again",
+        "sceneHelp": "The new scene replaces this one. Your other scenes stay as they are.",
+        "wanted": "What the scene should show",
+        "sendsWanted": "It also sends what you wrote above.",
+        "working": "Writing the scenes. This can take a few minutes.",
+        "misfit": "The model’s answer did not fit a video, so nothing changed. Try again, or choose another model.",
+        "allLocked": "Every scene is locked. Unlock the ones you want drafted again.",
+        "placed": "Drafted by {model}. Check the words, pictures and numbers in each scene.",
+        "doubts": "Not found in the lesson: {numbers}. Correct them, or confirm they are right.",
+        "doubtsRight": "These are right",
+        "checkNumbers": "Check the numbers in scenes: {scenes}."
+      }
     }
   },
   "package": {

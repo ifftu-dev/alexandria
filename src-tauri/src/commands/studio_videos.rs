@@ -91,7 +91,7 @@ pub async fn studio_video_credit(
                 let project = videos::load(db.conn(), &course_id, &element_id)
                     .map_err(|e| e.to_string())?
                     .ok_or("This lesson has no video plan")?;
-                videos::credit(&project, MODEL_NAME).map_err(|e| e.to_string())
+                videos::credit(db.conn(), &project, MODEL_NAME).map_err(|e| e.to_string())
             },
         )
         .await
@@ -175,7 +175,8 @@ pub async fn studio_video_keep(
                 if !here {
                     return Err("The finished video is no longer on this device".into());
                 }
-                let credit = videos::credit(&project, MODEL_NAME).map_err(|e| e.to_string())?;
+                let credit =
+                    videos::credit(conn, &project, MODEL_NAME).map_err(|e| e.to_string())?;
                 let kept = videos::keep(
                     conn,
                     &video.course_id,

@@ -169,6 +169,7 @@ impl DraftKind {
             DraftKind::ImageDescription => ModelTask::DraftImageDescription,
             DraftKind::ActivityPlan => ModelTask::PlanAssessment,
             DraftKind::Activity => ModelTask::WriteActivity,
+            DraftKind::VideoScenes => ModelTask::DraftVideoScenes,
         }
     }
 
@@ -203,7 +204,9 @@ impl DraftKind {
                     )),
                 }
             }
-            DraftKind::ActivityPlan | DraftKind::Activity => Err(needs_brief()),
+            DraftKind::ActivityPlan | DraftKind::Activity | DraftKind::VideoScenes => {
+                Err(needs_brief())
+            }
             DraftKind::HintLadder => {
                 if source.element_type != "quiz" {
                     return Err(Error::Invalid(
@@ -258,7 +261,7 @@ impl DraftKind {
             DraftKind::Quiz => QUIZ_INSTRUCTIONS,
             DraftKind::HintLadder => HINT_LADDER_INSTRUCTIONS,
             DraftKind::Flashcards => FLASHCARDS_INSTRUCTIONS,
-            DraftKind::ActivityPlan | DraftKind::Activity => Brief::instructions(self),
+            DraftKind::ActivityPlan | DraftKind::Activity | DraftKind::VideoScenes => Brief::instructions(self),
         }
     }
 
@@ -267,7 +270,9 @@ impl DraftKind {
     /// strict mode cannot express are checked by [`DraftKind::validate`].
     pub fn schema(self) -> Result<OutputSchema> {
         let (name, schema) = match self {
-            DraftKind::ActivityPlan | DraftKind::Activity => return Err(needs_brief()),
+            DraftKind::ActivityPlan | DraftKind::Activity | DraftKind::VideoScenes => {
+                return Err(needs_brief())
+            }
             DraftKind::ImageDescription => (
                 "image_description",
                 object(&["description"], json!({"description":{"type":"string"}})),
@@ -343,7 +348,9 @@ impl DraftKind {
         let shape = || Error::Invalid("The draft does not have the expected shape".into());
         let reply = unfence(reply);
         match self {
-            DraftKind::ActivityPlan | DraftKind::Activity => Err(needs_brief()),
+            DraftKind::ActivityPlan | DraftKind::Activity | DraftKind::VideoScenes => {
+                Err(needs_brief())
+            }
             DraftKind::ImageDescription => {
                 #[derive(Deserialize)]
                 #[serde(deny_unknown_fields)]
@@ -497,7 +504,9 @@ impl DraftKind {
         labels: &DraftLabels,
     ) -> Result<Kept> {
         match self {
-            DraftKind::ActivityPlan | DraftKind::Activity => Err(needs_brief()),
+            DraftKind::ActivityPlan | DraftKind::Activity | DraftKind::VideoScenes => {
+                Err(needs_brief())
+            }
             DraftKind::ImageDescription => Ok(Kept::InPlace(super::image::set_alt(
                 source.content.ok_or(Error::Conflict)?,
                 source.image_index.ok_or(Error::Conflict)?,
@@ -584,13 +593,16 @@ impl DraftMeta {
             Some(Brief::Plan { .. }) => Err(Error::Invalid(
                 "Choose an activity from the plan to write it".into(),
             )),
+            Some(Brief::Scenes { .. }) => Err(Error::Invalid(
+                "Scenes are placed in the video they were drafted for".into(),
+            )),
             None => self.kind.apply_to(source, draft, labels),
         }
     }
 }
 
 fn needs_brief() -> Error {
-    Error::Invalid("Choose an activity first".into())
+    Error::Invalid("This draft needs a brief".into())
 }
 
 /// A kept quiz in the shape the course editor saves a hand-written

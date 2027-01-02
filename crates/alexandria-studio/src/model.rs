@@ -185,6 +185,9 @@ pub enum DraftKind {
     ActivityPlan,
     /// One plugin activity, kept as a new lesson after the one it tests.
     Activity,
+    /// Scenes for a lesson video. Never kept: the page places them in the
+    /// video's plan, where the author checks them.
+    VideoScenes,
 }
 
 /// What marks a run as a draft: its kind, and whether a person has approved

@@ -99,6 +99,9 @@ tasks! {
     // `previous_draft` and `problem` go only with the one retry after the plugin's check.
     WriteActivity: Strong, Author, &["lesson_title", "lesson_text", "goal", "activity.name", "activity.evidence",
         "activity.rules", "activity.example", "previous_draft", "problem"];
+    // `scene` is what the author asks one scene to show. `previous_draft` and
+    // `problem` go only with the one retry after the reply did not fit.
+    DraftVideoScenes: Strong, Author, &["lesson_title", "lesson_text", "scene", "previous_draft", "problem"];
     CloudReadJobDescription: Strong, Operator, &["job_description", "taxonomy.skill_id", "taxonomy.name", "taxonomy.gloss"];
     CloudReviewJobDescription: Decision, Operator, LEARNING;
     RelayIncidentReview: Decision, Operator, &["scrape_status.error", "scrape_status.last_success_unix",

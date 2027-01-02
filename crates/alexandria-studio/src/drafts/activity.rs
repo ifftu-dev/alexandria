@@ -1,5 +1,6 @@
-//! Drafting an assessment with a plugin, in two steps the author sees:
-//! a plan that suggests activities, then one activity written in full.
+//! Drafts that are asked for with a brief: an assessment with a plugin, in two
+//! steps the author sees (a plan that suggests activities, then one activity
+//! written in full), and the scenes of a lesson video.
 //!
 //! A [`Brief`] is what such a draft was asked to do. It is stored with the
 //! draft, so a later version of a plugin's guide never changes what an
@@ -11,7 +12,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use super::{kinds::unfence, store_request, Ask, Sending};
+use super::{kinds::unfence, scenes, store_request, Ask, Sending};
 use crate::guides::{self, Activity, CheckedBy, Choice, Filled};
 use crate::model::{bounded, DraftKind, DraftMeta, StudioDocument, StudioRun};
 use crate::store::authoring_target;
@@ -31,7 +32,7 @@ pub struct ActivityPlugin {
     pub min_version: String,
 }
 
-/// What an assessment draft was asked to do.
+/// What such a draft was asked to do.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "step", rename_all = "snake_case")]
 pub enum Brief {
@@ -45,6 +46,14 @@ pub enum Brief {
         goal: String,
         guide: Box<Activity>,
     },
+    Scenes {
+        /// What one scene should show. None asks for a whole video.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scene: Option<String>,
+        /// Tells one request from the next, because asking again is asking
+        /// for something else.
+        request: String,
+    },
 }
 
 impl Brief {
@@ -52,6 +61,7 @@ impl Brief {
         match self {
             Brief::Plan { .. } => DraftKind::ActivityPlan,
             Brief::Write { .. } => DraftKind::Activity,
+            Brief::Scenes { .. } => DraftKind::VideoScenes,
         }
     }
 
@@ -59,14 +69,21 @@ impl Brief {
         match self {
             Brief::Plan { choices } => guides::plan_payload(title, text, choices),
             Brief::Write { goal, guide, .. } => guide.payload(title, text, goal),
+            Brief::Scenes { scene, .. } => {
+                let mut payload = super::lesson_payload(title, text);
+                if let Some(scene) = scene {
+                    payload["scene"] = json!(scene);
+                }
+                payload
+            }
         }
     }
 
     pub(super) fn instructions(kind: DraftKind) -> &'static str {
-        if kind == DraftKind::ActivityPlan {
-            PLAN_INSTRUCTIONS
-        } else {
-            WRITE_INSTRUCTIONS
+        match kind {
+            DraftKind::ActivityPlan => PLAN_INSTRUCTIONS,
+            DraftKind::VideoScenes => scenes::INSTRUCTIONS,
+            _ => WRITE_INSTRUCTIONS,
         }
     }
 
@@ -74,6 +91,7 @@ impl Brief {
         match self {
             Brief::Plan { .. } => guides::plan_schema(),
             Brief::Write { guide, .. } => guide.schema(),
+            Brief::Scenes { .. } => scenes::schema(),
         }
     }
 
@@ -83,15 +101,30 @@ impl Brief {
         Ok(match self {
             Brief::Plan { choices } => serde_json::to_value(guides::read_plan(reply, choices)?)?,
             Brief::Write { guide, .. } => serde_json::to_value(guide.read(reply)?)?,
+            Brief::Scenes { scene, .. } => scenes::read(reply, scene.is_some())?.draft,
         })
     }
 
-    /// The activity in `reply`, and the guide it must satisfy. None for a plan.
+    /// The activity in `reply`, and the guide it must satisfy. None for a
+    /// draft that is no activity.
     pub fn written(&self, reply: &str) -> Result<Option<(&Activity, Filled)>> {
         match self {
-            Brief::Plan { .. } => Ok(None),
+            Brief::Plan { .. } | Brief::Scenes { .. } => Ok(None),
             Brief::Write { guide, .. } => Ok(Some((guide, guide.read(unfence(reply))?))),
         }
+    }
+
+    /// Whether every picture of drafted scenes can be drawn as the model wrote
+    /// it. The error says what to change, for its second try.
+    pub fn drawable(&self, reply: &str) -> Result<()> {
+        let Brief::Scenes { scene, .. } = self else {
+            return Ok(());
+        };
+        let problems = scenes::read(unfence(reply), scene.is_some())?.problems;
+        if problems.is_empty() {
+            return Ok(());
+        }
+        Err(Error::Invalid(problems.join("\n")))
     }
 
     /// Whether the kept lesson is published as practice, with its answers. An
@@ -101,8 +134,8 @@ impl Brief {
     }
 }
 
-/// Stores a request to plan or write an assessment for a saved text lesson,
-/// nothing sent. Returns the stored draft when the same one was asked for
+/// Stores a request to plan or write an assessment, or to draft a video's
+/// scenes, for a saved text lesson, nothing sent. Returns the stored draft when the same one was asked for
 /// before.
 pub fn prepare_activity(
     conn: &Connection,
@@ -111,10 +144,17 @@ pub fn prepare_activity(
     mut brief: Brief,
     connection_id: &str,
 ) -> Result<StudioDocument<StudioRun>> {
-    if let Brief::Write { goal, .. } = &brief {
+    let wanted = match &brief {
+        Brief::Write { goal, .. } => Some((goal, "Say what the activity should test")),
+        Brief::Scenes {
+            scene: Some(scene), ..
+        } => Some((scene, "Say what the scene should show")),
+        _ => None,
+    };
+    if let Some((goal, missing)) = wanted {
         bounded(goal, MAX_GOAL, "Goal")?;
         if goal.trim().is_empty() {
-            return Err(Error::Invalid("Say what the activity should test".into()));
+            return Err(Error::Invalid(missing.into()));
         }
     }
     let target = authoring_target(conn, course_id, element_id)?;
@@ -130,6 +170,10 @@ pub fn prepare_activity(
         choices.retain(|choice| choice.suits(&lesson));
     }
     let context = serde_json::to_string(&brief.payload(&target.title, text))?;
+    let request = match &brief {
+        Brief::Scenes { request, .. } => Some(request.clone()),
+        _ => None,
+    };
     store_request(
         conn,
         Ask {
@@ -138,7 +182,7 @@ pub fn prepare_activity(
             target,
             context,
             connection: super::text_connection(conn, connection_id)?,
-            meta: DraftMeta::new(brief.kind(), None, None, Some(brief)),
+            meta: DraftMeta::new(brief.kind(), request.as_deref(), None, Some(brief)),
         },
     )
 }

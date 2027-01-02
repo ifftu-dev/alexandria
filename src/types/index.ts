@@ -4287,7 +4287,7 @@ export interface StudioDocument<T> { id: string; revision: number; value: T }
 export interface StudioRunStep { role: string; connection: StudioConnection; effective_prompt: string; output: string | null }
 export interface StudioRun { id: string; course_id: string; element_id: string; workflow_name: string; workflow_revision: number; target_fingerprint: string; original_content: string | null; context: string; status: string; steps: StudioRunStep[]; error: string | null; created_at: string; applied_fingerprint: string | null; draft?: DraftMeta | null }
 /** Mirrors `DraftKind` in `crates/alexandria-studio/src/model.rs`. */
-export type DraftKind = 'summary' | 'quiz' | 'hint_ladder' | 'flashcards' | 'image_description' | 'activity_plan' | 'activity'
+export type DraftKind = 'summary' | 'quiz' | 'hint_ladder' | 'flashcards' | 'image_description' | 'activity_plan' | 'activity' | 'video_scenes'
 /** Mirrors `DraftMeta`: a run that is an author's draft; unreviewed text is machine-made. */
 export interface DraftMeta { kind: DraftKind; reviewed: boolean; edited: boolean; image_index?: number; reviewed_output?: DraftContent | null; item?: string | null; kept_element_id?: string | null; brief?: DraftBrief | null }
 /** Mirrors `Summary` in `crates/alexandria-studio/src/drafts/kinds.rs`. */
@@ -4306,6 +4306,7 @@ export interface ActivityGuide { id: string; name: string; checked_by: 'grader' 
 export type DraftBrief =
   | { step: 'plan'; choices: { activity: string; name: string }[] }
   | { step: 'write'; activity: string; plugin: ActivityPlugin; goal: string; guide: ActivityGuide }
+  | { step: 'scenes'; scene?: string; request: string }
 /** Mirrors `Plan` in `crates/alexandria-studio/src/guides.rs`. */
 export interface DraftPlan { suggestions: { activity: string; tests: string; why: string }[] }
 /** Mirrors `Filled` in `crates/alexandria-studio/src/guides.rs`. */

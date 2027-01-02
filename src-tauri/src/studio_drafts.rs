@@ -342,10 +342,13 @@ pub(crate) mod tests {
         use alexandria_ai::Role;
         let conn = author();
         let plan = task == ModelTask::PlanAssessment;
-        let brief = if plan {
-            plan_brief().unwrap()
-        } else {
-            write_brief(PYTHON, "Write a loop").unwrap()
+        let brief = match task {
+            ModelTask::PlanAssessment => plan_brief().unwrap(),
+            ModelTask::DraftVideoScenes => drafts::Brief::Scenes {
+                scene: Some("The worked example".into()),
+                request: "first".into(),
+            },
+            _ => write_brief(PYTHON, "Write a loop").unwrap(),
         };
         assert_eq!(brief.kind().task(), task);
         let draft = prepare_activity(&conn, "course", "lesson", brief, "c1").unwrap();
@@ -441,6 +444,64 @@ pub(crate) mod tests {
 
         store::undo_run(&conn, &kept.id, kept.revision).unwrap();
         assert!(!chapter_elements(&conn).iter().any(|(id, ..)| *id == made));
+    }
+
+    #[test]
+    fn drafted_scenes_are_credited_for_what_is_left_of_them() {
+        use alexandria_studio::videos;
+        let reply = include_str!("../../crates/alexandria-studio/tests/fixtures/scene-draft.json");
+        let conn = author();
+        let brief = || drafts::Brief::Scenes {
+            scene: None,
+            request: uuid::Uuid::new_v4().to_string(),
+        };
+        let first = prepare_activity(&conn, "course", "lesson", brief(), "c1").unwrap();
+        let again = prepare_activity(&conn, "course", "lesson", brief(), "c1").unwrap();
+        assert_ne!(first.id, again.id, "asking again is a new request");
+        let sent: Value = serde_json::from_str(&first.value.context).unwrap();
+        let sent: Vec<_> = sent.as_object().unwrap().keys().collect();
+        assert_eq!(sent, ["lesson_text", "lesson_title"]);
+
+        let brief = first.value.draft.as_ref().unwrap().brief.clone().unwrap();
+        brief.drawable(reply).unwrap();
+        let draft = record_reply(&conn, &first.id, first.revision, reply).unwrap();
+        assert_eq!(draft.value.status, "review");
+        assert!(drafts::unreviewed(&conn, "course").unwrap().is_empty());
+        assert!(drafts::list(&conn, "course").unwrap().is_empty());
+
+        let output = draft.value.steps[0].output.as_deref().unwrap();
+        let drafted: Value = serde_json::from_str(output).unwrap();
+        let mut plan = json!({"title": "Offers", "voice": null, "scenes": drafted["scenes"]});
+        let mut revision = 0;
+        let mut credit = |plan: &Value| {
+            let (saved, _) = videos::save(&conn, "course", "lesson", revision, plan).unwrap();
+            revision = saved.revision;
+            json!(videos::credit(&conn, &saved, "voice").unwrap())
+        };
+        let made = credit(&plan);
+        assert_eq!(made.as_array().unwrap().len(), 2, "{made}");
+        for (line, part) in [(0, "words"), (1, "pictures")] {
+            assert_eq!(
+                (&made[line]["part"], &made[line]["by"]),
+                (&json!(part), &json!("ai"))
+            );
+        }
+
+        // Timing and the scene's name are neither words nor pictures.
+        plan["scenes"][0]["title"] = json!("Opening");
+        plan["scenes"][1]["picture"]["people"][0]["at"] = json!(2);
+        assert_eq!(credit(&plan), made);
+
+        plan["scenes"][4]["picture"]["groups"][0]["values"][0] = json!(21);
+        let edited = credit(&plan);
+        assert_eq!(edited[0]["by"], "ai");
+        assert_eq!(edited[1]["by"], "ai_edited");
+
+        for scene in plan["scenes"].as_array_mut().unwrap() {
+            scene["narration"] = json!("I said this in my own way.");
+            scene["picture"] = json!({"layout": "title", "heading": "My own", "detail": ""});
+        }
+        assert_eq!(credit(&plan), json!([]));
     }
 
     #[test]

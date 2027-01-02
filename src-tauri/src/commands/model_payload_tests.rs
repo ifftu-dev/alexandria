@@ -33,7 +33,7 @@ fn every_app_builder_discloses_exactly_its_task_fields() {
             | DraftFlashcards
             | DraftHintLadder
             | DraftImageDescription => crate::studio_drafts::tests::disclosure(task, &mut fields),
-            PlanAssessment | WriteActivity => {
+            PlanAssessment | WriteActivity | DraftVideoScenes => {
                 crate::studio_drafts::tests::activity_disclosure(task, &mut fields)
             }
             SemanticSearch => {} // On-device; there is no outgoing request.

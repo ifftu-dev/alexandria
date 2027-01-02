@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::drafts;
-use crate::model::{DraftKind, StudioRun};
+use crate::model::{DraftKind, StudioRun, StudioRunStep};
 use crate::{Error, Result};
 
 /// The part of a lesson AI had a hand in.
@@ -219,12 +219,7 @@ fn of_run(run: &StudioRun, element_id: &str, content: &str) -> Result<Option<(Ma
     };
     let output = step.output.as_deref().unwrap_or_default();
     let before = run.original_content.as_deref().unwrap_or_default();
-    // A run with no model of ours came from an assistant the author connected.
-    let model = match step.connection.endpoint.as_str() {
-        "" if step.connection.location == "external" => &step.connection.name,
-        _ => &step.connection.model,
-    }
-    .clone();
+    let model = model_of(step);
     let (part, by) = match &run.draft {
         None => {
             let by = compare(&[readable(output)], &readable(before), &readable(content));
@@ -255,8 +250,8 @@ fn of_run(run: &StudioRun, element_id: &str, content: &str) -> Result<Option<(Ma
                         by.map(|by| if same { by } else { By::AiEdited }),
                     )
                 }
-                // A plan is never part of a lesson.
-                DraftKind::ActivityPlan => return Ok(None),
+                // A plan is never part of a lesson, and a video has its own credit.
+                DraftKind::ActivityPlan | DraftKind::VideoScenes => return Ok(None),
                 // The sample answers stay in the draft, so only the content counts.
                 DraftKind::Activity => {
                     let made = &machine["content"];
@@ -279,6 +274,118 @@ fn of_run(run: &StudioRun, element_id: &str, content: &str) -> Result<Option<(Ma
         }
     };
     Ok(by.map(|by| (MadeWith { part, by, model }, false)))
+}
+
+/// A run with no model of ours came from an assistant the author connected.
+fn model_of(step: &StudioRunStep) -> String {
+    match step.connection.endpoint.as_str() {
+        "" if step.connection.location == "external" => &step.connection.name,
+        _ => &step.connection.model,
+    }
+    .clone()
+}
+
+/// What AI wrote in the scenes of a video made from a lesson. Every draft of
+/// the lesson's scenes is compared, whichever of them the author used.
+pub(crate) fn of_scenes(
+    conn: &Connection,
+    element_id: &str,
+    scenes: &[Value],
+) -> Result<Vec<MadeWith>> {
+    let mut statement = conn.prepare(
+        "SELECT value FROM studio_documents
+          WHERE kind='run' AND json_extract(value,'$.element_id')=?1
+            AND json_extract(value,'$.draft.kind')='video_scenes'
+          ORDER BY json_extract(value,'$.created_at')",
+    )?;
+    let runs = statement
+        .query_map(params![element_id], |row| row.get::<_, String>(0))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    // Each model's scenes, and the lesson they were drafted from.
+    let mut drafted: Vec<(String, String, Vec<Value>)> = Vec::new();
+    for run in runs {
+        let run: StudioRun = serde_json::from_str(&run)?;
+        let Some((step, output)) = run.steps.iter().find_map(|s| Some((s, s.output.as_ref()?)))
+        else {
+            continue;
+        };
+        let reply: Value = serde_json::from_str(output)?;
+        let lesson = readable(run.original_content.as_deref().unwrap_or_default());
+        let scenes = reply["scenes"].as_array().cloned().unwrap_or_default();
+        drafted.push((model_of(step), lesson, scenes));
+    }
+    let mut credit: Vec<MadeWith> = Vec::new();
+    for (part, text) in [
+        (Part::Words, narration as fn(&Value) -> String),
+        (Part::Pictures, shown),
+    ] {
+        // Who wrote each scene: the newest draft it matches best.
+        let written: Vec<Option<(&String, By)>> = scenes
+            .iter()
+            .map(|scene| {
+                let now = text(scene);
+                let mut best = None;
+                for (model, lesson, scenes) in drafted.iter().rev() {
+                    for machine in scenes.iter().map(text) {
+                        match compare(std::slice::from_ref(&machine), lesson, &now) {
+                            Some(_) if words(&machine) == words(&now) => {
+                                return Some((model, By::Ai))
+                            }
+                            Some(_) if best.is_none() => best = Some((model, By::AiEdited)),
+                            _ => {}
+                        }
+                    }
+                }
+                best
+            })
+            .collect();
+        for (model, by) in written.iter().flatten() {
+            // A line that speaks for the whole video is the model's alone
+            // only when every scene is.
+            let all = written
+                .iter()
+                .all(|w| w.is_some_and(|(m, by)| m == *model && by == By::Ai));
+            let by = if all { *by } else { By::AiEdited };
+            add(
+                &mut credit,
+                MadeWith {
+                    part,
+                    by,
+                    model: (*model).clone(),
+                },
+                false,
+            );
+        }
+    }
+    Ok(credit)
+}
+
+fn narration(scene: &Value) -> String {
+    scene["narration"].as_str().unwrap_or_default().to_owned()
+}
+
+/// What a picture shows, in an order that does not depend on who wrote it.
+/// Not when things appear, which is no one's words.
+fn shown(scene: &Value) -> String {
+    fn collect(value: &Value, into: &mut Vec<String>) {
+        match value {
+            Value::String(text) => into.push(text.clone()),
+            // 20 and 20.0 are the same bar.
+            Value::Number(number) => into.push(number.as_f64().unwrap_or_default().to_string()),
+            Value::Array(items) => items.iter().for_each(|item| collect(item, into)),
+            Value::Object(fields) => {
+                let mut fields: Vec<_> = fields.iter().filter(|(name, _)| *name != "at").collect();
+                fields.sort_by_key(|(name, _)| *name);
+                fields
+                    .into_iter()
+                    .for_each(|(_, value)| collect(value, into));
+            }
+            _ => {}
+        }
+    }
+    let mut parts = Vec::new();
+    collect(&scene["picture"], &mut parts);
+    parts.join("\n")
 }
 
 /// Adds one line, joining it with a line for the same part and model.

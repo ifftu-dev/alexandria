@@ -1,6 +1,7 @@
 import type { ActivityGuide, DraftBrief, Chapter, Course, CourseMatches, DraftKind, Element, LessonMatch, Package, PackageDescription, StudioConnection, StudioDocument, StudioRun } from '@/types'
 import pythonGuide from '../../plugins/builtin/editor-python/studio.json'
 import reviewGuide from '../../plugins/builtin/irl-review/studio.json'
+import sceneDraft from '../../crates/alexandria-studio/tests/fixtures/scene-draft.json'
 import { writeWav } from '@/media-studio/sound'
 import { cmi5Backend } from './cmi5Backend'
 import cmi5Description from './package-player/cmi5/description.json'
@@ -108,8 +109,14 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
     drafts.set(id, drafts.get(id) ?? doc)
     return structuredClone(drafts.get(id)!)
   }
+  let sceneDrafts = 0
+  const replyTo = (brief?: DraftBrief | null) => {
+    if (brief?.step === 'write') return written(brief.activity)
+    return brief?.step === 'scenes' && brief.scene ? JSON.stringify({ scenes: [sceneDraft.scenes[2]] }) : undefined
+  }
   const REPLIES: Record<DraftKind, string> = {
     activity: '',
+    video_scenes: JSON.stringify(sceneDraft),
     activity_plan: JSON.stringify({ suggestions: [
       { activity: 'editor-python/exercise', tests: 'Write a loop that counts the fire exits.', why: 'The lesson is about doing it, not naming it.' },
       { activity: 'irl-review/reviewed_work', tests: 'Draw an evacuation plan for your floor.', why: 'Only a person can judge the plan.' },
@@ -223,13 +230,28 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
         return storeBrief(args, { step: 'write', activity, goal: String(args.goal), guide: guideOf(activity),
           plugin: { plugin_id: `did:key:fixture#${activity.split('/')[0]}`, min_version: '1.0.0' } })
       }
+      case 'studio_prepare_scenes': {
+        const lesson = elements.find(item => item.id === args.elementId)!
+        const chosen = connections.find(item => item.id === args.connectionId)!
+        const scene = args.scene === null ? undefined : String(args.scene)
+        const id = `scenes-${++sceneDrafts}`
+        const doc: StudioDocument<StudioRun> = { id, revision: 1, value: {
+          id, course_id: course.id, element_id: lesson.id, workflow_name: '', workflow_revision: 0, target_fingerprint: 'f',
+          original_content: lesson.content_inline, context: JSON.stringify({ lesson_title: lesson.title, lesson_text: lesson.content_inline, scene }),
+          status: 'prepared', steps: [{ role: 'draft', connection: chosen.value, effective_prompt: '', output: null }],
+          error: null, created_at: '2027-01-02T00:00:00Z', applied_fingerprint: null,
+          draft: { kind: 'video_scenes', reviewed: false, edited: false, brief: { step: 'scenes', scene, request: id } },
+        } }
+        drafts.set(id, doc)
+        return structuredClone(doc)
+      }
       case 'studio_send_draft': return saveDraft(draft(args.runId), (run) => {
         const kind = run.draft?.kind ?? 'summary'
         if (control.draftReply === 'valid') {
-          run.status = 'review'; run.error = null; run.steps[0]!.output = run.draft?.brief?.step === 'write' ? written(run.draft.brief.activity) : REPLIES[kind]
+          run.status = 'review'; run.error = null; run.steps[0]!.output = replyTo(run.draft?.brief) ?? REPLIES[kind]
         } else {
           run.status = 'failed'; run.steps[0]!.output = null
-          run.error = kind === 'activity' ? 'activity_check: The right answer scored 50 out of 100. It must score 100.' : 'The reply did not match the draft format, so it was discarded. The lesson is unchanged.'
+          run.error = kind === 'activity' ? 'activity_check: The right answer scored 50 out of 100. It must score 100.' : kind === 'video_scenes' ? 'activity_check: The draft does not fit: scene 1' : 'The reply did not match the draft format, so it was discarded. The lesson is unchanged.'
         }
       })
       case 'studio_keep_draft': return saveDraft(draft(args.runId), (run) => {

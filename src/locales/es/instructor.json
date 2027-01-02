@@ -936,7 +936,24 @@
           }
         }
       },
-      "keepOpen": "Mantén esta ventana a la vista hasta que termine."
+      "keepOpen": "Mantén esta ventana a la vista hasta que termine.",
+      "draft": {
+        "open": "Crear escenas con IA",
+        "heading": "Crear un borrador del video completo",
+        "help": "Un modelo que configuraste planifica las escenas a partir de esta lección. Reemplazan las escenas que no has bloqueado. Revisa cada una antes de hacer el video.",
+        "scene": "Volver a crear con IA",
+        "sceneHeading": "Volver a crear esta escena",
+        "sceneHelp": "La nueva escena reemplaza a esta. Las demás quedan como están.",
+        "wanted": "Qué debe mostrar la escena",
+        "sendsWanted": "También envía lo que escribiste arriba.",
+        "working": "Escribiendo las escenas. Puede tardar unos minutos.",
+        "misfit": "La respuesta del modelo no servía para un video, así que nada cambió. Inténtalo de nuevo o elige otro modelo.",
+        "allLocked": "Todas las escenas están bloqueadas. Desbloquea las que quieras volver a crear.",
+        "placed": "Borrador de {model}. Revisa las palabras, las imágenes y los números de cada escena.",
+        "doubts": "No aparecen en la lección: {numbers}. Corrígelos o confirma que son correctos.",
+        "doubtsRight": "Son correctos",
+        "checkNumbers": "Revisa los números de las escenas: {scenes}."
+      }
     }
   },
   "package": {

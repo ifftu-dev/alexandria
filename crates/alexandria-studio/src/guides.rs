@@ -390,7 +390,7 @@ fn invalid(reason: &str) -> Error {
     Error::Invalid(format!("plugin guide: {reason}"))
 }
 
-fn object(required: &[&str], properties: Value) -> Value {
+pub(crate) fn object(required: &[&str], properties: Value) -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
@@ -409,7 +409,7 @@ const BOUNDS: [&str; 6] = [
     "maximum",
 ];
 
-fn unbounded(schema: &Value) -> Value {
+pub(crate) fn unbounded(schema: &Value) -> Value {
     let mut schema = schema.clone();
     if let Some(fields) = schema.as_object_mut() {
         fields.retain(|name, _| !BOUNDS.contains(&name.as_str()));
@@ -480,7 +480,7 @@ fn strict(schema: &Value, depth: usize) -> Result<()> {
 
 /// Whether `value` fits a schema that [`strict`] accepted. The error names the
 /// field and what it must be, for the model's second try and for the author.
-fn fits(schema: &Value, value: &Value) -> Result<()> {
+pub(crate) fn fits(schema: &Value, value: &Value) -> Result<()> {
     fn at(schema: &Value, value: &Value, path: &str) -> std::result::Result<(), String> {
         let must = |what: String| {
             Err(format!(
@@ -538,7 +538,7 @@ fn fits(schema: &Value, value: &Value) -> Result<()> {
                 let number = number.as_f64().unwrap_or(f64::NAN);
                 within("minimum", "maximum", number, "")
             }
-            (Some("boolean"), Value::Bool(_)) => Ok(()),
+            (Some("boolean"), Value::Bool(_)) | (Some("any"), _) => Ok(()),
             (kind, _) => must(format!("be of type {}", kind.unwrap_or("unknown"))),
         }
     }
