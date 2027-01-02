@@ -13,6 +13,7 @@ use thiserror::Error;
 
 use crate::content_store::content;
 use crate::content_store::node::ContentNode;
+use crate::domain::course_credit::validate_sources;
 use crate::domain::course_document::{
     CourseDocumentPayload, PublishCourseResult, SignedCourseDocument, COURSE_DOCUMENT_VERSION,
 };
@@ -44,6 +45,8 @@ pub enum CourseDocError {
     InvalidPluginReference(String),
     #[error("invalid teaching roster: {0}")]
     InvalidTeachingRoster(String),
+    #[error("invalid credit: {0}")]
+    InvalidCredit(String),
 }
 
 /// Structural limits for an untrusted signed course document, checked before
@@ -115,6 +118,7 @@ pub fn sign_course_document(
         completion_policy: payload.completion_policy.clone(),
         tutor_policy: payload.tutor_policy.clone(),
         teaching_roster: payload.teaching_roster.clone(),
+        licence: payload.licence,
         signature: hex::encode(signature.to_bytes()),
         public_key: hex::encode(public_key.to_bytes()),
     })
@@ -192,6 +196,7 @@ fn validate_payload(payload: &CourseDocumentPayload) -> Result<(), CourseDocErro
                 CourseDocError::InvalidPluginReference(format!("element {}: {error}", element.id))
             })?;
         }
+        validate_sources(&element.sources).map_err(CourseDocError::InvalidCredit)?;
     }
     Ok(())
 }
@@ -370,6 +375,7 @@ mod tests {
                         plugin: None,
                         plugin_config_cid: None,
                         video_chapters: vec![],
+                        sources: vec![],
                     },
                     DocumentElement {
                         id: "el_002".to_string(),
@@ -381,6 +387,7 @@ mod tests {
                         plugin: None,
                         plugin_config_cid: None,
                         video_chapters: vec![],
+                        sources: vec![],
                     },
                 ],
             }],
@@ -388,6 +395,7 @@ mod tests {
             updated_at: 1700100000,
             tutor_policy: alexandria_studio::model::TutorPolicy::default(),
             teaching_roster: vec![],
+            licence: None,
         }
     }
 
@@ -405,6 +413,43 @@ mod tests {
                 format_version: 1,
             }],
         }
+    }
+
+    #[test]
+    fn a_licence_and_credits_are_signed_and_absent_ones_leave_no_trace() {
+        use crate::domain::course_credit::{LessonSource, Licence, SourceKind, SourceUse};
+        let key = make_signing_key();
+        let plain = String::from_utf8(signing_bytes(&make_payload(&key)).unwrap()).unwrap();
+        assert!(!plain.contains("licence") && !plain.contains("sources"));
+
+        let mut payload = make_payload(&key);
+        payload.licence = Some(Licence::CcBySa);
+        payload.chapters[0].elements[0].sources = vec![LessonSource {
+            kind: SourceKind::Web,
+            title: "Graph theory notes".into(),
+            authors: None,
+            year: None,
+            url: Some("https://example.org/graphs".into()),
+            licence: None,
+            used: SourceUse::Quoted,
+            reference: None,
+        }];
+        let signed = sign_course_document(&payload, &key).unwrap();
+        let read = decode_course_document(&serde_json::to_vec(&signed).unwrap()).unwrap();
+        verify_course_document(&read).unwrap();
+
+        let mut relicensed = read.clone();
+        relicensed.licence = Some(Licence::Cc0);
+        assert!(verify_course_document(&relicensed).is_err());
+        let mut uncredited = read;
+        uncredited.chapters[0].elements[0].sources.clear();
+        assert!(verify_course_document(&uncredited).is_err());
+
+        payload.chapters[0].elements[0].sources[0].url = Some("javascript:alert(1)".into());
+        assert!(matches!(
+            sign_course_document(&payload, &key),
+            Err(CourseDocError::InvalidCredit(_))
+        ));
     }
 
     #[test]
@@ -434,6 +479,7 @@ mod tests {
             plugin: None,
             plugin_config_cid: None,
             video_chapters: vec![],
+            sources: vec![],
         });
 
         let signed = sign_course_document(&payload, &key).unwrap();
@@ -463,6 +509,7 @@ mod tests {
             )),
             plugin_config_cid: None,
             video_chapters: vec![],
+            sources: vec![],
         }
     }
 

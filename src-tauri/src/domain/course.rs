@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::domain::course_credit::{LessonSource, Licence};
+
 /// A course in the local database.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Course {
@@ -41,6 +43,10 @@ pub struct Course {
     /// assistants are never listed.
     #[serde(default)]
     pub co_instructors: Vec<crate::domain::people::PersonRef>,
+    /// What others may do with the course; `None` for one that arrived
+    /// without saying.
+    #[serde(default)]
+    pub licence: Option<Licence>,
 }
 
 fn default_course_kind() -> String {
@@ -76,6 +82,8 @@ pub struct UpdateCourseRequest {
     /// the course has an image cover (`thumbnail_cid`), which takes precedence.
     #[serde(default)]
     pub thumbnail_svg: Option<String>,
+    #[serde(default)]
+    pub licence: Option<Licence>,
 }
 
 /// A chapter within a course.
@@ -128,6 +136,9 @@ pub struct Element {
     /// the plugin at `init`). `None` means the plugin uses its defaults.
     #[serde(default)]
     pub plugin_config_cid: Option<String>,
+    /// The work this lesson builds on.
+    #[serde(default)]
+    pub sources: Vec<LessonSource>,
 }
 
 /// Request to create a new element.
@@ -169,6 +180,9 @@ pub struct UpdateElementRequest {
     pub plugin_min_version: Option<String>,
     #[serde(default)]
     pub plugin_config_cid: Option<String>,
+    /// Replaces the lesson's credits; an empty list removes them.
+    #[serde(default)]
+    pub sources: Option<Vec<LessonSource>>,
 }
 
 /// A single video chapter marker (title + start second), used when

@@ -1,6 +1,6 @@
 import type {
   AppNotification, Chapter, ChatMessage, CourseTiming, ChatPreparedMessage, ChatThread, Classroom, ClassroomChannel, ClassroomMember, ClassroomMessage, Course, DiscussionItem, Element, Enrollment,
-  Goal, GoalTemplate, GuardianLinkInfo, GuardianWardRequest, Identity, InterviewBundle, SkillInfo, StudioConnection, StudioDocument, TutoringSessionInfo,
+  Goal, GoalTemplate, GuardianLinkInfo, GuardianWardRequest, Identity, InterviewBundle, LessonSource, SkillInfo, StudioConnection, StudioDocument, TutoringSessionInfo,
   PersonRef, TutoringSessionStatus,
   JoinRequest,
 } from '@/types'
@@ -80,6 +80,9 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     course('tutorial-recursion', 'Recursion in ten minutes', 'tutorial'),
     ...covers ? [course('course-discrete', 'Discrete mathematics', 'course'), course('tutorial-big-o', 'Big-O in eight minutes', 'tutorial')] : [],
   ]
+  // Someone else's openly licensed course, reachable by its address only.
+  const open: Course = { ...course('course-open', 'Graph search for everyone', 'course'), author_address: 'stake-leo', author_name: 'Leo Fischer',
+    author_username: null, creator_did: 'did:fixture:leo', content_cid: 'cd'.repeat(32), licence: 'cc-by' }
   if (teachingSeeds) {
     const me = { did: 'did:fixture:motion', display_name: 'Fixture instructor', username: null }
     const amara = { did: 'did:example:alexandria-dev-seed-amara', display_name: 'Amara Okafor', username: 'amara_okafor' }
@@ -105,6 +108,11 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
       + '<p>Read more in <a href="https://example.org/further-reading">further reading</a>.</p>',
     content_cid: null, position, duration_seconds: null,
   }))
+  chapters.push({ id: 'chapter-open', course_id: open.id, title: 'Traversal', description: null, position: 0 })
+  const maze: LessonSource = { kind: 'paper', title: 'The shortest path through a maze', authors: 'E. F. Moore', year: 1959, url: 'https://example.org/maze', use: 'quoted' }
+  elements.push(...([['Breadth-first search', [maze]], ['Depth-first search', [maze]], ['The city map', [{ kind: 'other', title: 'City map', use: 'permission' }]]] as [string, LessonSource[]][])
+    .map(([title, sources], position) => ({ id: `open-${position + 1}`, chapter_id: 'chapter-open', title, element_type: 'text', content_inline: `<p>${title}.</p>`,
+      content_cid: 'ef'.repeat(32), position, duration_seconds: null, sources })))
   // Additional completed lessons for the Home weekly comparison fixture.
   const history = new Map<string, string>()
   if (homeHistory) {
@@ -544,7 +552,12 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
         }
         return null
       }
-      case 'get_course': return [...courses, course('course-mixed', 'Sorting practice', 'course')].find(item => item.id === args?.courseId) ?? null
+      case 'get_course': return [...courses, open, course('course-mixed', 'Sorting practice', 'course')].find(item => item.id === args?.courseId) ?? null
+      case 'reusable_lessons': return elements.filter(item => item.chapter_id === 'chapter-open').map(item => ({ id: item.id, title: item.title,
+        refusal: item.sources?.some(s => s.use === 'permission') ? 'permission' : null,
+        credit: { kind: 'course', title: item.title, authors: open.author_name, licence: open.licence, use: 'adapted',
+          ref: { course_id: open.id, course_title: open.title, document: open.content_cid, lesson_id: item.id } } }))
+      case 'reuse_lessons': return args?.targetCourseId ?? 'course-sorting'
       case 'list_course_timings': return courseTimings()
       case 'list_chapters': return chapters.filter(item => item.course_id === args?.courseId)
       case 'list_elements': return elements.filter(item => item.chapter_id === args?.chapterId)

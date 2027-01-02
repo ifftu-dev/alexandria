@@ -82,6 +82,7 @@ pub mod probes;
 pub mod profile;
 pub mod record_destinations;
 pub mod reputation;
+pub mod reuse;
 pub mod role_assessment;
 pub mod safety;
 pub mod search_history;

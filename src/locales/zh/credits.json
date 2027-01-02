@@ -1,0 +1,99 @@
+{
+  "heading": "致谢",
+  "editorHelp": "学习者会在课时下方看到这些。",
+  "add": "添加致谢",
+  "removeNamed": "移除 {title}",
+  "useOf": "{title} 的使用方式",
+  "cardHeading": "许可与致谢",
+  "licenceHeading": "许可",
+  "licenceHelp": "其他人可以如何使用这门课程。无论选哪一项，装有 Alexandria 的设备都可以传递副本。",
+  "suggested": "推荐",
+  "noLicence": "未注明许可",
+  "noLicenceHelp": "再次使用前请先询问作者。",
+  "blockerLicence": "请选择一种许可。",
+  "mismatch": "“{lesson}”改编自“{source}”。要使用它，请以 {licence} 发布。",
+  "mismatchPermission": "“{lesson}”改编自“{source}”，需要其权利人的许可。",
+  "count": "{count} 条致谢 | {count} 条致谢",
+  "courseBy": "{authors} 的《{course}》",
+  "dated": "{from}，{year}",
+  "licence": {
+    "cc-by": {
+      "name": "CC BY",
+      "pick": "注明你的名字后，任何人都可以分享和修改。",
+      "allows": "署名后可以分享和修改。"
+    },
+    "cc0": {
+      "name": "CC0",
+      "pick": "任何人都可以用于任何用途，无需署名。",
+      "allows": "可用于任何用途。"
+    },
+    "cc-by-sa": {
+      "name": "CC BY-SA",
+      "pick": "与 CC BY 相同，且修改后的版本也必须使用此许可。",
+      "allows": "署名后可以分享和修改，并须使用同一许可。"
+    },
+    "cc-by-nc": {
+      "name": "CC BY-NC",
+      "pick": "与 CC BY 相同，但不能用于赚钱。",
+      "allows": "署名后可以分享和修改，但不能用于赚钱。"
+    },
+    "all-rights-reserved": {
+      "name": "保留所有权利",
+      "pick": "大家可以用它学习，但任何人都不能再次使用。",
+      "allows": "可以用它学习。再次使用前请先询问作者。"
+    }
+  },
+  "kind": {
+    "course": "课程",
+    "paper": "论文",
+    "book": "书籍",
+    "web": "网页",
+    "other": "其他"
+  },
+  "by": {
+    "course": "{authors} 的课程",
+    "paper": "{authors} 的论文",
+    "book": "{authors} 的书",
+    "web": "{authors} 的网页",
+    "other": "{authors}"
+  },
+  "use": {
+    "adapted": "改编",
+    "quoted": "引用",
+    "permission": "经许可使用"
+  },
+  "usedIn": {
+    "adapted": "改编于第 {lessons} 课 | 改编于第 {lessons} 课",
+    "quoted": "引用于第 {lessons} 课 | 引用于第 {lessons} 课",
+    "permission": "经许可用于第 {lessons} 课 | 经许可用于第 {lessons} 课"
+  },
+  "form": {
+    "kind": "类型",
+    "use": "使用方式",
+    "title": "标题",
+    "authors": "作者",
+    "year": "年份",
+    "link": "链接",
+    "licence": "它的许可",
+    "licenceUnknown": "未注明",
+    "needsTitle": "请填写标题。",
+    "badYear": "请填写数字，例如 1959。",
+    "badLink": "请填写完整网址，例如 https://example.org。"
+  },
+  "reuse": {
+    "open": "再次使用课时",
+    "lessons": "课时",
+    "into": "复制到",
+    "draft": "{title}（你的草稿）",
+    "newCourse": "新课程",
+    "added": "已为你添加致谢",
+    "credit": "{lesson}，来自{credit}。{use}。",
+    "copy": "复制 {count} 个课时 | 复制 {count} 个课时",
+    "unavailable": "无法下载此课时。联网后请重试。",
+    "refusal": {
+      "permission": "其中使用了仅限本课程的授权内容。",
+      "kind": "这类课时无法复制。"
+    }
+  },
+  "listSeparator": "、"
+}

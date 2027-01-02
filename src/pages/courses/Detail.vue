@@ -17,6 +17,7 @@ import EnrollPluginDialog, {
   type PluginProgress,
 } from '@/components/course/EnrollPluginDialog.vue'
 import CourseCopyingNote from '@/components/course/CourseCopyingNote.vue'
+import CourseCreditsCard from '@/components/course/CourseCreditsCard.vue'
 import LeaveCourseDialog from '@/components/course/LeaveCourseDialog.vue'
 import { useNetwork } from '@/composables/useNetwork'
 import { useAccountStatus } from '@/composables/useAccountStatus'
@@ -1053,6 +1054,8 @@ function elementTypeLabel(elementType: string): string {
               </div>
             </div>
           </div>
+
+          <CourseCreditsCard :course="course" :lessons="orderedElements" :own="course.author_address === stakeAddress" />
 
           <!-- About & Provenance Card -->
           <div class="card p-4 space-y-3">

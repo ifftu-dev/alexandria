@@ -10,6 +10,7 @@ use rusqlite::{params, OptionalExtension};
 use crate::crypto::hash::entity_id;
 use crate::db::executor::DatabaseWorkload;
 use crate::domain::course::{CreateElementRequest, Element, UpdateElementRequest};
+use crate::domain::course_credit::{sources_from_json, sources_to_json, validate_sources};
 use crate::domain::course_document::PACKAGE_ELEMENT_TYPE;
 use crate::AppState;
 
@@ -59,7 +60,7 @@ fn list_elements_db(db: &crate::db::Database, chapter_id: &str) -> Result<Vec<El
         .conn()
         .prepare(
             "SELECT id, chapter_id, title, element_type, content_cid, content_inline, position, duration_seconds, \
-             plugin_id, plugin_min_version, plugin_config_cid \
+             plugin_id, plugin_min_version, plugin_config_cid, sources_json \
              FROM course_elements WHERE chapter_id = ?1 ORDER BY position ASC",
         )
         .map_err(|e| e.to_string())?;
@@ -78,6 +79,7 @@ fn list_elements_db(db: &crate::db::Database, chapter_id: &str) -> Result<Vec<El
                 plugin_id: row.get(8)?,
                 plugin_min_version: row.get(9)?,
                 plugin_config_cid: row.get(10)?,
+                sources: sources_from_json(row.get(11)?),
             })
         })
         .map_err(|e| e.to_string())?
@@ -168,6 +170,7 @@ fn create_element_db(
         plugin_id: req.plugin_id,
         plugin_min_version: req.plugin_min_version,
         plugin_config_cid: req.plugin_config_cid,
+        sources: Vec::new(),
     })
 }
 
@@ -289,6 +292,12 @@ fn update_element_db(
         values.push(Box::new(cfg.clone()));
     }
 
+    if let Some(ref sources) = req.sources {
+        validate_sources(sources)?;
+        set_clauses.push("sources_json = ?");
+        values.push(Box::new(sources_to_json(sources)?));
+    }
+
     if set_clauses.is_empty() {
         return Err("no fields to update".into());
     }
@@ -314,7 +323,7 @@ fn update_element_db(
     db.conn()
         .query_row(
             "SELECT id, chapter_id, title, element_type, content_cid, content_inline, position, duration_seconds, \
-             plugin_id, plugin_min_version, plugin_config_cid \
+             plugin_id, plugin_min_version, plugin_config_cid, sources_json \
              FROM course_elements WHERE id = ?1",
             params![element_id],
             |row| {
@@ -330,6 +339,7 @@ fn update_element_db(
                     plugin_id: row.get(8)?,
                     plugin_min_version: row.get(9)?,
                     plugin_config_cid: row.get(10)?,
+                    sources: sources_from_json(row.get(11)?),
                 })
             },
         )
@@ -554,6 +564,7 @@ mod tests {
             plugin_id: plugin_id.map(str::to_string),
             plugin_min_version: None,
             plugin_config_cid: None,
+            sources: None,
         }
     }
 

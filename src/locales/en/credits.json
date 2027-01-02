@@ -1,0 +1,99 @@
+{
+  "heading": "Credits",
+  "editorHelp": "Learners see these under the lesson.",
+  "add": "Add credit",
+  "removeNamed": "Remove {title}",
+  "useOf": "How {title} is used",
+  "cardHeading": "Licence and credits",
+  "licenceHeading": "Licence",
+  "licenceHelp": "What others may do with this course. Every choice lets Alexandria devices pass copies on.",
+  "suggested": "Suggested",
+  "noLicence": "No licence stated",
+  "noLicenceHelp": "Ask the author before you reuse it.",
+  "blockerLicence": "Choose a licence.",
+  "mismatch": "“{lesson}” adapts “{source}”. To use it, publish under {licence}.",
+  "mismatchPermission": "“{lesson}” adapts “{source}”, which needs its owner’s permission.",
+  "count": "{count} credit | {count} credits",
+  "courseBy": "{course} by {authors}",
+  "dated": "{from}, {year}",
+  "licence": {
+    "cc-by": {
+      "name": "CC BY",
+      "pick": "Anyone can share and change it if they credit you.",
+      "allows": "Share and change it with credit."
+    },
+    "cc0": {
+      "name": "CC0",
+      "pick": "Anyone can use it for anything. No credit needed.",
+      "allows": "Use it for anything."
+    },
+    "cc-by-sa": {
+      "name": "CC BY-SA",
+      "pick": "Like CC BY, and changed versions must use this licence too.",
+      "allows": "Share and change it with credit, under the same licence."
+    },
+    "cc-by-nc": {
+      "name": "CC BY-NC",
+      "pick": "Like CC BY, but not to make money.",
+      "allows": "Share and change it with credit, but not to make money."
+    },
+    "all-rights-reserved": {
+      "name": "All rights reserved",
+      "pick": "People can learn from it. Nobody can reuse it.",
+      "allows": "Learn from it. Ask the author before you reuse it."
+    }
+  },
+  "kind": {
+    "course": "Course",
+    "paper": "Paper",
+    "book": "Book",
+    "web": "Web page",
+    "other": "Other"
+  },
+  "by": {
+    "course": "Course by {authors}",
+    "paper": "Paper by {authors}",
+    "book": "Book by {authors}",
+    "web": "Web page by {authors}",
+    "other": "By {authors}"
+  },
+  "use": {
+    "adapted": "Adapted",
+    "quoted": "Quoted",
+    "permission": "Used with permission"
+  },
+  "usedIn": {
+    "adapted": "Adapted in lesson {lessons} | Adapted in lessons {lessons}",
+    "quoted": "Quoted in lesson {lessons} | Quoted in lessons {lessons}",
+    "permission": "Used with permission in lesson {lessons} | Used with permission in lessons {lessons}"
+  },
+  "form": {
+    "kind": "What it is",
+    "use": "How you use it",
+    "title": "Title",
+    "authors": "Authors",
+    "year": "Year",
+    "link": "Link",
+    "licence": "Its licence",
+    "licenceUnknown": "Not stated",
+    "needsTitle": "Give it a title.",
+    "badYear": "Use numbers, like 1959.",
+    "badLink": "Use a full web address, like https://example.org."
+  },
+  "reuse": {
+    "open": "Reuse a lesson",
+    "lessons": "Lessons",
+    "into": "Copy into",
+    "draft": "{title} (your draft)",
+    "newCourse": "A new course",
+    "added": "Credit added for you",
+    "credit": "{lesson}, from {credit}. {use}.",
+    "copy": "Copy {count} lesson | Copy {count} lessons",
+    "unavailable": "This lesson could not be downloaded. Try again when you are online.",
+    "refusal": {
+      "permission": "Uses something with permission that covers only this course.",
+      "kind": "This kind of lesson cannot be copied."
+    }
+  },
+  "listSeparator": ", "
+}

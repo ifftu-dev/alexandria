@@ -274,7 +274,7 @@ pub async fn copy_course_into_chapter(
 }
 
 /// Rows keyed by a lesson that travel with it when it is copied.
-const LESSON_ROWS: [&str; 2] = ["element_skill_tags", "video_chapters"];
+pub(super) const LESSON_ROWS: [&str; 2] = ["element_skill_tags", "video_chapters"];
 
 fn copy_course_into_chapter_db(
     conn: &rusqlite::Connection,
@@ -374,7 +374,7 @@ fn copy_course_into_chapter_db(
 
 /// `, "a", "b"` for every column of `table` not in `skip`, so a copy keeps
 /// columns added after this was written.
-fn carried_columns(
+pub(super) fn carried_columns(
     conn: &rusqlite::Connection,
     table: &str,
     skip: &[&str],
@@ -393,7 +393,7 @@ fn carried_columns(
         .collect())
 }
 
-fn copy_lesson_rows(
+pub(super) fn copy_lesson_rows(
     conn: &rusqlite::Connection,
     table: &str,
     from: &str,

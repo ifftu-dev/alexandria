@@ -247,8 +247,8 @@ fn write_draft(
     let id = entity_id(&[&wallet.stake_address, draft.title]);
     conn.execute(
         "INSERT INTO courses (id, title, description, author_address, author_name,
-                              author_username, tags, skill_ids, kind)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'course')",
+                              author_username, tags, skill_ids, kind, licence)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'course', 'cc-by')",
         params![
             id,
             draft.title,

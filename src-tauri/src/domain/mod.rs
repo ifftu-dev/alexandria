@@ -7,6 +7,7 @@ pub mod completion;
 pub mod council;
 pub mod council_case;
 pub mod course;
+pub mod course_credit;
 pub mod course_document;
 pub mod course_staff;
 pub mod course_timing;

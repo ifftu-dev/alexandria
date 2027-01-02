@@ -35,7 +35,7 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
   const course: Course = {
     id: 'course-induction', title: 'Workshop induction', kind: 'course', description: null, author_address: 'stake-instructor',
     author_name: 'Fixture instructor', content_cid: null, thumbnail_cid: null, thumbnail_svg: null, tags: [], skill_ids: [],
-    version: 1, status: 'draft', published_at: null, on_chain_tx: null, created_at: '2026-11-01', updated_at: '2026-11-01',
+    version: 1, status: 'draft', published_at: null, on_chain_tx: null, created_at: '2026-11-01', updated_at: '2026-11-01', licence: 'cc-by',
   }
   const chapter: Chapter = { id: 'chapter-1', course_id: course.id, title: 'Before the floor', description: null, position: 0 }
   const elements: Element[] = [
@@ -226,9 +226,10 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
       case 'list_skills':
       case 'list_subject_fields': return []
       case 'update_course': {
-        const req = args.req as { title?: string, description?: string, thumbnail_svg?: string }
+        const req = args.req as { title?: string, description?: string, thumbnail_svg?: string, licence?: Course['licence'] }
         if (req.title) course.title = req.title
         if (req.description !== undefined) course.description = req.description
+        if (req.licence) course.licence = req.licence
         if (req.thumbnail_svg !== undefined) course.thumbnail_svg = req.thumbnail_svg || null
         return { ...course }
       }
@@ -251,7 +252,8 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
         }
         const element = elements.find(item => item.id === args.elementId)
         if (!element) throw new Error('element not found')
-        const req = args.req as { title?: string, content_hash?: string, content_inline?: string }
+        const req = args.req as { title?: string, content_hash?: string, content_inline?: string, sources?: Element['sources'] }
+        if (req.sources) element.sources = req.sources
         if (req.title) element.title = req.title
         if (req.content_hash) element.content_cid = req.content_hash
         if (req.content_inline !== undefined) element.content_inline = req.content_inline
