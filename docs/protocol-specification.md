@@ -1,7 +1,7 @@
 # Alexandria Protocol Specification
 
 Status: live
-Updated: 2026-12-31
+Updated: 2027-01-02
 Category: Standards Track
 
 ---
@@ -18,7 +18,8 @@ version-2 receipts with offline-verifiable signed CBOR alongside OpenTimestamps
 and batched username anchors (§6.5); the DAO validators are deployed, but no
 application path submits governance transactions (§10.5). Desktop updates
 require hybrid minisign (Ed25519) plus detached `SLH-DSA-SHA2-192s`
-verification (`check_desktop_update` / `install_desktop_update`).
+verification of the file, its version and its platform
+(`check_desktop_update` / `install_desktop_update`).
 Decision records: [`adr/0001-vc-first-credentials.md`](./adr/0001-vc-first-credentials.md),
 [`adr/0002-bundled-network-profiles.md`](./adr/0002-bundled-network-profiles.md),
 [`adr/0003-credential-authority.md`](./adr/0003-credential-authority.md),
@@ -2881,7 +2882,7 @@ The reference implementation is a Tauri v2 application — a single binary that 
 | P2P | libp2p 0.57.1 | Connection limits, Kademlia, GossipSub, Relay, DCUtR, request-response/CBOR for `vc-fetch`, `sync`, `private-review`, `graph-fetch`, `profile-fetch`, `username-reg`, `guardian`, `content-peer` — all 30 wire protocol IDs scoped under `{protocol_namespace}` |
 | Wallet | pallas 0.35, Stronghold / AES-256-GCM | Conway era transactions, encrypted key storage, X-Wing (`AXW1`) hybrid sealing |
 | Cardano | pallas 0.35, `uplc` 1.1.24, `ChainHttpClient`, `pallas-network` 0.35.1 | Keyless multi-endpoint HTTP failover, local Phase-2 Plutus evaluation, concurrent N2N relay submission; VC integrity anchoring (label 1697, v2 receipts + OpenTimestamps verification), completion-witness minting, stake-key registration, username anchoring (label 1698) |
-| Updater | Tauri updater + `alexandria-update-sign` (`fips205`) | Hybrid desktop update verification (`check_desktop_update` / `install_desktop_update`): requires both Tauri minisign (Ed25519) in `latest.json` and detached `SLH-DSA-SHA2-192s` (`<artifact_url>.slhdsa.sig`) verified against `PINNED_UPDATE_PUBLIC_KEY` before install |
+| Updater | Tauri updater + `alexandria-update-sign` (`fips205`) | Hybrid desktop update verification (`check_desktop_update` / `install_desktop_update`): requires both Tauri minisign (Ed25519) in `latest.json` and two detached `SLH-DSA-SHA2-192s` signatures, over the file (`<artifact_url>.slhdsa.sig`) and over its version, platform and SHA-512 (`<artifact_url>.release.slhdsa.sig`), verified against `PINNED_UPDATE_PUBLIC_KEY` before install |
 | Integrity | Rust (`candle`, `tract-onnx`) + TypeScript | Per-user keystroke AE, mouse CNN, gaze MLP (`candle`) & LBP face embedder (TS); frozen paste classifier, dynamic-resolution YuNet, MiniFASNetV2 (`tract`); native environment/interview probes, App Attest / Play Integrity, iroh companion phone |
 | Tutoring | `live` (+ `iroh-moq`, `moq-media`) | Video + audio on desktop and mobile; screenshare desktop-only; opt-in on-device caption text over encrypted room gossip |
 | Sandboxed grading | `wasmtime` 36.0.24 | Deterministic WASM plugin graders (Pulley interpreter on iOS) |
