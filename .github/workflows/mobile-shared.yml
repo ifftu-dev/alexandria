@@ -730,6 +730,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      - name: Check size limits
+        # A simulator build has no .ipa.
+        if: inputs.ios_export_method != 'debugging'
+        env:
+          RELEASE_PROFILE: ${{ needs.prepare.outputs.ios_release_profile }}
+        run: |
+          python3 ci-tools/scripts/ci/size_limits.py --platform ios --profile "$RELEASE_PROFILE" \
+            --artifact "IPA=alexandria/src-tauri/gen/apple/build/**/*.ipa"
+
       - name: Upload iOS validation artifacts
         if: inputs.mode == 'validate' && inputs.upload_artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -1164,6 +1173,14 @@ jobs:
           path: ${{ runner.temp }}/build-metrics/*.json
           if-no-files-found: ignore
           retention-days: 30
+
+      - name: Check size limits
+        env:
+          RELEASE_PROFILE: ${{ needs.prepare.outputs.android_release_profile }}
+        run: |
+          python3 ci-tools/scripts/ci/size_limits.py --platform android-aarch64 --profile "$RELEASE_PROFILE" \
+            --artifact "APK=alexandria/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk" \
+            --artifact "AAB=alexandria/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab"
 
       - name: Test native push availability and cold notification actions
         working-directory: alexandria/src-tauri/gen/android

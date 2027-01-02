@@ -58,6 +58,9 @@ To validate a build without publishing:
    workflows do not fire.
 2. Run `Validate (Desktop)` and/or `Validate (Mobile)` with that tag.
 
+To build a commit that has no tag, set `source_sha` to its full SHA. `tag` then
+only names the version and does not have to exist.
+
 Validation builds may set `dev_seeding=true` to enable **Settings → Developer →
 Test data** (see [demo setup](demo/setup.md#development-test-data-picker)).
 Release workflows never enable `dev-seeding`. Validation artifacts are attached
@@ -223,6 +226,28 @@ It prints one table per platform with each profile's timings and sizes against
 prints the per-device size ranges.
 
 ## Gates
+
+### App size limits
+
+Every release file has a size limit in bytes in
+[`scripts/ci/size-limits.json`](../scripts/ci/size-limits.json). A `fat-1`
+build fails when a file is larger than its limit, or has no limit, before
+anything is published. The log shows the limit, the size and the largest
+entries inside the file. Other profiles and iOS simulator builds are not
+checked, because their sizes are not what releases ship.
+
+When a build fails:
+
+1. Look at the largest entries for something that should not be in the app.
+   Large media belongs on the release, like the
+   [plugin screens](#plugin-screens-and-the-prerelease).
+2. If the growth is wanted, raise the limit in a pull request that says what
+   grew and why. Use the new size plus 3%. The owner has to approve the new
+   number.
+
+To measure a branch first, run the validate workflows with
+`release_profile=fat-1` and read the sizes in the run summary. For the `.ipa`,
+also set `include_ios` and `ios_export_method=app-store-connect`.
 
 ### Release Readiness
 
