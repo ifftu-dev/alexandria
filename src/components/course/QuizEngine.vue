@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { AppButton, AppSpinner, AppAlert } from '@/components/ui'
 import type { QuizDefinition, QuizResult, ElementSubmissionRecord } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 const props = defineProps<{
   contentCid: string | null
@@ -345,7 +346,7 @@ watch(() => [props.contentCid, props.contentInline, props.elementId, props.enrol
           </span>
         </div>
 
-        <p class="text-sm font-medium leading-relaxed">{{ currentQuestion.prompt }}</p>
+        <p class="text-sm font-medium leading-relaxed" v-formula-text="currentQuestion.prompt" />
 
         <!-- Choice options -->
         <div v-if="currentQuestion.options && currentQuestion.type !== 'short_answer'" class="space-y-2">
@@ -373,7 +374,7 @@ watch(() => [props.contentCid, props.contentInline, props.elementId, props.enrol
               >
                 {{ String.fromCharCode(65 + idx) }}
               </span>
-              {{ option }}
+              <span v-formula-text="option" />
             </span>
           </button>
         </div>
@@ -400,7 +401,7 @@ watch(() => [props.contentCid, props.contentInline, props.elementId, props.enrol
               data-quiz-hint
             >
               <span class="me-1.5 font-semibold text-muted-foreground">{{ $t('courses.quiz.hintStep', { step: idx + 1, total: currentHints.length }) }}</span>
-              <span>{{ hint }}</span>
+              <span v-formula-text="hint" />
             </li>
           </ol>
           <AppButton
@@ -416,9 +417,7 @@ watch(() => [props.contentCid, props.contentInline, props.elementId, props.enrol
         </div>
 
         <!-- Explanation (after submit) -->
-        <div v-if="submitted && currentQuestion.explanation" class="text-xs text-muted-foreground bg-muted/20 p-3 rounded">
-          {{ currentQuestion.explanation }}
-        </div>
+        <div v-if="submitted && currentQuestion.explanation" class="text-xs text-muted-foreground bg-muted/20 p-3 rounded" v-formula-text="currentQuestion.explanation" />
       </div>
 
       <!-- Navigation -->

@@ -291,7 +291,11 @@
     },
     "text": {
       "heading": "Corps de la leçon (Markdown)",
-      "placeholder": "# Titre de la leçon\n\nRédigez la leçon en Markdown…"
+      "placeholder": "# Titre de la leçon\n\nRédigez la leçon en Markdown…",
+      "write": "Écrire",
+      "preview": "Aperçu",
+      "hint": "Utilisez Markdown. Placez les formules entre des signes dollar : $x^2$ dans une phrase, $$x^2$$ sur une ligne à part.",
+      "previewEmpty": "La leçon apparaît ici telle que les apprenants la verront."
     },
     "essay": {
       "heading": "Devoir de dissertation",

@@ -55,6 +55,7 @@ import { needsVerifiedDevice } from '@/utils/verifiedDevice'
 import { useVerifiedDevice } from '@/composables/useVerifiedDevice'
 import type { AttemptRoleTarget, StartedAttempt, GradeResult, RequestAttemptTarget, SelectedProfile, SkillDetail } from '@/types'
 import type { DeepReadonly } from 'vue'
+import { vFormulaText } from '@/utils/formulas'
 
 const route = useRoute()
 const router = useRouter()
@@ -519,7 +520,7 @@ async function submit() {
       <TrustProfileNotice v-if="sentinel.trustProfile.value" :selected="sentinel.trustProfile.value" />
 
       <div v-for="(q, qi) in attempt.questions" :key="q.id" class="rounded-xl border border-border p-4">
-        <p class="font-medium text-foreground">{{ qi + 1 }}. {{ q.prompt }}</p>
+        <p class="font-medium text-foreground">{{ qi + 1 }}. <span v-formula-text="q.prompt" /></p>
         <p class="mb-3 mt-1 text-xs text-muted-foreground">
           {{ q.multiple ? $t('learn.assessment.chooseAll') : $t('learn.assessment.chooseOne') }}
         </p>
@@ -535,7 +536,7 @@ async function submit() {
             :checked="selected[q.id]?.has(pi)"
             @change="toggle(q.id, pi, q.multiple)"
           />
-          <span class="text-foreground">{{ opt }}</span>
+          <span class="text-foreground" v-formula-text="opt" />
         </label>
       </div>
 

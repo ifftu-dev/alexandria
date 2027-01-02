@@ -9,6 +9,7 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { useLearnerName } from '@/composables/useLearnerName'
 import { useStaffNames } from '@/composables/useStaffNames'
 import type { CourseStaffList, IrlDecisionKind, IrlReviewDraft, IrlStaffReview } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 const props = defineProps<{ courseId: string; attemptId: string; claim?: boolean }>()
 const { t } = useI18n()
@@ -216,7 +217,7 @@ async function addNote() {
       <div class="grid items-start gap-4 md:grid-cols-2">
         <section class="review-card" :class="{ 'hidden md:grid': pane !== 'evidence' }">
           <h2>{{ $t('instructor.workspace.evidence') }}</h2>
-          <p class="whitespace-pre-wrap">{{ review.attempt.config.prompt }}</p>
+          <p class="whitespace-pre-wrap" v-formula-text="review.attempt.config.prompt" />
           <label>{{ $t('instructor.workspace.evidenceRevision') }}
             <select v-model="draft.revision" :disabled="busy">
               <option v-for="rev in review.attempt.revisions" :key="rev.number" :value="rev.number">{{ rev.number }}</option>
@@ -224,7 +225,7 @@ async function addNote() {
           </label>
           <template v-if="revision">
             <p class="text-xs text-muted-foreground">{{ $t('instructor.workspace.submitted', { time: revision.submitted_at }) }}<br>{{ $t('instructor.workspace.received', { time: revision.received_at }) }}</p>
-            <p class="whitespace-pre-wrap">{{ revision.comment }}</p>
+            <p class="whitespace-pre-wrap" v-formula-text="revision.comment" />
             <ReviewAttachments :key="revision.number" v-model="draft.viewport" :course-id="courseId" :attempt-id="attemptId" :evidence="revision" />
           </template>
         </section>
@@ -287,7 +288,7 @@ async function addNote() {
         <article v-for="item in review.decisions" :key="item.request.operation_id" class="grid gap-1 border-t border-border pt-2">
           <strong>{{ $t('instructor.workspace.decisions.' + item.request.decision.kind) }} · {{ staffNames.nameOf(item.reviewer_did) }}</strong>
           <small>{{ $t('instructor.workspace.evidenceRevision') }} {{ item.request.draft.revision }}</small>
-          <p>{{ item.request.draft.feedback }}</p>
+          <p v-formula-text="item.request.draft.feedback" />
           <dl><div v-for="(level, id) in item.request.draft.marks" :key="id">
             <dt>{{ rubric.find(c => c.id === id)?.title ?? id }}</dt>
             <dd>{{ rubric.find(c => c.id === id)?.levels.find(l => l.id === level)?.label ?? level }}</dd>

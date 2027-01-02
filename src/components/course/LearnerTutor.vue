@@ -14,6 +14,7 @@ import type {
   TutorReply,
   TutorThread,
 } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 const props = defineProps<{ courseId: string; elementId: string; inFooter?: boolean }>()
 const { invoke } = useLocalApi()
@@ -237,10 +238,7 @@ onMounted(load)
               v-for="(message, index) in thread?.messages"
               :key="`${message.created_at}:${index}`"
               class="max-w-[88%] rounded-xl px-3 py-2 text-sm whitespace-pre-wrap"
-              :class="message.role === 'learner' ? 'ms-auto bg-primary text-primary-foreground' : 'bg-muted text-foreground'"
-            >
-              {{ message.text }}
-            </div>
+              :class="message.role === 'learner' ? 'ms-auto bg-primary text-primary-foreground' : 'bg-muted text-foreground'" v-formula-text="message.text" />
           </div>
 
           <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>

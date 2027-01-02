@@ -12,6 +12,7 @@ import { useDisplayNames } from '@/composables/useDisplayNames'
 import { renderMarkdown } from '@/utils/markdown'
 import { AppSpinner, AppButton, AppBadge } from '@/components/ui'
 import type { InstalledPlugin, PluginManifest } from '@/types'
+import { vFormulas } from '@/utils/formulas'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -145,7 +146,7 @@ function thumbGradient(c: string): string {
       <AppSpinner />
     </div>
     <!-- eslint-disable-next-line vue/no-v-html -->
-    <div v-else ref="docsContainer" class="plugin-docs" v-html="html" />
+    <div v-else ref="docsContainer" class="plugin-docs" v-html="html" v-formulas="html" />
   </div>
 </template>
 

@@ -5,6 +5,7 @@ import { AppButton } from '@/components/ui'
 import { useChat } from '@/composables/useChat'
 import { chatErrorCode } from '@/utils/chatErrors'
 import type { ChatPracticeView } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 /**
  * One practice question. Answers are checked by Alexandria against the
@@ -82,7 +83,7 @@ function another() {
       <span v-else-if="item.revealed" class="chat-pill chat-pill--help">{{ t('chat.practice.answerShown') }}</span>
       <span v-else-if="assisted" class="chat-pill chat-pill--help">{{ t('chat.practice.hintUsed') }}</span>
     </div>
-    <p class="whitespace-pre-wrap font-medium leading-relaxed">{{ item.prompt }}</p>
+    <p class="whitespace-pre-wrap font-medium leading-relaxed" v-formula-text="item.prompt" />
 
     <fieldset v-if="item.kind === 'multiple_choice'" class="mt-2 space-y-1.5" :disabled="item.solved || busy">
       <legend class="sr-only">{{ t('chat.practice.answer') }}</legend>
@@ -93,7 +94,7 @@ function another() {
         :class="choice === index ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50'"
       >
         <input v-model="choice" type="radio" class="accent-[var(--app-primary)]" :name="`practice-${item.id}`" :value="index">
-        <span>{{ option }}</span>
+        <span v-formula-text="option" />
       </label>
     </fieldset>
     <form v-else-if="!item.solved" class="mt-2 flex gap-1.5" @submit.prevent="check">
@@ -121,8 +122,8 @@ function another() {
       {{ item.solved ? t('chat.practice.correct') : feedback === 'unreadable' ? t('chat.practice.unreadable') : t('chat.practice.incorrect') }}
     </p>
     <div v-if="done && (item.answer || item.explanation)" class="mt-2 rounded-lg border border-border px-2.5 py-1.5 text-xs">
-      <p v-if="item.answer" class="font-medium">{{ t('chat.practice.theAnswer', { answer: item.answer }) }}</p>
-      <p v-if="item.explanation" class="mt-0.5 text-muted-foreground">{{ item.explanation }}</p>
+      <p v-if="item.answer" class="font-medium" v-formula-text="t('chat.practice.theAnswer', { answer: item.answer })" />
+      <p v-if="item.explanation" class="mt-0.5 text-muted-foreground" v-formula-text="item.explanation" />
     </div>
 
     <div class="mt-2.5 flex flex-wrap items-center gap-1.5">

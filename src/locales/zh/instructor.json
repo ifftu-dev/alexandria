@@ -291,7 +291,11 @@
     },
     "text": {
       "heading": "课时正文（Markdown）",
-      "placeholder": "# 课时标题\n\n用 Markdown 撰写课时…"
+      "placeholder": "# 课时标题\n\n用 Markdown 撰写课时…",
+      "write": "编写",
+      "preview": "预览",
+      "hint": "使用 Markdown。公式写在美元符号之间：句中用 $x^2$，单独一行用 $$x^2$$。",
+      "previewEmpty": "课时会按学习者看到的样子显示在这里。"
     },
     "essay": {
       "heading": "论述作业",

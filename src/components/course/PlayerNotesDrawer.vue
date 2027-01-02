@@ -10,6 +10,7 @@ import { useCourseNotes } from '@/composables/useCourseNotes'
 import { useChat } from '@/composables/useChat'
 import { useChatAvailability } from '@/composables/useChatAvailability'
 import type { CourseNote, CourseNoteAnchorKind } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 export interface SubscreenAnchorOption {
   slug: string
@@ -372,7 +373,7 @@ function openFullNotebook() {
                       </div>
                     </div>
 
-                    <p class="whitespace-pre-wrap text-xs text-foreground/90 leading-relaxed">{{ note.body }}</p>
+                    <p class="whitespace-pre-wrap text-xs text-foreground/90 leading-relaxed" v-formula-text="note.body" />
 
                     <div class="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-muted-foreground">
                       <button

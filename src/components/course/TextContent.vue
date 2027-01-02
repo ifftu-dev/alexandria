@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useLearningPersonalization } from '@/composables/useLearningPersonalization'
 import { AppSpinner } from '@/components/ui'
-import { sanitizeHtml } from '@/utils/sanitize'
+import { drawFormulas } from '@/utils/formulas'
+import { renderLesson } from '@/utils/markdown'
 
 const props = defineProps<{
   contentCid: string | null
@@ -20,13 +21,14 @@ const { t } = useI18n()
 const { invoke } = useLocalApi()
 const { readerCssVars } = useLearningPersonalization()
 const content = ref('')
+const body = ref<HTMLElement | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 
 async function loadContent() {
   // Prefer inline content (works on all platforms including mobile)
   if (props.contentInline) {
-    content.value = sanitizeHtml(props.contentInline)
+    content.value = renderLesson(props.contentInline)
     return
   }
   if (!props.contentCid) { content.value = ''; return }
@@ -34,7 +36,7 @@ async function loadContent() {
   error.value = null
   try {
     const text = await invoke<string>('content_resolve_text', { identifier: props.contentCid })
-    content.value = sanitizeHtml(text)
+    content.value = renderLesson(text)
   } catch (e: unknown) {
     error.value = t('courses.text.loadError', { error: String(e) })
     content.value = ''
@@ -43,7 +45,12 @@ async function loadContent() {
   }
 }
 
-watch(content, html => { if (html) emit('ready') }, { flush: 'post' })
+// A lesson is ready, and can be measured, once its formulas are drawn.
+watch(body, async el => {
+  if (!el) return
+  await drawFormulas(el)
+  if (body.value === el) emit('ready')
+}, { flush: 'post' })
 onMounted(loadContent)
 watch(() => [props.contentCid, props.contentInline], loadContent)
 </script>
@@ -58,6 +65,8 @@ watch(() => [props.contentCid, props.contentInline], loadContent)
 
     <div
       v-else-if="content"
+      :key="content"
+      ref="body"
       class="prose reader-prose mx-auto"
       :style="readerCssVars"
       v-html="content"

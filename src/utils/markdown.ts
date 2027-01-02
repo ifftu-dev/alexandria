@@ -1,164 +1,83 @@
 import DOMPurify from 'dompurify'
+import { Marked, type TokenizerAndRendererExtension } from 'marked'
+import { formulaAt, formulaSpan, markFormulas } from './formulas/find'
+import { sanitizeHtml } from './sanitize'
+
+const escape = (text: string) => text
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /**
- * Minimal, dependency-light Markdown → sanitized HTML renderer for plugin
- * README docs. Supports headings, bold/italic/inline-code, fenced + inline
- * code, links, images, unordered/ordered lists, blockquotes, hr, and
- * paragraphs — enough for a plugin author's docs without pulling a full
- * Markdown engine into the bundle.
+ * Takes formulas out of Markdown's reach, so `a_1 * b_1` keeps its underscores
+ * and a line of TeX that starts with `-` is not a list.
+ */
+const formula = (level: 'block' | 'inline'): TokenizerAndRendererExtension => ({
+  name: `formula-${level}`,
+  level,
+  start: source => {
+    // A block ends a paragraph only from the start of a line.
+    const at = source.search(level === 'block' ? /\n(?:\$\$|\\\[)/ : /\$|\\[([]/)
+    return at < 0 ? undefined : level === 'block' ? at + 1 : at
+  },
+  tokenizer(source) {
+    const next = formulaAt(source)
+    if (!next) return undefined
+    if (level === 'inline') return { type: 'formula-inline', raw: next.source }
+    const end = /^[ \t]*(?:\n+|$)/.exec(source.slice(next.source.length))
+    return next.block && end ? { type: 'formula-block', raw: next.source + end[0] } : undefined
+  },
+  renderer: ({ raw }) => {
+    const source = raw.trim()
+    const span = `${formulaSpan(formulaAt(source)?.block ?? false)}${escape(source)}</span>`
+    return level === 'block' ? `<p>${span}</p>\n` : span
+  },
+})
+
+const extensions = [formula('block'), formula('inline')]
+const lesson = new Marked({ extensions })
+const plain = new Marked({
+  extensions,
+  renderer: {
+    html: ({ text }) => escape(text),
+    link({ href, tokens }) {
+      return `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${this.parser.parseInline(tokens)}</a>`
+    },
+    image({ href, text }) {
+      const src = /^(https?:|data:|blob:|plugin:)/i.test(href) ? `src="${escape(href)}"` : `src="" data-rel="${escape(href)}"`
+      return `<img alt="${escape(text)}" ${src} loading="lazy" />`
+    },
+  },
+})
+
+/**
+ * Markdown from a plugin's README or a model's answer, as sanitized HTML. HTML
+ * in the source is shown as text, never as markup.
  *
  * Relative image sources (e.g. `screenshots/play.png`) are emitted with an
  * empty `src` and a `data-rel` attribute carrying the original path, so the
  * caller can resolve them to `data:` URLs asynchronously (the main window's
  * CSP forbids the `plugin://` scheme for `<img>`). Absolute/`data:`/`http`
  * image sources pass through unchanged.
+ *
+ * Formulas wait in `[data-formula]` spans; pair `v-html` with `v-formulas`.
  */
-export function renderMarkdown(src: string): string {
-  const lines = src.replace(/\r\n/g, '\n').split('\n')
-  const out: string[] = []
-  let i = 0
-  let inCode = false
-  let codeBuf: string[] = []
-  let listType: 'ul' | 'ol' | null = null
-
-  const closeList = () => {
-    if (listType) {
-      out.push(`</${listType}>`)
-      listType = null
-    }
-  }
-
-  const inline = (t: string): string => {
-    // Escape first; we re-introduce a controlled tag set below.
-    let s = t
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-    // images ![alt](src)
-    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, url: string) => {
-      const isAbsolute = /^(https?:|data:|blob:|plugin:)/i.test(url)
-      if (isAbsolute) {
-        return `<img alt="${alt}" src="${url}" loading="lazy" />`
-      }
-      // Relative — resolve later via data-rel.
-      return `<img alt="${alt}" src="" data-rel="${url}" loading="lazy" />`
-    })
-    // links [text](href)
-    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text: string, href: string) => {
-      return `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`
-    })
-    // inline code
-    s = s.replace(/`([^`]+)`/g, (_m, c: string) => `<code>${c}</code>`)
-    // bold
-    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>')
-    // italic
-    s = s.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>')
-    s = s.replace(/(^|[^_])_([^_]+)_/g, '$1<em>$2</em>')
-    return s
-  }
-
-  while (i < lines.length) {
-    const line = lines[i] ?? ''
-
-    // Fenced code blocks.
-    const fence = line.match(/^```(.*)$/)
-    if (fence) {
-      if (inCode) {
-        out.push(`<pre><code>${codeBuf.join('\n')
-          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>`)
-        codeBuf = []
-        inCode = false
-      } else {
-        closeList()
-        inCode = true
-      }
-      i++
-      continue
-    }
-    if (inCode) {
-      codeBuf.push(line)
-      i++
-      continue
-    }
-
-    // Blank line.
-    if (/^\s*$/.test(line)) {
-      closeList()
-      i++
-      continue
-    }
-
-    // Headings.
-    const h = line.match(/^(#{1,6})\s+(.*)$/)
-    if (h) {
-      closeList()
-      const level = (h[1] ?? '').length
-      out.push(`<h${level}>${inline(h[2] ?? '')}</h${level}>`)
-      i++
-      continue
-    }
-
-    // Horizontal rule.
-    if (/^(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
-      closeList()
-      out.push('<hr />')
-      i++
-      continue
-    }
-
-    // Blockquote.
-    if (/^>\s?/.test(line)) {
-      closeList()
-      out.push(`<blockquote>${inline(line.replace(/^>\s?/, ''))}</blockquote>`)
-      i++
-      continue
-    }
-
-    // Unordered list.
-    const ul = line.match(/^\s*[-*+]\s+(.*)$/)
-    if (ul) {
-      if (listType !== 'ul') { closeList(); out.push('<ul>'); listType = 'ul' }
-      out.push(`<li>${inline(ul[1] ?? '')}</li>`)
-      i++
-      continue
-    }
-
-    // Ordered list.
-    const ol = line.match(/^\s*\d+\.\s+(.*)$/)
-    if (ol) {
-      if (listType !== 'ol') { closeList(); out.push('<ol>'); listType = 'ol' }
-      out.push(`<li>${inline(ol[1] ?? '')}</li>`)
-      i++
-      continue
-    }
-
-    // Paragraph (greedy: join following non-blank, non-structural lines).
-    closeList()
-    const para: string[] = [line]
-    i++
-    while (i < lines.length) {
-      const next = lines[i] ?? ''
-      if (/^\s*$/.test(next) ||
-          /^(#{1,6}\s|```|>\s?|\s*[-*+]\s|\s*\d+\.\s|(-{3,}|\*{3,}|_{3,})\s*$)/.test(next)) {
-        break
-      }
-      para.push(next)
-      i++
-    }
-    out.push(`<p>${inline(para.join(' '))}</p>`)
-  }
-
-  if (inCode && codeBuf.length) {
-    out.push(`<pre><code>${codeBuf.join('\n')}</code></pre>`)
-  }
-  closeList()
-
-  return DOMPurify.sanitize(out.join('\n'), {
+export function renderMarkdown(source: string): string {
+  return DOMPurify.sanitize(plain.parse(source, { async: false }).trim(), {
     ALLOWED_TAGS: [
-      'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'strong', 'em', 'code',
-      'pre', 'ul', 'ol', 'li', 'blockquote', 'hr', 'img', 'br',
+      'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'strong', 'em', 'del', 'code',
+      'pre', 'ul', 'ol', 'li', 'blockquote', 'hr', 'img', 'br', 'span',
+      'table', 'thead', 'tbody', 'tr', 'th', 'td',
     ],
-    ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'loading', 'data-rel'],
+    ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'loading', 'start', 'data-rel', 'data-formula'],
   })
+}
+
+/**
+ * A lesson's text as sanitized HTML. Lessons are written in Markdown, which
+ * may hold HTML; one that starts with an HTML tag is taken as HTML throughout.
+ */
+export function renderLesson(source: string): string {
+  if (!/^\s*<(?!img\b)[a-z]/i.test(source)) return sanitizeHtml(lesson.parse(source, { async: false }))
+  const page = new DOMParser().parseFromString(sanitizeHtml(source), 'text/html')
+  markFormulas(page.body)
+  return page.body.innerHTML
 }

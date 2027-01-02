@@ -31,6 +31,7 @@ import { clearTranscriptChoice } from '@/utils/transcriptChoice'
 import { useInterviewBooking } from '@/composables/useInterviewBooking'
 import type { CallPanel } from '@/utils/callKinds'
 import type { InterviewAgenda as Agenda, InterviewRoundLink } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 const { t } = useI18n()
 const { invoke } = useLocalApi()
@@ -776,7 +777,7 @@ function peerInitials(nodeId: string): string {
                 <span class="font-semibold" :class="msg.sender === 'self' ? 'text-primary-text' : 'text-foreground'">{{ msg.sender === 'self' ? $t('tutoring.session.you') : (msg.sender_name || peerDisplayName(msg.sender)) }}</span>
                 <span class="text-muted-foreground">{{ formatChatTime(msg.timestamp) }}</span>
               </p>
-              <p class="mt-1 whitespace-pre-wrap break-words text-sm text-foreground">{{ msg.text }}</p>
+              <p class="mt-1 whitespace-pre-wrap break-words text-sm text-foreground" v-formula-text="msg.text" />
             </div>
           </TransitionGroup>
         </div>

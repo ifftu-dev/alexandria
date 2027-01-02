@@ -6,6 +6,7 @@ import { renderChatMarkdown } from '@/utils/chatMarkdown'
 import { chatErrorMessageKey, parseChatError } from '@/utils/chatErrors'
 import { proseBeforeFences } from '@/utils/chatFences'
 import type { ChatMessage, ChatSourceRef } from '@/types'
+import { vFormulas, vFormulaText } from '@/utils/formulas'
 
 const props = defineProps<{
   message: ChatMessage
@@ -104,21 +105,19 @@ async function copy() {
 
 <template>
   <div v-if="isUser" class="flex justify-end">
-    <div class="chat-you">
-      {{ message.content }}
-    </div>
+    <div class="chat-you" v-formula-text="message.content" />
   </div>
   <div v-else class="group text-foreground">
     <div
       v-if="message.status === 'interrupted' && text"
       class="border-s-[3px] border-warning ps-3"
     >
-      <div class="chat-prose" @click="onClick" @keydown="onClick" v-html="html" />
+      <div class="chat-prose" @click="onClick" @keydown="onClick" v-html="html" v-formulas="html" />
     </div>
     <p v-else-if="streaming" class="whitespace-pre-wrap break-words leading-relaxed">
       {{ text }}<span class="chat-caret" aria-hidden="true" />
     </p>
-    <div v-else-if="text" class="chat-prose" @click="onClick" @keydown="onClick" v-html="html" />
+    <div v-else-if="text" class="chat-prose" @click="onClick" @keydown="onClick" v-html="html" v-formulas="html" />
 
     <p v-if="streaming" class="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
       <span class="chat-spin" data-progress aria-hidden="true" />{{ t('chat.message.writing') }}

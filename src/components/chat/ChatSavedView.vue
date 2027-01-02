@@ -6,6 +6,7 @@ import { useChat } from '@/composables/useChat'
 import { chatErrorCode } from '@/utils/chatErrors'
 import { useCourseNotes } from '@/composables/useCourseNotes'
 import type { ChatArtifact } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 /** Saved notes and flashcard sets, with a one-card-at-a-time study mode. */
 const { t } = useI18n()
@@ -101,8 +102,8 @@ function formatDate(value: string) {
 
         <div v-if="studying === item.id && cardsOf(item).length" class="border-t border-border px-3 py-3 text-sm">
           <p class="text-xs text-muted-foreground">{{ t('chat.artifacts.cardPosition', { current: position + 1, total: cardsOf(item).length }) }}</p>
-          <p class="mt-1 font-medium">{{ cardsOf(item)[position]?.front }}</p>
-          <p v-if="revealed" class="mt-1 text-muted-foreground">{{ cardsOf(item)[position]?.back }}</p>
+          <p class="mt-1 font-medium" v-formula-text="cardsOf(item)[position]?.front" />
+          <p v-if="revealed" class="mt-1 text-muted-foreground" v-formula-text="cardsOf(item)[position]?.back" />
           <div class="mt-2 flex items-center gap-1.5">
             <button type="button" class="chat-saved-btn" :disabled="position === 0" :aria-label="t('chat.artifacts.previous')" @click="move(item, -1)">‹</button>
             <button v-if="!revealed" type="button" class="rounded-full bg-primary px-3 py-0.5 text-xs font-medium text-primary-foreground" @click="revealed = true">{{ t('chat.artifacts.showAnswer') }}</button>
@@ -111,7 +112,7 @@ function formatDate(value: string) {
         </div>
         <div v-else-if="open === item.id" class="border-t border-border px-3 py-2 text-sm">
           <template v-if="item.body.kind === 'note'">
-            <p class="whitespace-pre-wrap">{{ item.body.text }}</p>
+            <p class="whitespace-pre-wrap" v-formula-text="item.body.text" />
             <div v-if="citedLesson(item)" class="mt-2 flex flex-wrap items-center gap-2 text-xs">
               <span v-if="courseState[item.id] === 'saved'" class="text-success-text">{{ t('chat.courseNotes.saved', { lesson: citedLesson(item)!.label }) }}</span>
               <button
@@ -127,8 +128,8 @@ function formatDate(value: string) {
           </template>
           <dl v-else class="space-y-1.5">
             <div v-for="(card, i) in cardsOf(item)" :key="i">
-              <dt class="font-medium">{{ card.front }}</dt>
-              <dd class="text-muted-foreground">{{ card.back }}</dd>
+              <dt class="font-medium" v-formula-text="card.front" />
+              <dd class="text-muted-foreground" v-formula-text="card.back" />
             </div>
           </dl>
         </div>

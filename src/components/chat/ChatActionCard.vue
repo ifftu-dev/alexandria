@@ -9,6 +9,7 @@ import { useGoals } from '@/composables/useGoals'
 import { useLocalApi } from '@/composables/useLocalApi'
 import type { ChatArtifact, SkillInfo, SkillSuggestion } from '@/types'
 import { errorMessage } from '@/utils/errorMessage'
+import { vFormulaText } from '@/utils/formulas'
 
 /** Something the chat asked to save or change, under the answer it came
  * from. Nothing is written until the learner allows it; the app then does
@@ -226,7 +227,7 @@ async function decline() {
       <p class="act-title">{{ item.title }}</p>
 
       <template v-if="body.kind === 'note' || body.kind === 'course_note'">
-        <p class="whitespace-pre-wrap" :class="{ 'line-clamp-4': !open }">{{ body.text }}</p>
+        <p class="whitespace-pre-wrap" :class="{ 'line-clamp-4': !open }" v-formula-text.excerpt="body.text" />
         <button v-if="body.text.length > 240" type="button" class="act-link mt-1" :aria-expanded="open" @click="open = !open">
           {{ open ? t('chat.actions.less') : t('chat.actions.more') }}
         </button>
@@ -235,8 +236,8 @@ async function decline() {
       <template v-else-if="body.kind === 'flashcards'">
         <dl class="grid gap-1.5">
           <div v-for="(card, i) in open ? cards : cards.slice(0, 3)" :key="i">
-            <dt class="font-medium text-foreground">{{ card.front }}</dt>
-            <dd>{{ card.back }}</dd>
+            <dt class="font-medium text-foreground" v-formula-text="card.front" />
+            <dd v-formula-text="card.back" />
           </div>
         </dl>
         <button v-if="cards.length > 3" type="button" class="act-link mt-1" :aria-expanded="open" @click="open = !open">
@@ -245,7 +246,7 @@ async function decline() {
       </template>
 
       <template v-else-if="body.kind === 'goal'">
-        <p>{{ body.text }}</p>
+        <p v-formula-text="body.text" />
         <div v-if="suggestions && suggestions.length" class="mt-2 grid gap-1">
           <p>{{ t('chat.actions.goal.pick') }}</p>
           <label v-for="s in suggestions" :key="s.skill_id" class="act-skill">
@@ -273,7 +274,7 @@ async function decline() {
       </template>
 
       <template v-else-if="body.kind === 'goal_change'">
-        <p>{{ body.text }}</p>
+        <p v-formula-text="body.text" />
         <ul v-if="pending" class="mt-1.5 grid gap-0.5">
           <li v-if="pending.rename" class="text-foreground">{{ t('chat.actions.change.rename', { name: pending.rename }) }}</li>
           <li v-for="s in pending.add" :key="`add-${s.id}`" class="text-success-text">+ {{ s.name }}</li>
@@ -283,7 +284,7 @@ async function decline() {
       </template>
 
       <template v-else-if="body.kind === 'enroll'">
-        <p>{{ body.text }}</p>
+        <p v-formula-text="body.text" />
         <p v-if="goal" class="mt-1 text-xs">{{ t('chat.actions.enrollFor', { goal: goal.label }) }}</p>
       </template>
     </div>

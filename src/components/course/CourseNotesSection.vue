@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useCourseNotes } from '@/composables/useCourseNotes'
 import type { CourseNote } from '@/types'
+import { vFormulaText } from '@/utils/formulas'
 
 /** The learner's notes on this course, the current lesson's first. Hidden
  * when there are none; the player leaves it out during assessments, and the
@@ -72,7 +73,7 @@ async function confirmDelete() {
             <span v-else-if="group.key === 'elsewhere' && note.element_title" class="block truncate text-[11px] text-muted-foreground">{{ note.element_title }}</span>
           </button>
           <div v-if="expanded === note.id" class="border-t border-border/60 px-2.5 py-2">
-            <p class="whitespace-pre-wrap text-foreground">{{ note.body }}</p>
+            <p class="whitespace-pre-wrap text-foreground" v-formula-text="note.body" />
             <p v-if="note.origin === 'chat'" class="mt-1 text-[11px] text-muted-foreground">{{ t('learn.notes.fromChat') }}</p>
             <div class="mt-1.5 flex gap-2 text-[11px]">
               <button v-if="note.element_id" type="button" class="text-primary hover:underline" @click="emit('open', note)">
