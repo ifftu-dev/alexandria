@@ -241,8 +241,6 @@
     "speedNormal": "Normale",
     "qualityAuto": "Auto",
     "speedInfo": "Vitesse : {label}",
-    "captionsSoon": "Les sous-titres ne sont pas encore disponibles.",
-    "captionsOff": "Sous-titres désactivés",
     "pipUnavailable": "Incrustation d'image indisponible",
     "qualitySoon": "La qualité {label} n'est pas encore disponible.",
     "qualityInfo": "Qualité : {label}",
@@ -278,7 +276,9 @@
       "connectionBody": "Elle se télécharge à la première ouverture. Le reste de la leçon fonctionne toujours.",
       "spaceTitle": "Pas assez d’espace pour cette vidéo",
       "spaceBody": "Libérez encore {needed} sur cet appareil, puis réessayez."
-    }
+    },
+    "captions": "Sous-titres",
+    "transcript": "Transcription"
   },
   "download": {
     "download": "Télécharger"

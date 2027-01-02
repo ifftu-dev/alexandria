@@ -114,7 +114,8 @@
       "tryAgain": "Try again",
       "updating": "A new version of this activity is downloading. You can keep going.",
       "practiceOnly": "Practice only: this activity is updating, so this result won't count towards a credential yet."
-    }
+    },
+    "practiceLesson": "Practice. It does not count towards a credential."
   },
   "settingsPage": {
     "back": "All plugins",

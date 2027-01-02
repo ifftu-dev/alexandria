@@ -96,6 +96,38 @@
     }
   },
   "listSeparator": "、",
+  "ai": {
+    "label": "借助 AI 制作",
+    "reviewed": "保留哪些内容由讲师决定。",
+    "by": {
+      "ai": "由 AI 制作",
+      "ai_edited": "由 AI 制作，经讲师修改"
+    },
+    "line": "{part}：{by}。模型：{model}",
+    "part": {
+      "lesson": "课文",
+      "summary": "摘要",
+      "quiz": "测验",
+      "hints": "提示",
+      "flashcards": "抽认卡",
+      "image_description": "图片说明",
+      "activity": "活动",
+      "words": "视频文稿",
+      "pictures": "视频画面",
+      "voice": "配音",
+      "captions": "字幕"
+    }
+  },
+  "video": {
+    "heading": "本视频的制作方式",
+    "words": "文字",
+    "pictures": "画面",
+    "voice": "语音",
+    "instructor": "讲师",
+    "drawn": "{name}，由 Alexandria 绘制",
+    "ai": "AI 模型 {model}",
+    "aiEdited": "AI 模型 {model}，{name} 编辑"
+  },
   "matches": {
     "heading": "与其他课程相同的内容",
     "compared": "仅与 Alexandria 课程比较：此设备上有 {count} 门，{when}更新。 | 仅与 Alexandria 课程比较：此设备上有 {count} 门，{when}更新。",

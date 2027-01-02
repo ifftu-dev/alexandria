@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useSetting } from '@/composables/useSettings'
+import { languageName, useVideoCaptions } from '@/composables/useVideoCaptions'
 import { AppSpinner } from '@/components/ui'
 import VideoDownloadState, { type VideoDownload } from './VideoDownloadState.vue'
 import { parseDownloadError } from '@/utils/pluginDownload'
@@ -13,9 +14,9 @@ import {
   getCachedVideoThumbnail,
   requestVideoThumbnail,
 } from '@/utils/videoThumbnails'
-import type { CourseNote, VideoChapterRecord, VideoSignalsSummary } from '@/types'
+import type { CaptionTrack, CourseNote, VideoChapterRecord, VideoSignalsSummary } from '@/types'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 type QualityOption = {
   id: string
@@ -44,6 +45,7 @@ const props = defineProps<{
   seekRequest?: { seconds: number; nonce: number } | null
   notes?: CourseNote[]
   canTakeNotes?: boolean
+  captions?: CaptionTrack[]
 }>()
 
 const emit = defineEmits<{
@@ -83,15 +85,43 @@ const isPiP = ref(false)
 const showControls = ref(true)
 const showSettings = ref(false)
 const showChaptersDrawer = ref(false)
+const showTranscript = ref(false)
 const isScrubbing = ref(false)
 const scrubTime = ref(0)
 const controlsTimer = ref<number | null>(null)
 
 const activeSpeed = ref('1')
 const activeQuality = ref('auto')
-const captionEnabled = ref(false)
 const infoMessage = ref<string | null>(null)
 const infoTimer = ref<number | null>(null)
+
+const {
+  on: captionsOn,
+  track: captionTrack,
+  cues: captionCues,
+  activeIndex: activeCue,
+  activeText: captionText,
+  toggle: toggleCaptions,
+  choose: chooseCaptions,
+} = useVideoCaptions(videoRef, () => props.captions ?? [], () => locale.value)
+const hasCaptions = computed(() => captionCues.value.length > 0)
+const transcriptRef = ref<HTMLElement | null>(null)
+
+/** One side panel is open at a time. */
+function openPanel(panel: 'chapters' | 'transcript' | 'settings') {
+  showChaptersDrawer.value = panel === 'chapters' && !showChaptersDrawer.value
+  showTranscript.value = panel === 'transcript' && !showTranscript.value
+  showSettings.value = panel === 'settings' && !showSettings.value
+}
+
+watch([showTranscript, activeCue], async ([open, index]) => {
+  if (!open || index < 0) return
+  await nextTick()
+  const list = transcriptRef.value
+  const line = list?.querySelector<HTMLElement>('[aria-current]')
+  // Scrolls the list alone; `scrollIntoView` would move the page too.
+  if (list && line) list.scrollTop = line.offsetTop - list.clientHeight / 2 + line.clientHeight / 2
+})
 
 // Hover preview state (thumbnails + chapter + pins + engagement curve)
 const isHoveringScrubber = ref(false)
@@ -331,12 +361,12 @@ function setInfo(message: string) {
 
 function scheduleControlsHide() {
   clearControlsTimer()
-  if (!isPlaying.value || showSettings.value || showChaptersDrawer.value || isHoveringScrubber.value) {
+  if (!isPlaying.value || showSettings.value || showChaptersDrawer.value || showTranscript.value || isHoveringScrubber.value) {
     showControls.value = true
     return
   }
   controlsTimer.value = window.setTimeout(() => {
-    if (!isScrubbing.value && isPlaying.value && !showSettings.value && !showChaptersDrawer.value && !isHoveringScrubber.value) {
+    if (!isScrubbing.value && isPlaying.value && !showSettings.value && !showChaptersDrawer.value && !showTranscript.value && !isHoveringScrubber.value) {
       showControls.value = false
     }
   }, 2400)
@@ -640,15 +670,6 @@ async function togglePiP() {
   }
 }
 
-function toggleCaptions() {
-  captionEnabled.value = !captionEnabled.value
-  if (captionEnabled.value) {
-    setInfo(t('courses.video.captionsSoon'))
-  } else {
-    setInfo(t('courses.video.captionsOff'))
-  }
-}
-
 function selectQuality(option: QualityOption) {
   if (option.needsTranscoding) {
     setInfo(t('courses.video.qualitySoon', { label: option.label }))
@@ -824,6 +845,7 @@ function onKeydown(event: KeyboardEvent) {
     event.preventDefault()
     pseudoFullscreen.value = false
   } else if (event.key.toLowerCase() === 'c') {
+    if (!hasCaptions.value) return
     event.preventDefault()
     toggleCaptions()
   } else if (event.key === '>') {
@@ -958,7 +980,7 @@ onUnmounted(() => {
     <div
       v-else-if="videoUrl"
       ref="wrapperRef"
-      class="group relative overflow-hidden bg-black"
+      class="group relative overflow-clip bg-black"
       :class="[
         pseudoFullscreen
           ? 'fixed inset-0 z-[80] flex h-dvh w-screen items-center justify-center rounded-none'
@@ -1018,7 +1040,8 @@ onUnmounted(() => {
       >
         <aside
           v-if="showChaptersDrawer && hasNamedChapters"
-          class="absolute bottom-20 end-3 top-3 z-30 flex w-72 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-xl border border-white/15 bg-black/90 text-white shadow-2xl backdrop-blur-md"
+          class="absolute end-3 top-3 z-30 flex w-72 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-xl border border-white/15 bg-black/90 text-white shadow-2xl backdrop-blur-md"
+          :class="hasCaptions ? 'bottom-32 sm:bottom-20' : 'bottom-20'"
           @click.stop
         >
           <div class="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
@@ -1053,6 +1076,66 @@ onUnmounted(() => {
           </div>
         </aside>
       </Transition>
+
+      <!-- Transcript: the captions as text, each line a place to jump to -->
+      <Transition
+        enter-active-class="transition duration-(--duration-fast) ease-out"
+        enter-from-class="translate-x-full opacity-0"
+        enter-to-class="translate-x-0 opacity-100"
+        leave-active-class="transition duration-(--duration-fast) ease-in"
+        leave-from-class="translate-x-0 opacity-100"
+        leave-to-class="translate-x-full opacity-0"
+      >
+        <aside
+          v-if="showTranscript && hasCaptions"
+          class="absolute bottom-32 end-3 top-3 z-30 flex w-80 sm:bottom-20 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-xl border border-white/15 bg-black/90 text-white shadow-2xl backdrop-blur-md"
+          :aria-label="t('courses.video.transcript')"
+          data-testid="video-transcript"
+          @click.stop
+        >
+          <div class="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
+            <span class="text-sm font-semibold">{{ t('courses.video.transcript') }}</span>
+            <button
+              type="button"
+              class="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white"
+              :aria-label="t('common.actions.close')"
+              @click="showTranscript = false"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <div ref="transcriptRef" class="relative flex-1 scheme-dark overflow-y-auto p-1.5" :lang="captionTrack?.lang">
+            <button
+              v-for="(cue, index) in captionCues"
+              :key="index"
+              type="button"
+              class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-start text-sm leading-relaxed transition-colors"
+              :class="index === activeCue ? 'bg-white/20 text-white' : 'text-white/80 hover:bg-white/10'"
+              :aria-current="index === activeCue || undefined"
+              @click="seekTo(cue.start_ms / 1000)"
+            >
+              <span class="shrink-0 pt-0.5 font-mono text-xs text-white/70">{{ formatTime(cue.start_ms / 1000) }}</span>
+              <span class="min-w-0 flex-1" dir="auto">{{ cue.text }}</span>
+            </button>
+          </div>
+        </aside>
+      </Transition>
+
+      <!-- The caption on screen. It rises above the controls while they show. -->
+      <div
+        v-if="captionText"
+        class="pointer-events-none absolute inset-x-0 z-10 flex justify-center px-4 transition-[bottom] duration-(--duration-base)"
+        :class="[showControls ? 'bottom-36 sm:bottom-26' : 'bottom-4', { 'max-sm:hidden sm:end-[20.5rem]': showTranscript }]"
+      >
+        <p
+          class="max-w-[42rem] whitespace-pre-line text-balance rounded-md bg-black/80 px-3 py-1.5 text-center text-base leading-snug text-white sm:text-lg"
+          :lang="captionTrack?.lang"
+          dir="auto"
+          data-testid="video-caption"
+        >{{ captionText }}</p>
+      </div>
 
       <!-- Bottom Control Chrome -->
       <div
@@ -1181,7 +1264,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Controls Row -->
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1.5" :class="{ 'max-sm:flex-wrap': hasCaptions }">
           <button type="button" class="video-icon-btn" :aria-label="isPlaying ? t('courses.video.pause') : t('courses.video.play')" @click="togglePlay">
             <svg v-if="isPlaying" class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
@@ -1235,7 +1318,7 @@ onUnmounted(() => {
             type="button"
             class="ms-2 hidden sm:inline-flex max-w-[14rem] items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium text-white/95 transition-colors hover:bg-white/20"
             :aria-expanded="showChaptersDrawer"
-            @click="showChaptersDrawer = !showChaptersDrawer; showSettings = false"
+            @click="openPanel('chapters')"
           >
             <span class="truncate">{{ currentChapter.title }}</span>
             <svg class="h-3.5 w-3.5 shrink-0 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -1243,7 +1326,10 @@ onUnmounted(() => {
             </svg>
           </button>
 
-          <div class="ms-auto flex items-center gap-1">
+          <div
+            class="ms-auto flex items-center gap-1"
+            :class="{ 'max-sm:w-full max-sm:justify-end': hasCaptions }"
+          >
             <!-- Quick Timestamped Note button inside video player -->
             <button
               v-if="canTakeNotes"
@@ -1264,7 +1350,7 @@ onUnmounted(() => {
               type="button"
               class="video-icon-btn sm:hidden"
               :aria-label="t('courses.video.chaptersButton')"
-              @click="showChaptersDrawer = !showChaptersDrawer; showSettings = false"
+              @click="openPanel('chapters')"
             >
               <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
@@ -1272,13 +1358,30 @@ onUnmounted(() => {
             </button>
 
             <button
-              v-if="!isTouchDevice"
+              v-if="hasCaptions"
               type="button"
-              class="video-icon-btn video-icon-btn--cc"
-              :class="captionEnabled ? 'text-primary' : ''"
+              class="video-icon-btn"
+              :aria-label="t('courses.video.transcript')"
+              :aria-expanded="showTranscript"
+              @click="openPanel('transcript')"
+            >
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 3h12v18H6V3Zm3 5h6m-6 4h6m-6 4h3" />
+              </svg>
+            </button>
+
+            <button
+              v-if="hasCaptions"
+              type="button"
+              class="video-icon-btn"
+              :aria-label="t('courses.video.captions')"
+              :aria-pressed="captionsOn"
               @click="toggleCaptions"
             >
-              CC
+              <svg class="h-5 w-5" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2" :fill="captionsOn ? 'currentColor' : 'none'" />
+                <path :class="captionsOn ? 'stroke-black' : ''" fill="none" d="M10.5 10.5a2 2 0 1 0 0 3m6-3a2 2 0 1 0 0 3" />
+              </svg>
             </button>
 
             <div class="relative">
@@ -1286,7 +1389,7 @@ onUnmounted(() => {
                 type="button"
                 class="video-icon-btn"
                 :aria-label="t('courses.video.settings')"
-                @click="showSettings = !showSettings; showChaptersDrawer = false"
+                @click="openPanel('settings')"
               >
                 <svg class="h-[1.35rem] w-[1.35rem]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h10" />
@@ -1298,7 +1401,7 @@ onUnmounted(() => {
                 </svg>
               </button>
 
-              <div v-if="showSettings" class="absolute bottom-10 end-0 w-60 rounded-lg border border-white/10 bg-black/92 p-2 shadow-xl backdrop-blur-md">
+              <div v-if="showSettings" class="absolute bottom-10 end-0 max-h-72 w-60 overflow-y-auto rounded-lg border border-white/10 bg-black/92 p-2 shadow-xl backdrop-blur-md">
                 <div class="px-2 py-1 text-[11px] uppercase tracking-wide text-white/60">{{ $t('courses.video.playbackSpeed') }}</div>
                 <button
                   v-for="speed in speedOptions"
@@ -1310,6 +1413,20 @@ onUnmounted(() => {
                   <span>{{ speed.label }}</span>
                   <span v-if="activeSpeed === speed.id" class="text-xs text-primary">{{ $t('courses.video.active') }}</span>
                 </button>
+
+                <template v-if="(captions?.length ?? 0) > 1">
+                  <div class="mt-2 px-2 py-1 text-[11px] uppercase tracking-wide text-white/60">{{ $t('courses.video.captions') }}</div>
+                  <button
+                    v-for="option in captions"
+                    :key="option.lang"
+                    type="button"
+                    class="flex w-full items-center justify-between rounded px-2 py-1.5 text-start text-sm hover:bg-white/10"
+                    @click="chooseCaptions(option.lang)"
+                  >
+                    <span>{{ languageName(option.lang, locale) }}</span>
+                    <span v-if="captionsOn && captionTrack?.lang === option.lang" class="text-xs text-primary">{{ $t('courses.video.active') }}</span>
+                  </button>
+                </template>
 
                 <div class="mt-2 px-2 py-1 text-[11px] uppercase tracking-wide text-white/60">{{ $t('courses.video.quality') }}</div>
                 <button
@@ -1372,13 +1489,6 @@ onUnmounted(() => {
 
 .video-icon-btn:hover {
   background: rgba(255, 255, 255, 0.14);
-}
-
-.video-icon-btn--cc {
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  min-width: 2rem;
 }
 
 .yt-range {

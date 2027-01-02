@@ -31,3 +31,8 @@ export const i18n = createI18n({
 export function setActiveLocale(locale: AppLocale): void {
   ;(i18n.global.locale as WritableComputedRef<string>).value = locale
 }
+
+/** Text in a language other than the app's own. Its messages must be loaded first. */
+export function translateIn(locale: AppLocale, key: string, named: Record<string, string> = {}): string {
+  return (i18n.global.t as (key: string, named: Record<string, string>, options: { locale: string }) => string)(key, named, { locale })
+}

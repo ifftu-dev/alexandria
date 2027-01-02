@@ -6,7 +6,8 @@
 //! connection, and never for a learner: every entry point checks that the
 //! profile's holder wrote the course. The host adds the age rules and the
 //! attempt gate (`ai_access`) around [`prepare`], [`begin_send`] and
-//! [`record_reply`].
+//! [`record_reply`]. For a plugin activity ([`Brief::Write`]) it also runs
+//! the plugin's own grader on a reply, before [`record_reply`] and [`keep`].
 //!
 //! A draft is a [`StudioRun`] with [`StudioRun::draft`] set, stored with the
 //! other runs. Its one step holds the connection it goes to, the
@@ -24,11 +25,16 @@
 //! [`discard`] deletes the draft. A course with a draft in `review` cannot
 //! be published ([`unreviewed`]).
 
+mod activity;
+pub use activity::{prepare_activity, second_try, ActivityPlugin, Brief};
+
 mod image;
 pub use image::{image_description_payload, LessonImage};
 
 mod kinds;
 mod practice;
+
+pub(crate) use kinds::same_quiz;
 
 pub use practice::{practice_release, reviewed_practice_items, PracticeRelease};
 
@@ -50,6 +56,8 @@ use crate::{Error, Result};
 
 /// Most output tokens a draft request asks for.
 const MAX_OUTPUT_TOKENS: u32 = 2_048;
+/// An activity carries its tests and two sample answers.
+const MAX_ACTIVITY_TOKENS: u32 = 8_192;
 /// Largest lesson or quiz a draft request reads or writes.
 const MAX_LESSON_BYTES: usize = 128_000;
 // Leave room in the Studio run for its review image and the undo snapshot.
@@ -118,17 +126,56 @@ pub fn prepare_for_item(
         image_index,
     };
     let payload = kind.source(&source)?;
-    let connection = store::connection(conn, connection_id)?.value;
-    crate::provider::connection(&connection)?;
-    if connection.capability != "text" {
-        return Err(Error::Unavailable("Choose an enabled text model".into()));
-    }
+    let connection = text_connection(conn, connection_id)?;
     if kind == DraftKind::ImageDescription && !connection.supports_images {
         return Err(Error::Unavailable(
             "This connection does not accept images".into(),
         ));
     }
     let context = serde_json::to_string(&payload)?;
+    store_request(
+        conn,
+        Ask {
+            course_id,
+            element_id,
+            target,
+            context,
+            connection,
+            meta: DraftMeta::new(kind, item, image_index, None),
+        },
+    )
+}
+
+fn text_connection(conn: &Connection, connection_id: &str) -> Result<StudioConnection> {
+    let connection = store::connection(conn, connection_id)?.value;
+    crate::provider::connection(&connection)?;
+    if connection.capability != "text" {
+        return Err(Error::Unavailable("Choose an enabled text model".into()));
+    }
+    Ok(connection)
+}
+
+/// A checked request: what leaves the device, and where it goes.
+struct Ask<'a> {
+    course_id: &'a str,
+    element_id: &'a str,
+    target: AuthoringTarget,
+    context: String,
+    connection: StudioConnection,
+    meta: DraftMeta,
+}
+
+/// Stores a request, or returns the draft already stored for the same one.
+fn store_request(conn: &Connection, ask: Ask<'_>) -> Result<StudioDocument<StudioRun>> {
+    let Ask {
+        course_id,
+        element_id,
+        target,
+        context,
+        connection,
+        meta,
+    } = ask;
+    let (kind, image_index, item) = (meta.kind, meta.image_index, meta.item.as_deref());
     let key = if let Some(index) = image_index {
         if kind != DraftKind::ImageDescription {
             return Err(Error::Invalid("Choose an image description draft".into()));
@@ -214,15 +261,7 @@ pub fn prepare_for_item(
         stored.value.applied_fingerprint = None;
         stored.value.target_fingerprint = fingerprint(&target)?;
         stored.value.original_content = target.content;
-        stored.value.draft = Some(DraftMeta {
-            kind,
-            reviewed: false,
-            edited: false,
-            reviewed_output: None,
-            image_index,
-            item: item.map(str::to_owned),
-            kept_element_id: None,
-        });
+        stored.value.draft = Some(meta);
         return store::put(conn, "run", &stored.id, stored.revision, &stored.value);
     }
     let run = StudioRun {
@@ -244,15 +283,7 @@ pub fn prepare_for_item(
         error: None,
         created_at: chrono::Utc::now().to_rfc3339(),
         applied_fingerprint: None,
-        draft: Some(DraftMeta {
-            kind,
-            reviewed: false,
-            edited: false,
-            reviewed_output: None,
-            image_index,
-            item: item.map(str::to_owned),
-            kept_element_id: None,
-        }),
+        draft: Some(meta),
     };
     store::put(conn, "run", &id, 0, &run)
 }
@@ -315,8 +346,12 @@ pub fn begin_send(conn: &Connection, id: &str, expected: i64) -> Result<Sending>
             .to_owned();
         message.image_png = Some(png.to_owned());
     }
-    request.max_output_tokens = MAX_OUTPUT_TOKENS;
-    request.output_schema = Some(meta.kind.schema());
+    request.max_output_tokens = if meta.kind == DraftKind::Activity {
+        MAX_ACTIVITY_TOKENS
+    } else {
+        MAX_OUTPUT_TOKENS
+    };
+    request.output_schema = Some(meta.schema()?);
     Ok(Sending {
         key: store::secret(conn, &connection.id)?,
         connection,
@@ -335,13 +370,8 @@ pub fn record_reply(
 ) -> Result<StudioDocument<StudioRun>> {
     let tx = conn.unchecked_transaction()?;
     let mut draft = sendable(&tx, id, expected)?;
-    let kind = draft
-        .value
-        .draft
-        .as_ref()
-        .map(|meta| meta.kind)
-        .ok_or(Error::Conflict)?;
-    match kind.validate(reply) {
+    let meta = draft.value.draft.as_ref().ok_or(Error::Conflict)?;
+    match meta.validate(reply) {
         Ok(value) => {
             draft.value.steps[0].output = Some(value.to_string());
             draft.value.status = "review".into();
@@ -408,7 +438,7 @@ pub fn keep(
     if fingerprint(&target)? != draft.value.target_fingerprint {
         return Err(Error::Conflict);
     }
-    let value = meta.kind.validate(text)?;
+    let value = meta.validate(text)?;
     let machine = draft.value.steps[0]
         .output
         .as_deref()
@@ -421,7 +451,7 @@ pub fn keep(
         item: meta.item.as_deref(),
         image_index: meta.image_index,
     };
-    let kept = meta.kind.apply_to(&source, &value, labels)?;
+    let kept = meta.apply_to(&source, &value, labels)?;
     let (applied_fingerprint, kept_element_id) = match kept {
         Kept::InPlace(updated) => {
             bounded(&updated, lesson_limit(meta.kind), "Lesson")?;
@@ -442,8 +472,9 @@ pub fn keep(
             element_type,
             title,
             content,
+            plugin,
         } => {
-            bounded(&content, MAX_LESSON_BYTES, "Quiz")?;
+            bounded(&content, MAX_LESSON_BYTES, "Assessment")?;
             let (chapter_id, position): (String, i64) = tx.query_row(
                 "SELECT chapter_id, position FROM course_elements WHERE id=?1",
                 [&draft.value.element_id],
@@ -459,6 +490,13 @@ pub fn keep(
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![new_id, chapter_id, title, element_type, content, position + 1],
             )?;
+            if let Some(plugin) = plugin {
+                let practice = meta.brief.as_ref().is_some_and(Brief::practice);
+                tx.execute(
+                    "UPDATE course_elements SET plugin_id=?1, plugin_min_version=?2, practice=?3 WHERE id=?4",
+                    params![plugin.plugin_id, plugin.min_version, practice, new_id],
+                )?;
+            }
             (
                 fingerprint(&AuthoringTarget {
                     title,
@@ -484,6 +522,7 @@ pub fn keep(
         item: meta.item,
         image_index: meta.image_index,
         kept_element_id,
+        brief: meta.brief,
     });
     let saved = store::put(&tx, "run", id, expected, &draft.value)?;
     tx.commit()?;
@@ -525,7 +564,8 @@ pub fn list(conn: &Connection, course_id: &str) -> Result<Vec<StudioDocument<Stu
 }
 
 /// The titles of the lessons or quizzes in `course_id` with machine-made text
-/// still waiting for review. Publishing refuses while there are any.
+/// still waiting for review. Publishing refuses while there are any. A plan
+/// is not text for the course, so it never holds publishing back.
 pub fn unreviewed(conn: &Connection, course_id: &str) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(
         "SELECT DISTINCT e.title FROM studio_documents d
@@ -533,6 +573,7 @@ pub fn unreviewed(conn: &Connection, course_id: &str) -> Result<Vec<String>> {
           WHERE d.kind='run' AND json_extract(d.value,'$.course_id')=?1
             AND json_extract(d.value,'$.draft') IS NOT NULL
             AND json_extract(d.value,'$.status')='review'
+            AND json_extract(d.value,'$.draft.kind')<>'activity_plan'
           ORDER BY e.title",
     )?;
     let titles = stmt
@@ -783,7 +824,7 @@ mod tests {
             (DraftKind::HintLadder, "hint_ladder"),
             (DraftKind::Flashcards, "lesson_flashcards"),
         ] {
-            let schema = kind.schema();
+            let schema = kind.schema().unwrap();
             assert_eq!(schema.name, expected_name);
             assert_strict_schema(&schema.schema);
         }
@@ -815,6 +856,7 @@ mod tests {
             element_type,
             title,
             content,
+            ..
         } = DraftKind::Quiz
             .apply_to(&text_source, &quiz, &DraftLabels::default())
             .unwrap()

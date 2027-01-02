@@ -36,6 +36,8 @@ import RelayManager from '@/components/settings/RelayManager.vue'
 import UpdatePanel from '@/components/settings/UpdatePanel.vue'
 import NotificationsPanel from '@/components/settings/NotificationsPanel.vue'
 import PluginsPanel from '@/components/settings/PluginsPanel.vue'
+import VoicePack from '@/components/composer/video/VoicePack.vue'
+import { isMobilePlatform } from '@/composables/usePlatform'
 import SearchPackSetting from '@/components/settings/SearchPackSetting.vue'
 import PluginSettingsView from '@/components/settings/PluginSettingsView.vue'
 import GuardianPanel from '@/components/settings/GuardianPanel.vue'
@@ -1138,6 +1140,10 @@ function onSectionClick(s: SectionMeta) {
                     <NotificationsPanel />
                   </div>
                   <SearchPackSetting />
+                  <section v-if="!isMobilePlatform" class="space-y-2" :aria-label="t('settings.studioVoice')">
+                    <h4 class="text-sm font-semibold text-foreground">{{ t('settings.studioVoice') }}</h4>
+                    <VoicePack />
+                  </section>
 
                   <div data-settings-group="sync-backup" class="scroll-mt-4">
                     <h4 class="settings-group-title">{{ $t('dashboard.sync.title') }}</h4>

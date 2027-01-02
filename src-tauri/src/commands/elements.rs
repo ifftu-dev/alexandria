@@ -5,6 +5,7 @@
 
 use super::authorship::{require_author, CourseRow};
 use crate::profile::scope::ProfileState as State;
+use alexandria_studio::credit;
 use rusqlite::{params, OptionalExtension};
 
 use crate::crypto::hash::entity_id;
@@ -55,17 +56,20 @@ pub async fn list_elements(
         .await
 }
 
-fn list_elements_db(db: &crate::db::Database, chapter_id: &str) -> Result<Vec<Element>, String> {
+pub(crate) fn list_elements_db(
+    db: &crate::db::Database,
+    chapter_id: &str,
+) -> Result<Vec<Element>, String> {
     let mut stmt = db
         .conn()
         .prepare(
             "SELECT id, chapter_id, title, element_type, content_cid, content_inline, position, duration_seconds, \
-             plugin_id, plugin_min_version, plugin_config_cid, sources_json \
+             plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json, practice, captions_json \
              FROM course_elements WHERE chapter_id = ?1 ORDER BY position ASC",
         )
         .map_err(|e| e.to_string())?;
 
-    let elements = stmt
+    let mut elements = stmt
         .query_map(params![chapter_id], |row| {
             Ok(Element {
                 id: row.get(0)?,
@@ -80,11 +84,18 @@ fn list_elements_db(db: &crate::db::Database, chapter_id: &str) -> Result<Vec<El
                 plugin_min_version: row.get(9)?,
                 plugin_config_cid: row.get(10)?,
                 sources: sources_from_json(row.get(11)?),
+                made_with: credit::from_json(row.get(12)?),
+                practice: row.get(13)?,
+                captions: alexandria_studio::captions::from_json(row.get(14)?),
             })
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
+    // An author sees on their own lessons the credit learners will see.
+    for element in &mut elements {
+        element.made_with = credit::of_lesson(db.conn(), &element.id).map_err(|e| e.to_string())?;
+    }
 
     Ok(elements)
 }
@@ -171,6 +182,9 @@ fn create_element_db(
         plugin_min_version: req.plugin_min_version,
         plugin_config_cid: req.plugin_config_cid,
         sources: Vec::new(),
+        made_with: Vec::new(),
+        practice: false,
+        captions: Vec::new(),
     })
 }
 
@@ -253,6 +267,7 @@ fn update_element_db(
         if req.plugin_config_cid.is_none() {
             set_clauses.push("plugin_config_cid = NULL");
         }
+        set_clauses.push("practice = 0");
     }
 
     if let Some(ref title) = req.title {
@@ -265,6 +280,8 @@ fn update_element_db(
     }
     if let Some(ref content_hash) = req.content_hash {
         set_clauses.push("content_cid = ?");
+        // The credit that came with the old file does not fit a new one.
+        set_clauses.push("made_with_json = NULL");
         values.push(Box::new(content_hash.clone()));
     }
     if let Some(pos) = req.position {
@@ -323,7 +340,7 @@ fn update_element_db(
     db.conn()
         .query_row(
             "SELECT id, chapter_id, title, element_type, content_cid, content_inline, position, duration_seconds, \
-             plugin_id, plugin_min_version, plugin_config_cid, sources_json \
+             plugin_id, plugin_min_version, plugin_config_cid, sources_json, made_with_json, practice, captions_json \
              FROM course_elements WHERE id = ?1",
             params![element_id],
             |row| {
@@ -340,6 +357,9 @@ fn update_element_db(
                     plugin_min_version: row.get(9)?,
                     plugin_config_cid: row.get(10)?,
                     sources: sources_from_json(row.get(11)?),
+                    made_with: credit::from_json(row.get(12)?),
+                    practice: row.get(13)?,
+                    captions: alexandria_studio::captions::from_json(row.get(14)?),
                 })
             },
         )

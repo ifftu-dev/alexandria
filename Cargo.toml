@@ -12,6 +12,7 @@ members = [
     "crates/alexandria-plugin-screens",
     "crates/alexandria-personhood",
     "crates/alexandria-studio",
+    "crates/alexandria-voice",
     "crates/alexandria-ai",
     "crates/alexandria-mcp",
     "crates/iroh-moq",
@@ -61,6 +62,10 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.moq-media]
+opt-level = 3
+
+# A spoken sentence takes minutes unoptimised.
+[profile.dev.package.alexandria-voice]
 opt-level = 3
 
 [profile.dev.package.base64]

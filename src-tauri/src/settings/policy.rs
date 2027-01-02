@@ -702,6 +702,8 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
         "video.default_volume" => sync_standard(Appearance)
             .with_validation(ValidationPolicy::FloatRange { min: 0.0, max: 1.0 }),
         "video.default_muted" => sync_standard(Appearance),
+        "video.captions" => sync_standard(Appearance),
+        "video.caption_language" => sync_standard(Appearance),
 
         // ── Cardano / Registry / Device / Storage / P2P / Dev / Identity ──
         "cardano.chain_endpoint" => device_standard().with_log(LogPolicy::KeyOnly),

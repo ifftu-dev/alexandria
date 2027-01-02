@@ -1,4 +1,7 @@
-import type { Chapter, Course, CourseMatches, DraftKind, Element, LessonMatch, Package, PackageDescription, StudioConnection, StudioDocument, StudioRun } from '@/types'
+import type { ActivityGuide, DraftBrief, Chapter, Course, CourseMatches, DraftKind, Element, LessonMatch, Package, PackageDescription, StudioConnection, StudioDocument, StudioRun } from '@/types'
+import pythonGuide from '../../plugins/builtin/editor-python/studio.json'
+import reviewGuide from '../../plugins/builtin/irl-review/studio.json'
+import { writeWav } from '@/media-studio/sound'
 import { cmi5Backend } from './cmi5Backend'
 import cmi5Description from './package-player/cmi5/description.json'
 import { packageBackend, packageDescriptionOf, type PackageFixtureName } from './packageBackend'
@@ -66,6 +69,10 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
     { id: 'element-package', chapter_id: chapter.id, title: 'Workshop safety', element_type: 'package', content_cid: HASH,
       content_inline: null, position: 1, duration_seconds: null },
   ]
+  if (new URLSearchParams(location.search).has('filmed')) {
+    elements.push({ id: 'element-video', chapter_id: chapter.id, title: 'Watch the lockout', element_type: 'video', content_cid: HASH,
+      content_inline: null, position: 2, duration_seconds: 95, captions: [] })
+  }
   const imported = new Set<string>([HASH])
   const calls: { command: string, args: unknown }[] = []
   const control = { nextPath: GOOD_PACKAGE as string | null, refuseUpdate: false, draftReply: 'valid' as 'valid' | 'malformed' }
@@ -75,7 +82,38 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
     connection('conn-local', 'Llama on this laptop', 'local', 'http://127.0.0.1:11434/v1'),
     connection('conn-hosted', 'Hosted small model', 'cloud', 'https://api.example.com/v1'),
   ]
+  // The guides the app ships, so the screens are tested on their real shapes.
+  const guides: Record<string, { activities: (ActivityGuide & { example: { content: unknown, right?: unknown, wrong?: unknown } })[] }> = {
+    'editor-python': pythonGuide as never, 'irl-review': reviewGuide as never,
+  }
+  const guideOf = (activity: string) => {
+    const [plugin = '', id] = activity.split('/')
+    return guides[plugin]!.activities.find(item => item.id === id)!
+  }
+  const written = (activity: string) => {
+    const { content, right, wrong } = guideOf(activity).example
+    return JSON.stringify({ title: 'Count the exits', content, right, wrong })
+  }
+  const storeBrief = (args: Record<string, unknown>, brief: DraftBrief) => {
+    const lesson = elements.find(item => item.id === args.elementId)!
+    const chosen = connections.find(item => item.id === args.connectionId)!
+    const id = `draft-${lesson.id}-${brief.step === 'write' ? brief.activity : 'plan'}`
+    const doc: StudioDocument<StudioRun> = { id, revision: 1, value: {
+      id, course_id: course.id, element_id: lesson.id, workflow_name: '', workflow_revision: 0, target_fingerprint: 'f',
+      original_content: lesson.content_inline, context: '{}', status: 'prepared',
+      steps: [{ role: 'draft', connection: chosen.value, effective_prompt: '', output: null }],
+      error: null, created_at: '2027-01-02T00:00:00Z', applied_fingerprint: null,
+      draft: { kind: brief.step === 'write' ? 'activity' : 'activity_plan', reviewed: false, edited: false, brief },
+    } }
+    drafts.set(id, drafts.get(id) ?? doc)
+    return structuredClone(drafts.get(id)!)
+  }
   const REPLIES: Record<DraftKind, string> = {
+    activity: '',
+    activity_plan: JSON.stringify({ suggestions: [
+      { activity: 'editor-python/exercise', tests: 'Write a loop that counts the fire exits.', why: 'The lesson is about doing it, not naming it.' },
+      { activity: 'irl-review/reviewed_work', tests: 'Draw an evacuation plan for your floor.', why: 'Only a person can judge the plan.' },
+    ] }),
     image_description: JSON.stringify({ description: 'A red stop button.' }),
     summary: JSON.stringify({
       summary: 'House rules keep everyone safe on the floor.',
@@ -110,6 +148,17 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
     }),
   }
   const drafts = new Map<string, StudioDocument<StudioRun>>()
+  // A lesson video being made. A "voice" is a hum as long as its sentence.
+  const voice = { offered: true, state: new URLSearchParams(location.search).has('voice') ? 'ready' : 'absent', size_bytes: 342_000_000, model: 'Kokoro 82M', speakers: [
+    { id: 'af_heart', name: 'Heart', language: 'en', region: 'US' }, { id: 'hf_alpha', name: 'Alpha', language: 'hi', region: 'IN' },
+  ] }
+  let video: { element_id: string, revision: number, plan: { title: string, voice: string | null, scenes: { recording?: unknown }[] }, kept_element_id: string | null } | null = null
+  const files = new Map<string, Uint8Array>()
+  const hum = (text: string) => {
+    const samples = new Float32Array(Math.round(24_000 * text.length / 40))
+    samples.forEach((_, i) => { samples[i] = 0.2 * Math.sin(i / 20) })
+    return writeWav({ samples, sampleRate: 24_000 }).buffer
+  }
   function draft(id: unknown): StudioDocument<StudioRun> {
     const found = drafts.get(String(id))
     if (!found) throw new Error('invalid_input: Run not found')
@@ -168,13 +217,19 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
         drafts.set(id, doc)
         return structuredClone(doc)
       }
+      case 'studio_plan_assessment': return storeBrief(args, { step: 'plan', choices: [{ activity: 'editor-python/exercise', name: 'Write Python' }] })
+      case 'studio_prepare_activity': {
+        const activity = String(args.activity)
+        return storeBrief(args, { step: 'write', activity, goal: String(args.goal), guide: guideOf(activity),
+          plugin: { plugin_id: `did:key:fixture#${activity.split('/')[0]}`, min_version: '1.0.0' } })
+      }
       case 'studio_send_draft': return saveDraft(draft(args.runId), (run) => {
         const kind = run.draft?.kind ?? 'summary'
         if (control.draftReply === 'valid') {
-          run.status = 'review'; run.error = null; run.steps[0]!.output = REPLIES[kind]
+          run.status = 'review'; run.error = null; run.steps[0]!.output = run.draft?.brief?.step === 'write' ? written(run.draft.brief.activity) : REPLIES[kind]
         } else {
           run.status = 'failed'; run.steps[0]!.output = null
-          run.error = 'The reply did not match the draft format, so it was discarded. The lesson is unchanged.'
+          run.error = kind === 'activity' ? 'activity_check: The right answer scored 50 out of 100. It must score 100.' : 'The reply did not match the draft format, so it was discarded. The lesson is unchanged.'
         }
       })
       case 'studio_keep_draft': return saveDraft(draft(args.runId), (run) => {
@@ -214,6 +269,13 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
             duration_seconds: null,
           })
           elements.sort((a, b) => a.position - b.position)
+        } else if (run.draft?.brief?.step === 'write' && element) {
+          keptElementId = `element-activity-${elements.length + 1}`
+          for (const el of elements) if (el.position > element.position) el.position += 1
+          elements.push({ id: keptElementId, chapter_id: element.chapter_id, title: parsed.title, element_type: 'plugin', content_cid: null,
+            content_inline: JSON.stringify(parsed.content), position: element.position + 1, duration_seconds: null,
+            plugin_id: run.draft.brief.plugin.plugin_id, plugin_min_version: run.draft.brief.plugin.min_version, practice: true })
+          elements.sort((a, b) => a.position - b.position)
         } else if (kind === 'hint_ladder' && element && element.content_inline && run.draft?.item) {
           const quiz = JSON.parse(element.content_inline) as { questions: { id: string, hints?: string[] }[] }
           const target = quiz.questions.find(q => q.id === run.draft?.item)
@@ -240,6 +302,37 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
         }
         run.status = 'undone'
       })
+      case 'studio_voice_status': return structuredClone(voice)
+      case 'studio_voice_install': voice.state = 'ready'; return 'installed'
+      case 'studio_speak': return hum(String(args.text))
+      case 'studio_video_load': return video && [video.element_id, video.kept_element_id].includes(String(args.elementId)) ? structuredClone(video) : null
+      case 'studio_video_save':
+        if (args.revision !== (video?.revision ?? 0)) throw new Error('conflict')
+        video = { element_id: String(args.elementId), revision: (video?.revision ?? 0) + 1, plan: structuredClone(args.plan) as NonNullable<typeof video>['plan'], kept_element_id: video?.kept_element_id ?? null }
+        return structuredClone(video)
+      case 'studio_video_credit': return video?.plan.voice && video.plan.scenes.some(scene => !scene.recording) ? [{ part: 'voice', by: 'ai', model: voice.model }] : []
+      case 'studio_file_add': {
+        const hash = (files.size + 1).toString(16).padStart(64, '0')
+        files.set(hash, args as unknown as Uint8Array)
+        return { hash, size: files.get(hash)!.length }
+      }
+      case 'content_resolve_bytes': {
+        const file = files.get(String(args.identifier))
+        return file ? [...file] : player.invoke(command, args)
+      }
+      case 'studio_video_keep': {
+        const kept = args.video as { element_id: string, video: string, seconds: number }
+        if (!video) throw new Error('no plan')
+        if (!video.kept_element_id) {
+          const from = elements.find(item => item.id === kept.element_id)!
+          for (const el of elements) if (el.position >= from.position) el.position += 1
+          elements.push({ id: 'element-kept-video', chapter_id: from.chapter_id, title: video.plan.title, element_type: 'video', content_cid: kept.video,
+            content_inline: null, position: from.position - 1, duration_seconds: kept.seconds, captions: [] })
+          elements.sort((a, b) => a.position - b.position)
+          video.kept_element_id = 'element-kept-video'
+        }
+        return video.kept_element_id
+      }
       case 'get_course_completion_policy': return null
       case 'list_chapters': return args.courseId === course.id ? [chapter] : []
       case 'list_elements': return elements.filter(item => item.chapter_id === args.chapterId).map(item => ({ ...item }))
@@ -280,6 +373,14 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
         if (req.content_hash) element.content_cid = req.content_hash
         if (req.content_inline !== undefined) element.content_inline = req.content_inline
         return { ...element }
+      }
+      case 'set_video_captions': {
+        const element = elements.find(item => item.id === args.elementId)!
+        const file = args.file as string | null
+        if (file !== null && !file.includes('-->')) throw new Error('invalid_input: No captions were found in this file. Choose a .vtt or .srt file')
+        element.captions = [...(element.captions ?? []).filter(track => track.lang !== args.lang),
+          ...(file === null ? [] : [{ lang: String(args.lang), cid: HASH }])].sort((a, b) => a.lang.localeCompare(b.lang))
+        return element.captions
       }
       // A preview runs on the player fixture's attempt rules, through the
       // preview commands only. The cmi5 host answers them itself.

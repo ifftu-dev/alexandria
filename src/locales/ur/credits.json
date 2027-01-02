@@ -96,6 +96,38 @@
     }
   },
   "listSeparator": "، ",
+  "ai": {
+    "label": "AI کی مدد سے تیار",
+    "reviewed": "کیا رکھنا ہے، یہ استاد نے چنا۔",
+    "by": {
+      "ai": "AI نے بنایا",
+      "ai_edited": "AI نے بنایا، استاد نے ترمیم کی"
+    },
+    "line": "{part}: {by}۔ ماڈل: {model}",
+    "part": {
+      "lesson": "سبق کا متن",
+      "summary": "خلاصہ",
+      "quiz": "کوئز",
+      "hints": "اشارے",
+      "flashcards": "فلیش کارڈز",
+      "image_description": "تصویروں کی وضاحت",
+      "activity": "سرگرمی",
+      "words": "ویڈیو کے الفاظ",
+      "pictures": "ویڈیو کی تصویریں",
+      "voice": "آواز",
+      "captions": "کیپشنز"
+    }
+  },
+  "video": {
+    "heading": "یہ ویڈیو کیسے بنی",
+    "words": "الفاظ",
+    "pictures": "تصویریں",
+    "voice": "آواز",
+    "instructor": "استاد",
+    "drawn": "{name}، خاکہ Alexandria",
+    "ai": "AI ماڈل {model}",
+    "aiEdited": "AI ماڈل {model}، ترمیم {name}"
+  },
   "matches": {
     "heading": "دوسرے کورسز سے ملتے حصے",
     "compared": "صرف Alexandria کے کورسز سے موازنہ کیا گیا: اس آلے پر {count}، {when} اپ ڈیٹ ہوا۔ | صرف Alexandria کے کورسز سے موازنہ کیا گیا: اس آلے پر {count}، {when} اپ ڈیٹ ہوئے۔",

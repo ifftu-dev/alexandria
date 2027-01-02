@@ -1740,6 +1740,7 @@ pub fn run() {
                 app_dir.join("search-models"),
                 model_packs::registry::SEARCH_PACK,
             ));
+            app.manage(model_packs::voice::VoicePack::new(&app_dir.join("studio-voices")));
             app.manage(app_state);
             app.manage(guardian_activation::Pacer::default());
             guardian_activation::driver::spawn(app.handle().clone());
@@ -2016,6 +2017,16 @@ pub fn run() {
             commands::search_pack::search_pack_install,
             commands::search_pack::search_pack_cancel,
             commands::search_pack::search_pack_remove,
+            commands::studio_voice::studio_voice_status,
+            commands::studio_voice::studio_voice_install,
+            commands::studio_voice::studio_voice_cancel,
+            commands::studio_voice::studio_voice_remove,
+            commands::studio_voice::studio_speak,
+            commands::studio_videos::studio_video_load,
+            commands::studio_videos::studio_video_save,
+            commands::studio_videos::studio_video_credit,
+            commands::studio_videos::studio_file_add,
+            commands::studio_videos::studio_video_keep,
             commands::speech::speech_packs_list,
             commands::speech::speech_pack_install,
             commands::speech::speech_pack_remove,
@@ -2155,6 +2166,8 @@ pub fn run() {
             commands::elements::move_element,
             commands::elements::set_video_chapters,
             commands::elements::list_video_chapters,
+            commands::captions::set_video_captions,
+            commands::captions::read_video_captions,
             commands::video_signals::video_record_signal,
             commands::video_signals::video_get_signals,
             commands::family_planner::family_learner_contacts,
@@ -2295,6 +2308,8 @@ pub fn run() {
             commands::studio::studio_apply_run,
             commands::studio::studio_undo_run,
             commands::studio::studio_prepare_draft,
+            commands::studio::studio_plan_assessment,
+            commands::studio::studio_prepare_activity,
             commands::studio::studio_send_draft,
             commands::studio::studio_keep_draft,
             commands::studio::studio_discard_draft,

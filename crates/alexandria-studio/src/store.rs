@@ -572,19 +572,46 @@ pub(crate) struct AuthoringTarget {
     pub(crate) kind: String,
 }
 
-pub(crate) fn authoring_target(
+/// A lesson in the author's own course, of any kind. Undo reads the lesson it
+/// made this way, because Studio also makes plugin activities.
+pub(crate) fn own_lesson(
     conn: &Connection,
     course_id: &str,
     element_id: &str,
 ) -> Result<AuthoringTarget> {
     owns_course(conn, course_id)?;
-    let row: Option<(String,Option<String>,String,Option<String>)>=conn.query_row(
-        "SELECT e.title,e.content_inline,e.element_type,e.content_cid FROM course_elements e JOIN course_chapters ch ON ch.id=e.chapter_id WHERE e.id=?1 AND ch.course_id=?2",
-        params![element_id,course_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
-    ).optional()?;
-    let (title, content, kind, cid) = row.ok_or(Error::Permission)?;
+    let row: Option<(AuthoringTarget, Option<String>)> = conn
+        .query_row(
+            "SELECT e.title,e.content_inline,e.element_type,e.content_cid FROM course_elements e JOIN course_chapters ch ON ch.id=e.chapter_id WHERE e.id=?1 AND ch.course_id=?2",
+            params![element_id, course_id],
+            |r| {
+                let target = AuthoringTarget {
+                    title: r.get(0)?,
+                    content: r.get(1)?,
+                    kind: r.get(2)?,
+                };
+                Ok((target, r.get(3)?))
+            },
+        )
+        .optional()?;
+    let (target, cid) = row.ok_or(Error::Permission)?;
+    if cid.is_some() && target.content.is_none() {
+        return Err(Error::Unavailable(
+            "Import the lesson text before using an authoring workflow".into(),
+        ));
+    }
+    Ok(target)
+}
+
+/// A lesson Studio can draft from: one the built-in editors can review.
+pub(crate) fn authoring_target(
+    conn: &Connection,
+    course_id: &str,
+    element_id: &str,
+) -> Result<AuthoringTarget> {
+    let target = own_lesson(conn, course_id, element_id)?;
     if !matches!(
-        kind.as_str(),
+        target.kind.as_str(),
         "text"
             | "quiz"
             | "assessment"
@@ -597,16 +624,7 @@ pub(crate) fn authoring_target(
             "Choose a text lesson, quiz, or essay that the built-in editor can review".into(),
         ));
     }
-    if cid.is_some() && content.is_none() {
-        return Err(Error::Unavailable(
-            "Import the lesson text before using an authoring workflow".into(),
-        ));
-    }
-    Ok(AuthoringTarget {
-        title,
-        content,
-        kind,
-    })
+    Ok(target)
 }
 
 pub(crate) fn fingerprint(target: &AuthoringTarget) -> Result<String> {
@@ -794,7 +812,7 @@ pub fn undo_run(conn: &Connection, id: &str, expected: i64) -> Result<StudioDocu
         .and_then(|meta| meta.kept_element_id.clone())
     {
         let created =
-            authoring_target(&tx, &doc.value.course_id, &kept_id).map_err(|_| Error::Conflict)?;
+            own_lesson(&tx, &doc.value.course_id, &kept_id).map_err(|_| Error::Conflict)?;
         if Some(fingerprint(&created)?) != doc.value.applied_fingerprint {
             return Err(Error::Conflict);
         }

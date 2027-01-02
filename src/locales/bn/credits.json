@@ -96,6 +96,38 @@
     }
   },
   "listSeparator": ", ",
+  "ai": {
+    "label": "AI-এর সাহায্যে তৈরি",
+    "reviewed": "কী রাখা হবে তা শিক্ষক বেছে নিয়েছেন।",
+    "by": {
+      "ai": "AI তৈরি করেছে",
+      "ai_edited": "AI তৈরি করেছে, শিক্ষক সম্পাদনা করেছেন"
+    },
+    "line": "{part}: {by}। মডেল: {model}",
+    "part": {
+      "lesson": "পাঠের লেখা",
+      "summary": "সারাংশ",
+      "quiz": "কুইজ",
+      "hints": "ইঙ্গিত",
+      "flashcards": "ফ্ল্যাশকার্ড",
+      "image_description": "ছবির বিবরণ",
+      "activity": "কার্যকলাপ",
+      "words": "ভিডিওর কথা",
+      "pictures": "ভিডিওর ছবি",
+      "voice": "কণ্ঠ",
+      "captions": "ক্যাপশন"
+    }
+  },
+  "video": {
+    "heading": "এই ভিডিও কীভাবে তৈরি",
+    "words": "কথা",
+    "pictures": "ছবি",
+    "voice": "কণ্ঠ",
+    "instructor": "প্রশিক্ষক",
+    "drawn": "{name}, এঁকেছে Alexandria",
+    "ai": "AI মডেল {model}",
+    "aiEdited": "AI মডেল {model}, সম্পাদনা {name}"
+  },
   "matches": {
     "heading": "অন্য কোর্সের সঙ্গে মিল",
     "compared": "শুধু Alexandria-র কোর্সের সঙ্গে তুলনা করা হয়েছে: এই ডিভাইসে {count}টি, {when} হালনাগাদ হয়েছে। | শুধু Alexandria-র কোর্সের সঙ্গে তুলনা করা হয়েছে: এই ডিভাইসে {count}টি, {when} হালনাগাদ হয়েছে।",

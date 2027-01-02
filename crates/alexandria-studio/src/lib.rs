@@ -1,10 +1,13 @@
 pub mod access;
 #[cfg(unix)]
 pub mod broker;
+pub mod captions;
 pub mod credentials;
+pub mod credit;
 pub mod drafts;
 pub mod gate;
 pub mod grants;
+pub mod guides;
 pub mod integrity;
 pub mod jd_parser;
 pub mod keyword_search;
@@ -16,6 +19,7 @@ pub mod package;
 pub mod provider;
 pub mod skills;
 pub mod store;
+pub mod videos;
 pub mod xapi;
 
 #[derive(Debug, thiserror::Error)]

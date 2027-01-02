@@ -241,8 +241,6 @@
     "speedNormal": "স্বাভাবিক",
     "qualityAuto": "স্বয়ংক্রিয়",
     "speedInfo": "গতি: {label}",
-    "captionsSoon": "ক্যাপশন এখনও উপলব্ধ নয়।",
-    "captionsOff": "ক্যাপশন বন্ধ",
     "pipUnavailable": "পিকচার-ইন-পিকচার অনুপলব্ধ",
     "qualitySoon": "{label} মান এখনও উপলব্ধ নয়।",
     "qualityInfo": "মান: {label}",
@@ -278,7 +276,9 @@
       "connectionBody": "প্রথমবার খুললে এটি ডাউনলোড হয়। পাঠের বাকি অংশ চলতে থাকবে।",
       "spaceTitle": "এই ভিডিওর জন্য জায়গা কম",
       "spaceBody": "এই ডিভাইসে আরও {needed} জায়গা খালি করে আবার চেষ্টা করুন।"
-    }
+    },
+    "captions": "ক্যাপশন",
+    "transcript": "লিখিত পাঠ"
   },
   "download": {
     "download": "ডাউনলোড"

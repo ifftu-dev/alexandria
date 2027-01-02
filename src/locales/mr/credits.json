@@ -96,6 +96,38 @@
     }
   },
   "listSeparator": ", ",
+  "ai": {
+    "label": "AI च्या मदतीने तयार",
+    "reviewed": "काय ठेवायचे ते शिक्षकांनी निवडले.",
+    "by": {
+      "ai": "AI ने तयार केले",
+      "ai_edited": "AI ने तयार केले, शिक्षकांनी बदलले"
+    },
+    "line": "{part}: {by}. मॉडेल: {model}",
+    "part": {
+      "lesson": "धड्याचा मजकूर",
+      "summary": "सारांश",
+      "quiz": "क्विझ",
+      "hints": "संकेत",
+      "flashcards": "फ्लॅशकार्ड",
+      "image_description": "चित्रांचे वर्णन",
+      "activity": "उपक्रम",
+      "words": "व्हिडिओमधील शब्द",
+      "pictures": "व्हिडिओमधील चित्रे",
+      "voice": "आवाज",
+      "captions": "कॅप्शन"
+    }
+  },
+  "video": {
+    "heading": "हा व्हिडिओ कसा बनला",
+    "words": "शब्द",
+    "pictures": "चित्रे",
+    "voice": "आवाज",
+    "instructor": "प्रशिक्षक",
+    "drawn": "{name}, चित्रण Alexandria",
+    "ai": "AI मॉडेल {model}",
+    "aiEdited": "AI मॉडेल {model}, संपादन {name}"
+  },
   "matches": {
     "heading": "इतर कोर्सशी जुळणारे मजकूर",
     "compared": "फक्त Alexandria च्या कोर्सशी तुलना केली: या डिव्हाइसवर {count}, {when} अपडेट झाले. | फक्त Alexandria च्या कोर्सशी तुलना केली: या डिव्हाइसवर {count}, {when} अपडेट झाले.",

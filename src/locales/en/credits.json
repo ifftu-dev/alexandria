@@ -96,6 +96,38 @@
     }
   },
   "listSeparator": ", ",
+  "ai": {
+    "label": "Made with AI help",
+    "reviewed": "The instructor chose what to keep.",
+    "by": {
+      "ai": "made by AI",
+      "ai_edited": "made by AI, edited by the instructor"
+    },
+    "line": "{part}: {by}. Model: {model}",
+    "part": {
+      "lesson": "Lesson text",
+      "summary": "Summary",
+      "quiz": "Quiz",
+      "hints": "Hints",
+      "flashcards": "Flashcards",
+      "image_description": "Image descriptions",
+      "activity": "Activity",
+      "words": "Words in the video",
+      "pictures": "Pictures in the video",
+      "voice": "Voice",
+      "captions": "Captions"
+    }
+  },
+  "video": {
+    "heading": "How this video was made",
+    "words": "Words",
+    "pictures": "Pictures",
+    "voice": "Voice",
+    "instructor": "The instructor",
+    "drawn": "{name}, drawn by Alexandria",
+    "ai": "AI model {model}",
+    "aiEdited": "AI model {model}, edited by {name}"
+  },
   "matches": {
     "heading": "Matches with other courses",
     "compared": "Compared with Alexandria courses only: {count} on this device, updated {when}. | Compared with Alexandria courses only: {count} on this device, updated {when}.",

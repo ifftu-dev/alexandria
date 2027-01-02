@@ -96,6 +96,38 @@
     }
   },
   "listSeparator": ", ",
+  "ai": {
+    "label": "AI సహాయంతో తయారైంది",
+    "reviewed": "ఏది ఉంచాలో బోధకుడు ఎంచుకున్నారు.",
+    "by": {
+      "ai": "AI తయారు చేసింది",
+      "ai_edited": "AI తయారు చేసింది, బోధకుడు మార్చారు"
+    },
+    "line": "{part}: {by}. మోడల్: {model}",
+    "part": {
+      "lesson": "పాఠం వచనం",
+      "summary": "సారాంశం",
+      "quiz": "క్విజ్",
+      "hints": "సూచనలు",
+      "flashcards": "ఫ్లాష్‌కార్డులు",
+      "image_description": "చిత్రాల వివరణ",
+      "activity": "కార్యకలాపం",
+      "words": "వీడియోలోని మాటలు",
+      "pictures": "వీడియోలోని చిత్రాలు",
+      "voice": "స్వరం",
+      "captions": "క్యాప్షన్లు"
+    }
+  },
+  "video": {
+    "heading": "ఈ వీడియో ఎలా తయారైంది",
+    "words": "మాటలు",
+    "pictures": "చిత్రాలు",
+    "voice": "స్వరం",
+    "instructor": "బోధకులు",
+    "drawn": "{name}, చిత్రణ Alexandria",
+    "ai": "AI మోడల్ {model}",
+    "aiEdited": "AI మోడల్ {model}, సవరణ {name}"
+  },
   "matches": {
     "heading": "ఇతర కోర్సులతో సరిపోలికలు",
     "compared": "Alexandria కోర్సులతో మాత్రమే పోల్చాం: ఈ పరికరంలో {count}, {when} అప్‌డేట్ అయింది. | Alexandria కోర్సులతో మాత్రమే పోల్చాం: ఈ పరికరంలో {count}, {when} అప్‌డేట్ అయ్యాయి.",

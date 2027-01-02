@@ -348,6 +348,42 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "DELETE FROM course_prints;
          UPDATE course_marks_sample SET bits = 0;",
     ),
+    // What AI did in each lesson. See `alexandria_studio::credit`.
+    (
+        100,
+        "lesson_made_with",
+        "ALTER TABLE course_elements ADD COLUMN made_with_json TEXT
+             CHECK (made_with_json IS NULL OR json_valid(made_with_json));",
+    ),
+    // A plugin lesson whose answers are published with it earns no credential.
+    (
+        101,
+        "practice_lessons",
+        "ALTER TABLE course_elements ADD COLUMN practice INTEGER NOT NULL DEFAULT 0
+             CHECK (practice IN (0, 1));",
+    ),
+    // A video's captions: a language and a WebVTT file for each.
+    (
+        102,
+        "lesson_captions",
+        "ALTER TABLE course_elements ADD COLUMN captions_json TEXT
+             CHECK (captions_json IS NULL OR json_valid(captions_json));",
+    ),
+    // Videos being made in Studio, and the sentences its voices have said (the
+    // key covers speaker, model and text).
+    (
+        103,
+        "studio_videos",
+        "CREATE TABLE studio_videos (
+             element_id TEXT PRIMARY KEY REFERENCES course_elements(id) ON DELETE CASCADE,
+             revision INTEGER NOT NULL CHECK (revision > 0),
+             plan_json TEXT NOT NULL CHECK (json_valid(plan_json)),
+             kept_element_id TEXT REFERENCES course_elements(id) ON DELETE SET NULL,
+             updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+         ) STRICT;
+         CREATE INDEX idx_studio_videos_kept ON studio_videos(kept_element_id);
+         CREATE TABLE studio_sounds (key TEXT PRIMARY KEY, cid TEXT NOT NULL) STRICT;",
+    ),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

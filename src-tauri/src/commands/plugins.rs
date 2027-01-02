@@ -1483,11 +1483,12 @@ pub async fn plugin_submit_and_grade(
     // Resolve the lesson's reference to an installed version in a short
     // DB-lock scope so we don't hold the lock across grader execution.
     let plugin_ref = PluginRef::new(plugin_id, min_version);
+    let lesson = element_id.clone();
     let target = plugin_db(
         &state,
         DatabaseWorkload::Learner,
         "plugin.grade-resolve",
-        move |db| grade_target(db, &plugin_ref),
+        move |db| grade_target(db, &plugin_ref, &lesson),
     )
     .await?;
     let GradeTarget {
@@ -1688,10 +1689,7 @@ pub async fn plugin_submit_and_grade(
         manifest.name,
     );
 
-    Ok(GradeOutcome {
-        record,
-        practice: practice.then_some(PRACTICE_SCREEN_UPDATING),
-    })
+    Ok(GradeOutcome { record, practice })
 }
 
 /// Fallback stub for [`plugin_submit_and_grade`] on any target where the
@@ -1719,13 +1717,15 @@ pub async fn plugin_submit_and_grade(
 pub struct GradeOutcome {
     #[serde(flatten)]
     pub record: ScoreRecord,
-    /// `Some(PRACTICE_SCREEN_UPDATING)` when the activity ran on an earlier
-    /// build's screen: graded, but no credential until the update arrives.
+    /// [`PRACTICE_LESSON`] or [`PRACTICE_SCREEN_UPDATING`].
     pub practice: Option<&'static str>,
 }
 
 /// [`GradeOutcome::practice`] for an activity on an earlier build's screen.
 pub const PRACTICE_SCREEN_UPDATING: &str = "screen_updating";
+
+/// [`GradeOutcome::practice`] for a lesson published with its answers.
+pub const PRACTICE_LESSON: &str = "lesson";
 
 /// What grades a lesson's submission: the installed version it resolves to,
 /// and the grader this build embeds for it.
@@ -1740,12 +1740,16 @@ struct GradeTarget {
     /// graders live in the binary, so only this build's are present).
     grader_plugin_cid: String,
     grader_cid: String,
-    /// The installed screen is an earlier build's: grade as practice.
-    practice: bool,
+    /// Why this grade is practice only, if it is.
+    practice: Option<&'static str>,
 }
 
 #[cfg(grader)]
-fn grade_target(db: &Database, plugin_ref: &PluginRef) -> Result<GradeTarget, String> {
+fn grade_target(
+    db: &Database,
+    plugin_ref: &PluginRef,
+    element_id: &str,
+) -> Result<GradeTarget, String> {
     let installed = registry::resolve(db, plugin_ref)?.ok_or_else(|| {
         format!(
             "plugin not installed: {} {}",
@@ -1754,7 +1758,23 @@ fn grade_target(db: &Database, plugin_ref: &PluginRef) -> Result<GradeTarget, St
     })?;
     registry::ensure_plugin_allowed_in_safe_mode(db, &installed)?;
     let manifest = manifest::parse_and_validate(installed.manifest_json.as_bytes())?;
-    let practice = registry::screen_state(&installed) == registry::ScreenState::Old;
+    let practice_lesson = db
+        .conn()
+        .query_row(
+            "SELECT practice FROM course_elements WHERE id = ?1",
+            [element_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .unwrap_or(false);
+    let practice = if practice_lesson {
+        Some(PRACTICE_LESSON)
+    } else if registry::screen_state(&installed) == registry::ScreenState::Old {
+        Some(PRACTICE_SCREEN_UPDATING)
+    } else {
+        None
+    };
     let current = (installed.source == registry::SOURCE_BUILTIN)
         .then(|| builtins::find_bundle_by_id(&installed.plugin_id))
         .flatten()
@@ -1787,20 +1807,24 @@ fn grade_target(db: &Database, plugin_ref: &PluginRef) -> Result<GradeTarget, St
     })
 }
 
-/// Why a grade may not issue a credential, if it may not: practice on an
-/// earlier screen, or a grader the app does not bundle ([`credential_trust`]).
+/// Why a grade may not issue a credential, if it may not: a practice lesson,
+/// an earlier screen, or a grader the app does not bundle ([`credential_trust`]).
 #[cfg(grader)]
 fn issuance_block(
-    practice: bool,
+    practice: Option<&str>,
     plugin_cid: &str,
     plugin_manifest_bytes: &[u8],
     grader_cid: &str,
     grader_bytes: &[u8],
 ) -> Result<Option<String>, String> {
-    if practice {
+    if let Some(reason) = practice {
         return Ok(Some(
-            "the activity ran on an earlier version of the plugin screen; practice only until the update arrives"
-                .to_string(),
+            if reason == PRACTICE_LESSON {
+                "the lesson is practice only: its answers are published with it"
+            } else {
+                "the activity ran on an earlier version of the plugin screen; practice only until the update arrives"
+            }
+            .to_string(),
         ));
     }
     credential_trust(plugin_cid, plugin_manifest_bytes, grader_cid, grader_bytes)
@@ -3296,8 +3320,8 @@ mod grade_credential_tests {
                 .unwrap();
         let lesson = crate::plugins::builtins::bundle_ref(bundle).unwrap();
 
-        let current = grade_target(&db, &lesson).unwrap();
-        assert!(!current.practice);
+        let current = grade_target(&db, &lesson, "lesson").unwrap();
+        assert_eq!(current.practice, None);
         let grader = registry::load_grader(
             std::path::Path::new(&installed.install_path),
             &current.grader_plugin_cid,
@@ -3314,14 +3338,35 @@ mod grade_credential_tests {
         .unwrap();
         assert_eq!(trusted, None);
 
+        // A lesson published with its answers, on the current screen.
+        db.conn()
+            .execute_batch(
+                "INSERT INTO courses (id, title, author_address) VALUES ('c', 'C', 'a');
+                 INSERT INTO course_chapters (id, course_id, title, position) VALUES ('ch', 'c', 'One', 0);
+                 INSERT INTO course_elements (id, chapter_id, title, element_type, position, practice)
+                 VALUES ('open', 'ch', 'Open', 'plugin', 0, 1);",
+            )
+            .unwrap();
+        let open = grade_target(&db, &lesson, "open").unwrap();
+        assert_eq!(open.practice, Some(PRACTICE_LESSON));
+        let blocked = issuance_block(
+            open.practice,
+            &open.plugin_cid,
+            open.manifest_json.as_bytes(),
+            &open.grader_cid,
+            &grader,
+        )
+        .unwrap();
+        assert!(blocked.unwrap().contains("practice only"));
+
         // An earlier build's screen: same plugin, another screen digest.
         std::fs::write(
             std::path::Path::new(&installed.install_path).join(registry::SCREEN_MARKER_FILENAME),
             "earlier",
         )
         .unwrap();
-        let old = grade_target(&db, &lesson).unwrap();
-        assert!(old.practice);
+        let old = grade_target(&db, &lesson, "lesson").unwrap();
+        assert_eq!(old.practice, Some(PRACTICE_SCREEN_UPDATING));
         assert_eq!(old.grader_cid, current.grader_cid);
         let blocked = issuance_block(
             old.practice,
@@ -3340,8 +3385,8 @@ mod grade_credential_tests {
                 [&installed.plugin_cid],
             )
             .unwrap();
-        let earlier = grade_target(&db, &lesson).unwrap();
-        assert!(earlier.practice);
+        let earlier = grade_target(&db, &lesson, "lesson").unwrap();
+        assert_eq!(earlier.practice, Some(PRACTICE_SCREEN_UPDATING));
         assert_eq!(earlier.plugin_cid, "earlier");
         assert_eq!(earlier.grader_plugin_cid, installed.plugin_cid);
         assert!(registry::load_grader(
@@ -3818,7 +3863,7 @@ mod review_tests {
         #[cfg(grader)]
         {
             let builtin_ref = builtins::bundle_ref(mcq).unwrap();
-            assert!(grade_target(&db, &builtin_ref).is_ok());
+            assert!(grade_target(&db, &builtin_ref, "lesson").is_ok());
         }
 
         // Community plugin state writes, media grants, and grading are refused.
@@ -3827,7 +3872,7 @@ mod review_tests {
         // Clearing media grants is always permitted.
         check_media_grant_allowed(&db, false, false, community_id, &community_cid).unwrap();
         #[cfg(grader)]
-        assert!(grade_target(&db, &PluginRef::new(community_id, "1.0.0")).is_err());
+        assert!(grade_target(&db, &PluginRef::new(community_id, "1.0.0"), "lesson").is_err());
 
         // Corrupt safe-mode setting fails closed for community plugins.
         db.conn()
@@ -3840,6 +3885,6 @@ mod review_tests {
         assert!(check_media_grant_allowed(&db, true, false, community_id, &community_cid).is_err());
         check_media_grant_allowed(&db, false, false, community_id, &community_cid).unwrap();
         #[cfg(grader)]
-        assert!(grade_target(&db, &PluginRef::new(community_id, "1.0.0")).is_err());
+        assert!(grade_target(&db, &PluginRef::new(community_id, "1.0.0"), "lesson").is_err());
     }
 }
