@@ -471,6 +471,87 @@ pub(crate) mod tests {
         assert_eq!(row, (Some("terms".into()), false));
     }
 
+    /// Drafts from real lessons with a model running on this computer, checked
+    /// by the real graders. Prints what came back and how often it held up.
+    ///
+    /// `STUDIO_LESSONS=folder STUDIO_MODEL=qwen2.5:7b`, where each file holds a
+    /// title on its first line and the lesson after it.
+    #[tokio::test]
+    #[ignore = "needs a model running at http://127.0.0.1:11434"]
+    async fn a_local_model_plans_and_writes_activities_for_real_lessons() {
+        let model = std::env::var("STUDIO_MODEL").expect("STUDIO_MODEL");
+        let folder = std::env::var("STUDIO_LESSONS").expect("STUDIO_LESSONS");
+        let ask = |request: alexandria_learning_contracts::model_tasks::TaskRequest<
+            alexandria_ai::ChatRequest,
+        >| async move {
+            let local = alexandria_ai::Connection {
+                endpoint: "http://127.0.0.1:11434/v1".into(),
+                location: alexandria_ai::endpoint::Location::Device,
+                protocol: Default::default(),
+            };
+            let adapter = local.resolve().await.unwrap();
+            let adapter = adapter.connect(None, Default::default()).unwrap();
+            adapter.complete(&request).await.map(|reply| reply.text)
+        };
+        let mut files: Vec<_> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|file| file.unwrap().path())
+            .collect();
+        files.sort();
+        let (mut first, mut second, mut failed) = (0, 0, 0);
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let (title, body) = text.split_once('\n').unwrap();
+            let conn = author();
+            conn.execute(
+                "UPDATE course_elements SET title = ?1, content_inline = ?2 WHERE id = 'lesson'",
+                [title, body],
+            )
+            .unwrap();
+            let send = |brief: drafts::Brief| {
+                let draft = prepare_activity(&conn, "course", "lesson", brief, "c1").unwrap();
+                let mut sending = begin_send(&conn, &draft.id, draft.revision).unwrap();
+                sending.request.payload.model = model.clone();
+                sending
+            };
+            println!("\n# {title}");
+            let plan = plan_brief().unwrap();
+            let reply = ask(send(plan.clone()).request).await.unwrap();
+            let Ok(suggestions) = plan.validate(&reply) else {
+                println!("plan refused: {reply}");
+                failed += 1;
+                continue;
+            };
+            for suggestion in suggestions["suggestions"].as_array().unwrap() {
+                let (activity, goal) = (&suggestion["activity"], &suggestion["tests"]);
+                println!("\n## {activity}: {goal}");
+                let brief =
+                    write_brief(activity.as_str().unwrap(), goal.as_str().unwrap()).unwrap();
+                let sending = send(brief.clone());
+                let reply = ask(sending.request.clone()).await.unwrap();
+                let Err(problem) = verify(&brief, &reply) else {
+                    first += 1;
+                    println!("kept at once: {reply}");
+                    continue;
+                };
+                println!("first try: {problem}");
+                let retry = drafts::second_try(&sending, &reply, &problem).unwrap();
+                let reply = ask(retry).await.unwrap();
+                match verify(&brief, &reply) {
+                    Ok(()) => {
+                        second += 1;
+                        println!("kept after one retry: {reply}");
+                    }
+                    Err(problem) => {
+                        failed += 1;
+                        println!("refused: {problem}\n{reply}");
+                    }
+                }
+            }
+        }
+        println!("\nfirst try {first}, after a retry {second}, refused {failed}");
+    }
+
     #[test]
     fn selected_image_requests_are_scoped_gated_and_kept_as_ordinary_alt_text() {
         let conn = author();

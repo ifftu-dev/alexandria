@@ -77,7 +77,8 @@ impl Brief {
         }
     }
 
-    pub(super) fn validate(&self, reply: &str) -> Result<Value> {
+    /// The reply as the shape this brief asked for.
+    pub fn validate(&self, reply: &str) -> Result<Value> {
         let reply = unfence(reply);
         Ok(match self {
             Brief::Plan { choices } => serde_json::to_value(guides::read_plan(reply, choices)?)?,
