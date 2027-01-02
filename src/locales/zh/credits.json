@@ -118,7 +118,6 @@
       "captions": "字幕"
     }
   },
-<<<<<<< HEAD
   "video": {
     "heading": "本视频的制作方式",
     "words": "文字",
@@ -128,7 +127,7 @@
     "drawn": "{name}，由 Alexandria 绘制",
     "ai": "AI 模型 {model}",
     "aiEdited": "AI 模型 {model}，{name} 编辑"
-=======
+  },
   "matches": {
     "heading": "与其他课程相同的内容",
     "compared": "仅与 Alexandria 课程比较：此设备上有 {count} 门，{when}更新。 | 仅与 Alexandria 课程比较：此设备上有 {count} 门，{when}更新。",
@@ -148,6 +147,5 @@
     "credited": "已致谢",
     "note": "有相同内容也可以发布。只比较文字课时。",
     "confirm": "与其他课程的 {count} 处相同内容尚未致谢。 | 与其他课程的 {count} 处相同内容尚未致谢。"
->>>>>>> feat/studio-captions
   }
 }

@@ -118,7 +118,6 @@
       "captions": "Subtítulos"
     }
   },
-<<<<<<< HEAD
   "video": {
     "heading": "Cómo se hizo este vídeo",
     "words": "Texto",
@@ -128,7 +127,7 @@
     "drawn": "{name}, dibujo de Alexandria",
     "ai": "Modelo de IA {model}",
     "aiEdited": "Modelo de IA {model}, editado por {name}"
-=======
+  },
   "matches": {
     "heading": "Coincidencias con otros cursos",
     "compared": "Comparado solo con cursos de Alexandria: {count} en este dispositivo, actualizado {when}. | Comparado solo con cursos de Alexandria: {count} en este dispositivo, actualizados {when}.",
@@ -148,6 +147,5 @@
     "credited": "Con crédito",
     "note": "Puedes publicar aunque haya coincidencias. Solo se comparan las lecciones escritas.",
     "confirm": "{count} coincidencia con otro curso aún no tiene crédito. | {count} coincidencias con otros cursos aún no tienen crédito."
->>>>>>> feat/studio-captions
   }
 }

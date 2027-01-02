@@ -118,7 +118,6 @@
       "captions": "Sous-titres"
     }
   },
-<<<<<<< HEAD
   "video": {
     "heading": "Comment cette vidéo a été faite",
     "words": "Texte",
@@ -128,7 +127,7 @@
     "drawn": "{name}, dessin par Alexandria",
     "ai": "Modèle d’IA {model}",
     "aiEdited": "Modèle d’IA {model}, modifié par {name}"
-=======
+  },
   "matches": {
     "heading": "Correspondances avec d’autres cours",
     "compared": "Comparé uniquement aux cours Alexandria : {count} sur cet appareil, mis à jour {when}. | Comparé uniquement aux cours Alexandria : {count} sur cet appareil, mis à jour {when}.",
@@ -148,6 +147,5 @@
     "credited": "Crédité",
     "note": "Vous pouvez publier malgré des correspondances. Seules les leçons écrites sont comparées.",
     "confirm": "{count} correspondance avec un autre cours n’a pas encore de crédit. | {count} correspondances avec d’autres cours n’ont pas encore de crédit."
->>>>>>> feat/studio-captions
   }
 }
