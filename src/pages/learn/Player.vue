@@ -16,7 +16,7 @@ import ReaderFocusControls from '@/components/course/ReaderFocusControls.vue'
 import { useLearningPersonalization } from '@/composables/useLearningPersonalization'
 import NotesDock from '@/components/notes/NotesDock.vue'
 import type { CaptureSource } from '@/components/notes/NoteCapture.vue'
-import { formatNoteTime, useNotes } from '@/composables/useNotes'
+import { formatNoteTime, noteSource, useNotes } from '@/composables/useNotes'
 import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import SentinelIntro from '@/components/integrity/SentinelIntro.vue'
 import { useReadingPosition } from '@/composables/useReadingPosition'
@@ -922,8 +922,12 @@ function jumpToNote(note: Note) {
         pendingSectionSlug.value = note.anchor_subscreen
       }
       selectElement(item.chapterId, item.element.id)
-      return
+    } else if (note.source_course_id !== courseId) {
+      // Filed here, written in another course.
+      const source = noteSource(note)
+      if (source) void router.push(source)
     }
+    return
   }
   if (note.video_timestamp_seconds != null) {
     videoSeekRequest.value = { seconds: note.video_timestamp_seconds, nonce: ++videoSeekNonce }

@@ -101,7 +101,7 @@ pub struct Row {
 }
 
 impl Row {
-    fn purged(&self) -> bool {
+    pub fn purged(&self) -> bool {
         self.shelf.trash.as_ref().is_some_and(|t| t.purged)
     }
 
@@ -188,6 +188,7 @@ pub(super) fn split(kept: &Row, other: &Row) -> Row {
     let id = entity_id(&[
         "note-conflict",
         &kept.id,
+        &other.text.updated_at,
         other.text.title.as_deref().unwrap_or_default(),
         &other.text.body,
     ]);

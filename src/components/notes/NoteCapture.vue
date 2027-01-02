@@ -72,16 +72,17 @@ async function save() {
   try {
     const note = await notes.create({
       body,
-      course_id: props.source?.courseId ?? (target.value || null),
+      // Beside a lesson the backend files it: in the course being taken, or the Inbox.
+      course_id: props.source ? undefined : target.value || null,
       source_course_id: props.source?.courseId,
       element_id: props.source?.elementId,
       video_timestamp_seconds: video ? Math.floor(at.seconds!) : null,
       video_duration_seconds: video ? at.duration : null,
       anchor_subscreen: at?.section,
       anchor_label: at?.label,
-      quote: entry.quote,
+      quote: entry.quote?.split('\n').every(line => body.includes(line)) ? entry.quote : null,
     })
-    write('')
+    if (entry.text.trim() === body) write('')
     emit('saved', note)
   } catch (e) {
     error.value = t(noteErrorKey(e))

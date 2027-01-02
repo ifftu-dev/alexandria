@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { AppButton } from '@/components/ui'
 import CourseThumb from '@/components/course/CourseThumb.vue'
 import { notePlace, noteSource, useNotes } from '@/composables/useNotes'
+import { refusedTexts } from '@/composables/useNoteDrafts'
 import type { Note } from '@/types'
 import { vFormulas } from '@/utils/formulas'
 import { renderNote } from '@/utils/markdown'
@@ -62,12 +63,23 @@ async function load() {
   try {
     const loaded = await notes.get(props.noteId)
     // Typing that began meanwhile stays; saving it keeps what arrived too.
-    if (!unsaved()) show(loaded)
+    if (unsaved()) return
+    // The backend trims what it stores; the text as typed stays under the cursor.
+    if (note.value?.title === loaded.title && note.value.body === loaded.body) note.value = loaded
+    else show(loaded)
   } catch (e) {
     emit('missing', e)
   }
 }
-onMounted(load)
+onMounted(async () => {
+  await load()
+  const refused = refusedTexts.get(props.noteId)
+  if (!refused || !note.value) return
+  title.value = refused.title
+  body.value = refused.body
+  writing.value = true
+  await save()
+})
 watch(notes.revision, () => { if (!unsaved() && !storing) void load() })
 
 function edited() {
@@ -83,7 +95,11 @@ function save(): Promise<void> {
 }
 
 async function store() {
-  if (!note.value || !unsaved()) return
+  if (!note.value) return
+  if (!unsaved()) {
+    refusedTexts.delete(props.noteId)
+    return
+  }
   if (!body.value.trim()) {
     state.value = 'empty'
     return
@@ -94,9 +110,11 @@ async function store() {
   try {
     note.value = await notes.update(props.noteId, sent.title.trim() || null, sent.body, note.value.updated_at)
     stored = sent
+    refusedTexts.delete(props.noteId)
     error.value = ''
     if (!unsaved()) state.value = 'saved'
   } catch (e) {
+    refusedTexts.set(props.noteId, sent)
     state.value = 'failed'
     error.value = t(noteErrorKey(e))
   } finally {

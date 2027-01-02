@@ -22,8 +22,13 @@ export interface NoteDraft {
   quote: string | null
 }
 
+/** Typing in a stored note that could not be saved, by note id. */
+export const refusedTexts = new Map<string, { title: string, body: string }>()
 const drafts = new Map<string, NoteDraft>()
-onProfileLocked(() => drafts.clear())
+onProfileLocked(() => {
+  drafts.clear()
+  refusedTexts.clear()
+})
 
 /** The draft for one place to write; "" is the notebook itself. */
 export function noteDraft(key: string): NoteDraft {

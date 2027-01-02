@@ -258,6 +258,10 @@ fn normalize_anchor_kind(
     }
 }
 
+fn is_anchor_kind(kind: &str) -> bool {
+    matches!(kind, "course" | "element" | "subscreen" | "video_timestamp")
+}
+
 fn format_timestamp(seconds: i64) -> String {
     let s = seconds.max(0);
     let (h, m, rem) = (s / 3600, (s % 3600) / 60, s % 60);
@@ -373,7 +377,7 @@ fn row(conn: &Connection, id: &str) -> Result<Option<Row>, String> {
 /// A note the learner can still see, in Trash or not.
 fn kept_row(conn: &Connection, id: &str) -> Result<Row, String> {
     row(conn, id)?
-        .filter(|r| r.shelf.trash.as_ref().is_none_or(|t| !t.purged))
+        .filter(|r| !r.purged())
         .ok_or_else(no_such_note)
 }
 
@@ -744,7 +748,11 @@ pub fn create(conn: &Connection, req: &CreateNoteRequest) -> Result<Note, String
     transact(conn, |conn| {
         let body = req.body.trim();
         let title = clean_opt(req.title.as_deref(), MAX_LABEL_CHARS);
+        let quote = clean_opt(req.quote.as_deref(), MAX_QUOTE_CHARS);
         may_write(conn, title.as_deref(), body)?;
+        if let Some(quote) = &quote {
+            may_write(conn, None, quote)?;
+        }
         if req.video_timestamp_seconds.is_some_and(|ts| ts < 0) {
             return Err(refuse(
                 ChatErrorCode::InvalidInput,
@@ -784,7 +792,7 @@ pub fn create(conn: &Connection, req: &CreateNoteRequest) -> Result<Note, String
             anchor_label: clean_opt(req.anchor_label.as_deref(), MAX_LABEL_CHARS),
             anchor_subscreen,
             video_timestamp_seconds: req.video_timestamp_seconds,
-            quote: clean_opt(req.quote.as_deref(), MAX_QUOTE_CHARS),
+            quote,
         };
         add(conn, title, body, course_id, source)
     })
@@ -794,7 +802,8 @@ pub fn create(conn: &Connection, req: &CreateNoteRequest) -> Result<Note, String
 /// so that it never counts as an edit made apart from another device's.
 ///
 /// `base` is the `updated_at` of the text the learner started from. When
-/// another text has arrived since, that one is kept as a note of its own.
+/// another text has arrived since, that one is kept as a note of its own, and
+/// a note thrown away since comes back with what the learner typed.
 pub fn update(
     conn: &Connection,
     id: &str,
@@ -806,17 +815,24 @@ pub fn update(
         let body = body.trim_end();
         let title = clean_opt(title, MAX_LABEL_CHARS);
         may_write(conn, title.as_deref(), body.trim())?;
-        let mut note = kept_row(conn, id)?;
-        if note.shelf.trash.is_some() {
+        let mut note = row(conn, id)?.ok_or_else(no_such_note)?;
+        if note.shelf.trash.is_some() && base.is_none() {
             return Err(no_such_note());
         }
         if note.text.title != title || note.text.body != body {
-            if base.is_some_and(|base| base != note.text.updated_at) {
-                put(conn, &merge::split(&note, &note))?;
+            let at = now(conn)?;
+            if base.is_some_and(|base| base != note.text.updated_at) && !note.purged() {
+                let other = merge::split(&note, &note);
+                if row(conn, &other.id)?.is_none() {
+                    put(conn, &other)?;
+                }
+            }
+            if note.shelf.trash.take().is_some() {
+                note.shelf.filed_at = later(conn, &at, &note.shelf.filed_at)?;
             }
             note.versions.bump(&device(conn)?);
             note.text = Text {
-                updated_at: now(conn)?,
+                updated_at: at,
                 title,
                 body: body.to_string(),
             };
@@ -902,23 +918,17 @@ pub fn delete_forever(conn: &Connection, id: Option<&str>) -> Result<i64, String
     transact(conn, |conn| {
         ai_access::no_attempt_in_progress(conn, Surface::CourseNotes).map_err(refused)?;
         let at = now(conn)?;
-        purge_where(conn, "(?1 IS NULL OR id = ?1)", id, |_| Ok(at.clone()))
+        purge_where(conn, "(?1 IS NULL OR id = ?1)", id, Some(&at))
     })
 }
 
 /// Deletes for good the notes that have been in Trash for [`TRASH_DAYS`].
-/// Each device dates this the same way, so they agree without talking.
+/// Dated just after the note was thrown away, so that every device agrees
+/// and a note taken out of Trash elsewhere since then stays.
 pub fn purge_expired(conn: &Connection) -> Result<i64, String> {
     let limit = clock(conn, &format!("-{TRASH_DAYS} days"))?;
     transact(conn, |conn| {
-        purge_where(conn, "trashed_at < ?1", Some(&limit), |trashed_at| {
-            conn.query_row(
-                "SELECT strftime('%Y-%m-%dT%H:%M:%fZ', ?1, ?2)",
-                params![trashed_at, format!("+{TRASH_DAYS} days")],
-                |r| r.get(0),
-            )
-            .map_err(storage(UNSAVED))
-        })
+        purge_where(conn, "trashed_at < ?1", Some(&limit), None)
     })
 }
 
@@ -926,7 +936,7 @@ fn purge_where(
     conn: &Connection,
     filter: &str,
     value: Option<&str>,
-    at: impl Fn(&str) -> Result<String, String>,
+    at: Option<&str>,
 ) -> Result<i64, String> {
     let gone: Vec<Row> = conn
         .prepare(&format!(
@@ -936,9 +946,9 @@ fn purge_where(
         .and_then(|mut stmt| stmt.query_map([value], stored_row)?.collect())
         .map_err(storage("notes could not be read"))?;
     for mut note in gone.iter().cloned() {
-        let trashed_at = note.shelf.trash.as_ref().map(|t| t.at.clone());
-        let at = at(&trashed_at.unwrap_or_default())?;
-        note.purge(later(conn, &at, &note.shelf.filed_at)?);
+        // With no time given, right after the change it follows.
+        let at = later(conn, at.unwrap_or_default(), &note.shelf.filed_at)?;
+        note.purge(at);
         put(conn, &note)?;
     }
     Ok(gone.len() as i64)
@@ -974,6 +984,15 @@ pub fn resolve(conn: &Connection, id: &str, choice: ConflictChoice) -> Result<No
                     &other.body,
                     None,
                 )?;
+                // What the note said before goes to Trash, not the text chosen.
+                let mut rejected = kept_row(conn, id)?;
+                rejected.versions.bump(&device(conn)?);
+                rejected.text = Text {
+                    updated_at: now(conn)?,
+                    title: note.summary.title,
+                    body: note.body,
+                };
+                put(conn, &rejected)?;
                 trash(conn, id)?;
                 Ok(kept)
             }
@@ -1015,7 +1034,7 @@ pub fn apply_sync_rows(conn: &Connection, rows: &[SyncRow]) -> Result<i64, Strin
             .data
             .clone()
             .and_then(|data| serde_json::from_value::<Row>(data).ok())
-            .filter(|note| note.id == sent.row_id)
+            .filter(|note| note.id == sent.row_id && is_anchor_kind(&note.source.anchor_kind))
         else {
             log::warn!("sync: a note from a paired device could not be read");
             continue;

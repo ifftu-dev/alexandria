@@ -76,8 +76,8 @@ function failed(e: unknown) {
 }
 
 let loads = 0
-/** Reads the list again from its start, as far down as the learner had got. */
-async function load() {
+/** Reads the list again from its start, as far down as the learner had got. False when a later read took over or it failed. */
+async function load(): Promise<boolean> {
   const turn = ++loads
   const wanted = list.value.length
   loading.value = true
@@ -91,15 +91,17 @@ async function load() {
       from = page.next_cursor
     } while (from && found.length < wanted)
     const questions = await notebook.questions()
-    if (turn !== loads) return
+    if (turn !== loads) return false
     overview.value = counts
     list.value = found
     cursor.value = from
     due.value = questions.filter(q => Date.parse(q.due_at) <= Date.now()).length
     paused.value = false
     error.value = ''
+    return true
   } catch (e) {
     if (turn === loads) failed(e)
+    return false
   } finally {
     if (turn === loads) loading.value = false
   }
@@ -121,6 +123,9 @@ async function more() {
   }
 }
 
+/** The note just written or taken out of Trash. It stays on show even when the list doesn't reach it. */
+let chosen = ''
+
 /** With both panes in view there is always a note to read, when there is one. */
 async function showFirst() {
   if (!phone.value && !studyPlan.value) await open(list.value[0]?.id ?? null, true)
@@ -128,8 +133,9 @@ async function showFirst() {
 
 watch([filter, order, query], async () => {
   list.value = []
-  await load()
-  if (!list.value.some(note => note.id === selected.value)) await showFirst()
+  const shown = selected.value
+  if (!await load() || selected.value !== shown || shown === chosen) return
+  if (!list.value.some(note => note.id === shown)) await showFirst()
 })
 watch(notes.revision, () => void load())
 watch(studyPlan, (now) => { if (!now && !selected.value) void showFirst() })
@@ -222,6 +228,7 @@ async function attempt(action: () => Promise<void>) {
 }
 
 async function created(note: Note) {
+  chosen = note.id
   dialog.value = null
   query.value = ''
   if (filter.value.kind !== 'all' && !(filter.value.kind === 'course' && filter.value.course_id === note.course_id)) filter.value = { kind: 'all' }
@@ -246,6 +253,7 @@ const trash = (note: Note) => attempt(async () => {
 })
 const restore = (id: string) => attempt(async () => {
   await notes.restore(id)
+  chosen = id
   query.value = ''
   filter.value = { kind: 'all' }
   message.value = { text: t('notes.trashing.restored') }

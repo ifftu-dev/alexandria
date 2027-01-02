@@ -224,6 +224,54 @@ fn trash_keeps_a_note_for_thirty_days() {
 }
 
 #[test]
+fn a_note_taken_out_of_trash_elsewhere_outlives_the_thirty_days() {
+    let (mac, phone) = (db(), db());
+    let id = write(&mac, "keep me").summary.id;
+    trash(&mac, &id).unwrap();
+    exchange(&mac, &phone);
+    for conn in [&mac, &phone] {
+        conn.execute_batch(
+            "UPDATE notes SET trashed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-31 days'),
+                              filed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-31 days');",
+        )
+        .unwrap();
+    }
+    // Restored before the thirty days were up, while the Mac was away.
+    restore(&phone, &id).unwrap();
+    phone
+        .execute_batch(
+            "UPDATE notes SET filed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-10 days');",
+        )
+        .unwrap();
+    assert_eq!(purge_expired(&mac).unwrap(), 1);
+    exchange(&mac, &phone);
+    for conn in [&mac, &phone] {
+        assert_eq!(get(conn, &id).unwrap().body, "keep me");
+    }
+}
+
+#[test]
+fn typing_in_a_note_deleted_elsewhere_brings_it_back() {
+    for forever in [false, true] {
+        let (mac, phone) = (db(), db());
+        let opened = write(&mac, "draft").summary;
+        exchange(&mac, &phone);
+        trash(&phone, &opened.id).unwrap();
+        if forever {
+            delete_forever(&phone, None).unwrap();
+        }
+        exchange(&mac, &phone);
+        let base = Some(opened.updated_at.as_str());
+        update(&mac, &opened.id, None, "still typing", base).unwrap();
+        exchange(&mac, &phone);
+        for conn in [&mac, &phone] {
+            assert_eq!(get(conn, &opened.id).unwrap().body, "still typing");
+            assert_eq!(overview(conn).unwrap().all, 1, "{forever}");
+        }
+    }
+}
+
+#[test]
 fn a_deleted_note_goes_from_every_device() {
     let (mac, phone) = (db(), db());
     let id = write(&mac, "private").summary.id;
@@ -287,6 +335,14 @@ fn edits_on_two_devices_are_both_kept_until_the_learner_chooses() {
         expected.sort();
         for conn in [&mac, &phone] {
             assert_eq!(bodies(conn), expected);
+            // The text not chosen is in Trash, never gone.
+            let thrown = select(conn, "n.trashed_at IS NOT NULL", &[]).unwrap();
+            let thrown: Vec<_> = thrown.iter().map(|n| n.body.as_str()).collect();
+            match choice {
+                ConflictChoice::KeepBoth => assert!(thrown.is_empty()),
+                ConflictChoice::KeepNote => assert_eq!(thrown, ["from the Mac"]),
+                ConflictChoice::KeepOther => assert_eq!(thrown, ["from the phone"]),
+            }
             assert!(select(
                 conn,
                 "n.trashed_at IS NULL AND n.conflict_of IS NOT NULL",
@@ -438,7 +494,10 @@ fn a_note_never_holds_an_assessment_item() {
     let conn = crate::ai_chat::turn::fixtures::db();
     add_bank_item(&conn);
     let note = write(&conn, "Update a prior.");
+    let mut quoted = at_lesson("My own words.");
+    quoted.quote = Some(BANK_ITEM.into());
     for err in [
+        create(&conn, &quoted).unwrap_err(),
         create(&conn, &at_lesson(BANK_ITEM)).unwrap_err(),
         insert(&conn, None, "Q", BANK_ITEM).unwrap_err(),
         update(&conn, &note.summary.id, None, BANK_ITEM, None).unwrap_err(),

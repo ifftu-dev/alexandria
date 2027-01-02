@@ -15,6 +15,7 @@ vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: api 
 vi.mock('@/composables/useGuardian', () => ({ useGuardian: () => ({ guardians: ref([]), loaded: ref(true), refreshLinks: vi.fn() }) }))
 vi.mock('@/composables/useProfiles', () => ({ useProfiles: () => ({ activeProfile: ref(null) }), onProfileReady: vi.fn(), onProfileLocked: vi.fn() }))
 
+const { refusedTexts } = await import('@/composables/useNoteDrafts')
 const { default: LearnerNotebook } = await import('./LearnerNotebook.vue')
 
 const note = (id: string, body: string, extra: Partial<Note> = {}): Note => ({
@@ -50,6 +51,7 @@ async function press(text: string) {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  refusedTexts.clear()
   store = [note('a', 'First'), note('b', 'Second')]
   answers = {
     notes_overview: () => ({ all: store.length, inbox: store.length, trash: 0, courses: [{ course_id: 'c1', title: 'Sorting', count: 0 }] }),
@@ -127,6 +129,43 @@ describe('the notebook', () => {
     await vi.advanceTimersByTimeAsync(600)
     expect(wrapper.get('[role="alert"]').text()).toBe(notesText.errors.assessmentItem)
     expect((wrapper.get('[data-testid="note-source"]').element as HTMLTextAreaElement).value).toBe('A question from the bank')
+  })
+
+  it('still has refused typing after another note was opened', async () => {
+    await open()
+    const save = answers.note_update!
+    answers.note_update = () => { throw 'storage_error: no' }
+    await wrapper.get('[data-testid="note-write"]').trigger('click')
+    await wrapper.get('[data-testid="note-source"]').setValue('Not lost')
+    await wrapper.findAll('[data-testid="note-row"]')[1]!.trigger('click')
+    await flushPromises()
+    answers.note_update = save
+    await wrapper.findAll('[data-testid="note-row"]')[0]!.trigger('click')
+    await flushPromises()
+    expect((wrapper.get('[data-testid="note-source"]').element as HTMLTextAreaElement).value).toBe('Not lost')
+    expect(store[0]!.body).toBe('Not lost')
+  })
+
+  it('leaves the text as typed when the window is returned to', async () => {
+    await open()
+    const save = answers.note_update!
+    answers.note_update = args => save({ ...args, body: String(args.body).trimEnd() as never })
+    await wrapper.get('[data-testid="note-write"]').trigger('click')
+    await wrapper.get('[data-testid="note-source"]').setValue('- one\n')
+    await vi.advanceTimersByTimeAsync(600)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect((wrapper.get('[data-testid="note-source"]').element as HTMLTextAreaElement).value).toBe('- one\n')
+  })
+
+  it('keeps the open note while a search is typed quickly', async () => {
+    const router = await open('/learning/notebook?note=b')
+    const search = wrapper.get('input[type="search"]')
+    await search.setValue('a')
+    await search.setValue('ab')
+    await vi.advanceTimersByTimeAsync(600)
+    await flushPromises()
+    expect(router.currentRoute.value.query.note).toBe('b')
   })
 
   it('starts a note with nothing but its text', async () => {
