@@ -1,4 +1,4 @@
-import type { ActivityGuide, DraftBrief, Chapter, Course, DraftKind, Element, Package, PackageDescription, StudioConnection, StudioDocument, StudioRun } from '@/types'
+import type { ActivityGuide, DraftBrief, Chapter, Course, CourseMatches, DraftKind, Element, LessonMatch, Package, PackageDescription, StudioConnection, StudioDocument, StudioRun } from '@/types'
 import pythonGuide from '../../plugins/builtin/editor-python/studio.json'
 import reviewGuide from '../../plugins/builtin/irl-review/studio.json'
 import { writeWav } from '@/media-studio/sound'
@@ -15,6 +15,27 @@ export const REFUSAL_CODES = [
   'not_an_archive', 'no_manifest', 'manifest_unparseable', 'unsupported_standard',
   'launch_resource_missing', 'launch_resource_remote', 'unsafe_entry_path', 'limit_exceeded',
 ] as const
+
+/** What the first lesson shares with others: `?matches=` none, one, many or failed. */
+function matchesOf(lesson: Element): CourseMatches {
+  const kind = new URLSearchParams(location.search).get('matches')
+  if (kind === 'failed') throw new Error('matches_unavailable')
+  const shared = 'Breadth-first search visits every vertex one step away before any vertex two steps away. A queue keeps the order: the vertex that has waited longest is always the next to leave. '
+  const match = (n: number): LessonMatch => {
+    const ref = { course_id: `course-${n}`, course_title: n ? `Graph search ${n}` : 'Graph search', document: 'cd'.repeat(32), lesson_id: `lesson-${n}` }
+    return {
+      lesson_id: lesson.id, lesson_title: lesson.title, course_id: ref.course_id, course_title: ref.course_title,
+      credit: { kind: 'course', title: 'Searching a graph, step by step', authors: 'Leo Fischer', licence: 'cc-by', use: 'quoted', ref },
+      credited: (lesson.sources ?? []).some(source => source.ref?.course_id === ref.course_id),
+      passages: [{ ours: { before: '', passage: shared, after: 'Mark each vertex as you add it, not as you remove it.' }, theirs: { before: 'Here is the idea in one line. ', passage: shared, after: '' } }],
+      total: n ? 1 : 3, letters: 148 - n,
+    }
+  }
+  const count = kind === 'one' ? 1 : kind === 'many' ? 5 : 0
+  const matches = Array.from({ length: count }, (_, n) => match(n))
+  return { compared: 412, updated_at: Math.floor(Date.now() / 1000) - 600, waiting: kind === 'many' ? 2 : 0,
+    matches: [...matches.filter(m => !m.credited), ...matches.filter(m => m.credited)] }
+}
 
 /**
  * A fake host for the course editor: an instructor's draft course with a text
@@ -162,7 +183,7 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
   }
 
   async function invoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
-    calls.push({ command, args: command === 'package_launch_open' ? { hash: args.hash } : structuredClone(args) })
+    calls.push({ command, args: command === 'package_launch_open' ? { hash: args.hash } : JSON.parse(JSON.stringify(args)) })
     if (cmi5 && command.startsWith('package_preview_')) return cmi5.invoke(command, args)
     switch (command) {
       case 'plugin:dialog|open': return control.nextPath
@@ -326,6 +347,7 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
         if (req.thumbnail_svg !== undefined) course.thumbnail_svg = req.thumbnail_svg || null
         return { ...course }
       }
+      case 'course_matches': return matchesOf(elements[0]!)
       case 'package_import': return importPackage(args.path)
       case 'package_get': return imported.has(String(args.hash)) ? structuredClone(stored) : null
       case 'create_element': {

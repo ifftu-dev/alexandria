@@ -63,6 +63,7 @@ pub mod learner_notebook;
 pub mod learning_records;
 #[cfg(all(test, feature = "live-demo"))]
 mod live_demo;
+pub mod matches;
 pub mod meaning_search;
 pub mod network;
 pub mod notifications;
