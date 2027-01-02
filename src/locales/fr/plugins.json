@@ -114,7 +114,8 @@
       "tryAgain": "Réessayer",
       "updating": "Une nouvelle version de cette activité est en cours de téléchargement. Vous pouvez continuer.",
       "practiceOnly": "Entraînement uniquement : cette activité est en cours de mise à jour, ce résultat ne comptera donc pas encore pour une attestation."
-    }
+    },
+    "practiceLesson": "Exercice. Il ne compte pas pour une attestation."
   },
   "settingsPage": {
     "back": "Toutes les extensions",

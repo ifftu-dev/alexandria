@@ -1,4 +1,6 @@
-import type { Chapter, Course, CourseMatches, DraftKind, Element, LessonMatch, Package, PackageDescription, StudioConnection, StudioDocument, StudioRun } from '@/types'
+import type { ActivityGuide, DraftBrief, Chapter, Course, CourseMatches, DraftKind, Element, LessonMatch, Package, PackageDescription, StudioConnection, StudioDocument, StudioRun } from '@/types'
+import pythonGuide from '../../plugins/builtin/editor-python/studio.json'
+import reviewGuide from '../../plugins/builtin/irl-review/studio.json'
 import { cmi5Backend } from './cmi5Backend'
 import cmi5Description from './package-player/cmi5/description.json'
 import { packageBackend, packageDescriptionOf, type PackageFixtureName } from './packageBackend'
@@ -75,7 +77,38 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
     connection('conn-local', 'Llama on this laptop', 'local', 'http://127.0.0.1:11434/v1'),
     connection('conn-hosted', 'Hosted small model', 'cloud', 'https://api.example.com/v1'),
   ]
+  // The guides the app ships, so the screens are tested on their real shapes.
+  const guides: Record<string, { activities: (ActivityGuide & { example: { content: unknown, right?: unknown, wrong?: unknown } })[] }> = {
+    'editor-python': pythonGuide as never, 'irl-review': reviewGuide as never,
+  }
+  const guideOf = (activity: string) => {
+    const [plugin = '', id] = activity.split('/')
+    return guides[plugin]!.activities.find(item => item.id === id)!
+  }
+  const written = (activity: string) => {
+    const { content, right, wrong } = guideOf(activity).example
+    return JSON.stringify({ title: 'Count the exits', content, right, wrong })
+  }
+  const storeBrief = (args: Record<string, unknown>, brief: DraftBrief) => {
+    const lesson = elements.find(item => item.id === args.elementId)!
+    const chosen = connections.find(item => item.id === args.connectionId)!
+    const id = `draft-${lesson.id}-${brief.step === 'write' ? brief.activity : 'plan'}`
+    const doc: StudioDocument<StudioRun> = { id, revision: 1, value: {
+      id, course_id: course.id, element_id: lesson.id, workflow_name: '', workflow_revision: 0, target_fingerprint: 'f',
+      original_content: lesson.content_inline, context: '{}', status: 'prepared',
+      steps: [{ role: 'draft', connection: chosen.value, effective_prompt: '', output: null }],
+      error: null, created_at: '2027-01-02T00:00:00Z', applied_fingerprint: null,
+      draft: { kind: brief.step === 'write' ? 'activity' : 'activity_plan', reviewed: false, edited: false, brief },
+    } }
+    drafts.set(id, drafts.get(id) ?? doc)
+    return structuredClone(drafts.get(id)!)
+  }
   const REPLIES: Record<DraftKind, string> = {
+    activity: '',
+    activity_plan: JSON.stringify({ suggestions: [
+      { activity: 'editor-python/exercise', tests: 'Write a loop that counts the fire exits.', why: 'The lesson is about doing it, not naming it.' },
+      { activity: 'irl-review/reviewed_work', tests: 'Draw an evacuation plan for your floor.', why: 'Only a person can judge the plan.' },
+    ] }),
     image_description: JSON.stringify({ description: 'A red stop button.' }),
     summary: JSON.stringify({
       summary: 'House rules keep everyone safe on the floor.',
@@ -168,13 +201,19 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
         drafts.set(id, doc)
         return structuredClone(doc)
       }
+      case 'studio_plan_assessment': return storeBrief(args, { step: 'plan', choices: [{ activity: 'editor-python/exercise', name: 'Write Python' }] })
+      case 'studio_prepare_activity': {
+        const activity = String(args.activity)
+        return storeBrief(args, { step: 'write', activity, goal: String(args.goal), guide: guideOf(activity),
+          plugin: { plugin_id: `did:key:fixture#${activity.split('/')[0]}`, min_version: '1.0.0' } })
+      }
       case 'studio_send_draft': return saveDraft(draft(args.runId), (run) => {
         const kind = run.draft?.kind ?? 'summary'
         if (control.draftReply === 'valid') {
-          run.status = 'review'; run.error = null; run.steps[0]!.output = REPLIES[kind]
+          run.status = 'review'; run.error = null; run.steps[0]!.output = run.draft?.brief?.step === 'write' ? written(run.draft.brief.activity) : REPLIES[kind]
         } else {
           run.status = 'failed'; run.steps[0]!.output = null
-          run.error = 'The reply did not match the draft format, so it was discarded. The lesson is unchanged.'
+          run.error = kind === 'activity' ? 'activity_check: The right answer scored 50 out of 100. It must score 100.' : 'The reply did not match the draft format, so it was discarded. The lesson is unchanged.'
         }
       })
       case 'studio_keep_draft': return saveDraft(draft(args.runId), (run) => {
@@ -213,6 +252,13 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
             position: insertPos,
             duration_seconds: null,
           })
+          elements.sort((a, b) => a.position - b.position)
+        } else if (run.draft?.brief?.step === 'write' && element) {
+          keptElementId = `element-activity-${elements.length + 1}`
+          for (const el of elements) if (el.position > element.position) el.position += 1
+          elements.push({ id: keptElementId, chapter_id: element.chapter_id, title: parsed.title, element_type: 'plugin', content_cid: null,
+            content_inline: JSON.stringify(parsed.content), position: element.position + 1, duration_seconds: null,
+            plugin_id: run.draft.brief.plugin.plugin_id, plugin_min_version: run.draft.brief.plugin.min_version, practice: true })
           elements.sort((a, b) => a.position - b.position)
         } else if (kind === 'hint_ladder' && element && element.content_inline && run.draft?.item) {
           const quiz = JSON.parse(element.content_inline) as { questions: { id: string, hints?: string[] }[] }

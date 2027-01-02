@@ -1,0 +1,444 @@
+{
+  "version": 1,
+  "activities": [
+    {
+      "id": "dictation",
+      "name": "Dictation",
+      "evidence": "The learner can hear a sentence and write it correctly.",
+      "use_when": "The lesson teaches a language and its sentences or sounds.",
+      "avoid_when": "The lesson is about another subject, even if it is written in a foreign language.",
+      "checked_by": "grader",
+      "content_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "activity",
+          "items"
+        ],
+        "properties": {
+          "activity": {
+            "type": "string",
+            "enum": [
+              "dictation"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text",
+                "hint_hi"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "hint_hi": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 200
+                }
+              }
+            },
+            "minItems": 2,
+            "maxItems": 8
+          }
+        }
+      },
+      "answer_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 300
+            },
+            "minItems": 0,
+            "maxItems": 8
+          }
+        }
+      },
+      "untouched": {
+        "answers": []
+      },
+      "rules": [
+        "Each `text` is one short sentence from the lesson's language level, read aloud by the learner's device.",
+        "`hint_hi` is the meaning in Hindi. Leave it empty when the lesson does not use Hindi.",
+        "Answers are in the order of the items."
+      ],
+      "example": {
+        "content": {
+          "activity": "dictation",
+          "items": [
+            {
+              "text": "Good morning.",
+              "hint_hi": "सुप्रभात"
+            },
+            {
+              "text": "I drink tea every day.",
+              "hint_hi": ""
+            }
+          ]
+        },
+        "right": {
+          "answers": [
+            "Good morning.",
+            "I drink tea every day."
+          ]
+        },
+        "wrong": {
+          "answers": [
+            "Good evening",
+            "He likes coffee"
+          ]
+        }
+      }
+    },
+    {
+      "id": "reading",
+      "name": "Read and answer",
+      "evidence": "The learner can find information in a short passage.",
+      "use_when": "The lesson teaches a language with a passage, a dialogue or new words in context.",
+      "avoid_when": "The questions would test facts from outside the passage.",
+      "checked_by": "grader",
+      "content_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "activity",
+          "passage",
+          "questions",
+          "grader_private"
+        ],
+        "properties": {
+          "activity": {
+            "type": "string",
+            "enum": [
+              "reading"
+            ]
+          },
+          "passage": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "prompt",
+                "options"
+              ],
+              "properties": {
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "minItems": 2,
+                  "maxItems": 4
+                }
+              }
+            },
+            "minItems": 2,
+            "maxItems": 6
+          },
+          "grader_private": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "answers"
+            ],
+            "properties": {
+              "answers": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3
+                },
+                "minItems": 2,
+                "maxItems": 6
+              }
+            }
+          }
+        }
+      },
+      "answer_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "selected"
+        ],
+        "properties": {
+          "selected": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            "minItems": 0,
+            "maxItems": 6
+          }
+        }
+      },
+      "untouched": {
+        "selected": []
+      },
+      "rules": [
+        "Every answer is stated in the passage.",
+        "`grader_private.answers` gives the number of the right option for each question, counting from 0.",
+        "Vary which option is right."
+      ],
+      "example": {
+        "content": {
+          "activity": "reading",
+          "passage": "My name is Priya. I live in Pune.",
+          "questions": [
+            {
+              "prompt": "Where does Priya live?",
+              "options": [
+                "Delhi",
+                "Pune"
+              ]
+            },
+            {
+              "prompt": "What is her name?",
+              "options": [
+                "Priya",
+                "Asha"
+              ]
+            }
+          ],
+          "grader_private": {
+            "answers": [
+              1,
+              0
+            ]
+          }
+        },
+        "right": {
+          "selected": [
+            1,
+            0
+          ]
+        },
+        "wrong": {
+          "selected": [
+            0,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "builder",
+      "name": "Build the sentence",
+      "evidence": "The learner can put words in the right order.",
+      "use_when": "The lesson teaches word order or sentence patterns in a language.",
+      "avoid_when": "A sentence has several correct orders that cannot all be listed.",
+      "checked_by": "grader",
+      "content_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "activity",
+          "items",
+          "grader_private"
+        ],
+        "properties": {
+          "activity": {
+            "type": "string",
+            "enum": [
+              "builder"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tiles",
+                "hint_hi"
+              ],
+              "properties": {
+                "tiles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "minItems": 3,
+                  "maxItems": 12
+                },
+                "hint_hi": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 200
+                }
+              }
+            },
+            "minItems": 2,
+            "maxItems": 6
+          },
+          "grader_private": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "answer",
+                    "also"
+                  ],
+                  "properties": {
+                    "answer": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "also": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      },
+                      "minItems": 0,
+                      "maxItems": 4
+                    }
+                  }
+                },
+                "minItems": 2,
+                "maxItems": 6
+              }
+            }
+          }
+        }
+      },
+      "answer_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orders"
+        ],
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 11
+              },
+              "minItems": 0,
+              "maxItems": 12
+            },
+            "minItems": 0,
+            "maxItems": 6
+          }
+        }
+      },
+      "untouched": {
+        "orders": []
+      },
+      "rules": [
+        "Shuffle the tiles. Together they make the answer exactly once, including its full stop.",
+        "`also` lists other correct sentences made of the same tiles.",
+        "An answer gives the numbers of the tiles in order, counting from 0."
+      ],
+      "example": {
+        "content": {
+          "activity": "builder",
+          "items": [
+            {
+              "tiles": [
+                "rice.",
+                "I",
+                "eat"
+              ],
+              "hint_hi": ""
+            },
+            {
+              "tiles": [
+                "is",
+                "This",
+                "a book."
+              ],
+              "hint_hi": ""
+            }
+          ],
+          "grader_private": {
+            "items": [
+              {
+                "answer": "I eat rice.",
+                "also": []
+              },
+              {
+                "answer": "This is a book.",
+                "also": []
+              }
+            ]
+          }
+        },
+        "right": {
+          "orders": [
+            [
+              1,
+              2,
+              0
+            ],
+            [
+              1,
+              0,
+              2
+            ]
+          ]
+        },
+        "wrong": {
+          "orders": [
+            [
+              0,
+              2,
+              1
+            ],
+            [
+              2,
+              0,
+              1
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}

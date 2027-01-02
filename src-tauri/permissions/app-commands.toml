@@ -692,6 +692,8 @@ commands.allow = [
   "studio_list_lesson_images",
   "studio_list_runs",
   "studio_list_workflows",
+  "studio_plan_assessment",
+  "studio_prepare_activity",
   "studio_prepare_draft",
   "studio_prepare_run",
   "studio_revoke_assistant",

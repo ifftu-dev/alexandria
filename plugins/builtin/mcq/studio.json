@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "activities": [
+    {
+      "id": "choice",
+      "name": "Choose the answer",
+      "evidence": "The learner can tell a correct statement or decision from a plausible wrong one.",
+      "use_when": "The idea is a distinction, a definition or a judgement that fits in a sentence or two.",
+      "avoid_when": "The lesson teaches a skill the learner should perform, such as writing code.",
+      "checked_by": "grader",
+      "content_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "prompt",
+          "kind",
+          "options",
+          "correct_indices"
+        ],
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "single",
+              "multi"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "minItems": 3,
+            "maxItems": 6
+          },
+          "correct_indices": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5
+            },
+            "minItems": 1,
+            "maxItems": 5
+          }
+        }
+      },
+      "answer_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "selected_indices"
+        ],
+        "properties": {
+          "selected_indices": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5
+            },
+            "minItems": 0,
+            "maxItems": 6
+          }
+        }
+      },
+      "untouched": {
+        "selected_indices": []
+      },
+      "rules": [
+        "Ask about understanding, with a small situation where possible.",
+        "Wrong options are mistakes learners really make. None is a joke or obviously shorter.",
+        "`single` has one correct option. `correct_indices` counts from 0."
+      ],
+      "example": {
+        "content": {
+          "prompt": "Sales rose in the week of a discount. What shows that the discount caused it?",
+          "kind": "single",
+          "options": [
+            "Sales were higher than the week before",
+            "Similar shops without the discount did not see the same rise",
+            "Customers said they liked the discount"
+          ],
+          "correct_indices": [
+            1
+          ]
+        },
+        "right": {
+          "selected_indices": [
+            1
+          ]
+        },
+        "wrong": {
+          "selected_indices": [
+            0
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -2295,6 +2295,8 @@ pub fn run() {
             commands::studio::studio_apply_run,
             commands::studio::studio_undo_run,
             commands::studio::studio_prepare_draft,
+            commands::studio::studio_plan_assessment,
+            commands::studio::studio_prepare_activity,
             commands::studio::studio_send_draft,
             commands::studio::studio_keep_draft,
             commands::studio::studio_discard_draft,

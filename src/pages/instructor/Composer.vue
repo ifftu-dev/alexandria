@@ -82,7 +82,7 @@ const recentDraft = ref<string | null>(null)
 const openDraft = computed(() => drafts.value.find(item => item.value.element_id === selectedElement.value?.id
   && item.id !== draftClosed.value
   && (['prepared', 'failed', 'review'].includes(item.value.status) || item.id === recentDraft.value)) ?? null)
-const unreviewedDrafts = computed(() => drafts.value.filter(item => item.value.status === 'review'))
+const unreviewedDrafts = computed(() => drafts.value.filter(item => item.value.status === 'review' && item.value.draft?.kind !== 'activity_plan'))
 const draftSupported = computed(() =>
   selectedElement.value?.element_type === 'text' || selectedElement.value?.element_type === 'quiz',
 )
