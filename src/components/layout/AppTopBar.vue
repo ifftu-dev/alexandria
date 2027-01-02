@@ -16,7 +16,7 @@ import { useP2P } from '@/composables/useP2P'
 import { useProfiles } from '@/composables/useProfiles'
 import { usePlatform } from '@/composables/usePlatform'
 import { useOmniSearch } from '@/composables/useOmniSearch'
-import { useKeyboardShortcuts, formatCombo } from '@/composables/useKeyboardShortcuts'
+import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
 import { useDiagnostics } from '@/composables/useDiagnostics'
 import { useNotifications } from '@/composables/useNotifications'
 import { useChat } from '@/composables/useChat'
@@ -66,7 +66,7 @@ const { displayName, lockProfile, activeProfile } = useProfiles()
 const { refreshAccountStatus } = useAccountStatus()
 const { isMobilePlatform, isMac, platform } = usePlatform()
 const omniSearch = useOmniSearch()
-const { shortcuts, registerAction } = useKeyboardShortcuts()
+const { activeKeys, registerAction } = useKeyboardShortcuts()
 const shortcutsHelpOpen = ref(false)
 const diagnostics = useDiagnostics()
 const { unread: unreadNotifications } = useNotifications()
@@ -78,6 +78,11 @@ const bellLabel = computed(() =>
 const chat = useChat()
 const { restricted: chatRestricted } = useChatAvailability()
 const chatEntry = useChatEntry()
+
+/** Both ways into the palette, or why it stays shut. */
+const searchTitle = computed(() => omniSearch.blocked.value
+  ? t('omni.paused')
+  : [[t('omni.goTo'), activeKeys('search')], [t('omni.commands'), activeKeys('commands')]].map(pair => pair.join(' ').trim()).join(' · '))
 
 function openOmniSearch() {
   omniSearch.open()
@@ -326,13 +331,15 @@ const ownDot = computed(() => {
         type="button"
         class="topbar-search topbar-search--button"
         :aria-label="$t('nav.topbar.openSearch')"
+        :title="searchTitle"
+        :disabled="omniSearch.blocked.value"
         @click="openOmniSearch"
       >
         <svg class="topbar-search-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
         </svg>
         <span class="topbar-search-placeholder">{{ $t('nav.topbar.searchPlaceholder') }}</span>
-        <kbd class="topbar-search-kbd">{{ shortcuts.search ? formatCombo(shortcuts.search.keys) : '' }}</kbd>
+        <kbd class="topbar-search-kbd">{{ activeKeys('search') }}</kbd>
       </button>
     </div>
 
@@ -399,7 +406,7 @@ const ownDot = computed(() => {
         :aria-pressed="chat.panelOpen.value && !chatRestricted"
         :aria-label="chatRestricted ? t('chat.paused') : t('chat.panel.title')"
         data-testid="topbar-chat"
-        :title="chatRestricted ? t('chat.paused') : `${t('chat.panel.shortcut')} ${shortcuts['toggle-chat'] ? formatCombo(shortcuts['toggle-chat'].keys) : ''}`"
+        :title="chatRestricted ? t('chat.paused') : `${t('chat.panel.shortcut')} ${activeKeys('toggle-chat')}`"
         @click="chat.toggle()"
       >
         <svg class="h-[1.125rem] w-[1.125rem]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
@@ -609,7 +616,7 @@ const ownDot = computed(() => {
             <button class="account-row" :disabled="switching" data-testid="menu-lock-switch" @click="handleSwitchProfile">
               <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></svg>
               <span class="account-label">{{ $t('nav.userMenu.lockSwitchUser') }}</span>
-              <kbd v-if="!isMobilePlatform && shortcuts['switch-profile']" class="account-kbd">{{ formatCombo(shortcuts['switch-profile'].keys) }}</kbd>
+              <kbd v-if="!isMobilePlatform && activeKeys('switch-profile')" class="account-kbd">{{ activeKeys('switch-profile') }}</kbd>
             </button>
           </div>
         </Transition>
@@ -897,7 +904,9 @@ const ownDot = computed(() => {
     box-shadow var(--duration-base);
 }
 
-.topbar-search:hover {
+.topbar-search:disabled { cursor: default; opacity: 0.55; }
+
+.topbar-search:hover:not(:disabled) {
   background: color-mix(in srgb, var(--app-muted) 55%, transparent);
 }
 

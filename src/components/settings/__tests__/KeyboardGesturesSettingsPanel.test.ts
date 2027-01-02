@@ -110,7 +110,7 @@ describe('KeyboardGesturesSettingsPanel', () => {
 
     // Per-row reset restores default
     await wrapper.get('[data-testid="shortcut-reset-search"]').trigger('click')
-    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(shortcuts.search!.keys.key).toBe('p')
 
     wrapper.unmount()
   })
@@ -127,7 +127,7 @@ describe('KeyboardGesturesSettingsPanel', () => {
     await nextTick()
 
     expect(isSuspended.value).toBe(false)
-    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(shortcuts.search!.keys.key).toBe('p')
     expect(wrapper.find('[data-testid="shortcut-recorder-search"]').exists()).toBe(false)
 
     wrapper.unmount()
@@ -149,7 +149,7 @@ describe('KeyboardGesturesSettingsPanel', () => {
     await nextTick()
 
     expect(wrapper.find('[data-testid="shortcut-conflict-alert"]').exists()).toBe(true)
-    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(shortcuts.search!.keys.key).toBe('p')
     expect(shortcuts['toggle-sidebar']!.keys.key).toBe('b')
 
     await wrapper.get('[data-testid="shortcut-conflict-swap"]').trigger('click')
@@ -157,11 +157,11 @@ describe('KeyboardGesturesSettingsPanel', () => {
 
     expect(wrapper.find('[data-testid="shortcut-conflict-alert"]').exists()).toBe(false)
     expect(shortcuts.search!.keys.key).toBe('b')
-    expect(shortcuts['toggle-sidebar']!.keys.key).toBe('f')
+    expect(shortcuts['toggle-sidebar']!.keys.key).toBe('p')
 
     // Reset all restores both
     await wrapper.get('[data-testid="reset-all-shortcuts"]').trigger('click')
-    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(shortcuts.search!.keys.key).toBe('p')
     expect(shortcuts['toggle-sidebar']!.keys.key).toBe('b')
 
     wrapper.unmount()
@@ -223,7 +223,7 @@ describe('KeyboardGesturesSettingsPanel', () => {
     })
     await flushAsync()
 
-    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(shortcuts.search!.keys.key).toBe('p')
     expect(wrapper.get('[data-testid="shortcut-save-error"]').text()).toContain('sqlite busy')
 
     // Enable gestures first, then fail a gesture binding update and confirm select snaps back

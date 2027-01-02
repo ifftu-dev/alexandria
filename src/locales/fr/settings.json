@@ -159,7 +159,7 @@
     "shortcutsModalTitle": "Raccourcis clavier",
     "shortcutsModalHint": "Modifiez l’un de ces raccourcis dans Paramètres → Personnalisation.",
     "shortcutNames": {
-      "search": "Rechercher",
+      "search": "Aller à",
       "toggle-sidebar": "Afficher ou masquer la barre latérale",
       "settings": "Ouvrir les paramètres",
       "nav-back": "Revenir en arrière",
@@ -168,7 +168,10 @@
       "switch-profile": "Changer d’utilisateur",
       "shortcuts-help": "Afficher les raccourcis clavier",
       "toggle-chat": "Ouvrir ou fermer le chat",
-      "next-workspace": "Passer à l’espace suivant"
+      "next-workspace": "Passer à l’espace suivant",
+      "commands": "Commandes",
+      "find": "Rechercher dans cette page",
+      "quick-note": "Note rapide"
     },
     "input": {
       "shortcutsSyncNote": "Synchronisé sur vos appareils pour ce profil.",
@@ -209,7 +212,8 @@
       "saveShortcutError": "Impossible d’enregistrer les raccourcis clavier : {msg}",
       "saveGestureError": "Impossible d’enregistrer les paramètres des gestes tactiles : {msg}",
       "gestureUnavailableError": "Les paramètres des gestes tactiles ne sont pas encore prêts sur cet appareil."
-    }
+    },
+    "shortcutTaken": "Non attribué. {other} utilise ces touches."
   },
   "storage": {
     "title": "Stockage",

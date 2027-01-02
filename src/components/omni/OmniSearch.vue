@@ -1,29 +1,41 @@
 <script setup lang="ts">
 /**
- * The search palette. The field is a combobox: focus stays in it while Up
- * and Down move the highlight it names. With an empty field it shows what is
- * remembered (Recent searches, Jump back in) as grids whose rows have two
- * cells, the text and a remove button; Right Arrow (Left in right-to-left)
- * reaches the remove cell, and Shift+Delete or Shift+Backspace removes the
- * highlighted row. Search results are a listbox.
+ * The palette. Go to finds a place; Commands runs something; typing `>`
+ * first moves from one to the other. The field is a combobox: focus stays in
+ * it while Up and Down move the highlight it names. With an empty field Go to
+ * shows where to continue and what is remembered (Jump back in, Recent
+ * searches) as grids whose remembered rows have two cells, the text and a
+ * remove button; Right Arrow (Left in right-to-left) reaches the remove cell,
+ * and Shift+Delete or Shift+Backspace removes the highlighted row. Search
+ * results and commands are a listbox.
  */
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useModalFocus } from '@/composables/useModalFocus'
+import { anyModalOpen, useModalFocus } from '@/composables/useModalFocus'
 import { useRouter } from 'vue-router'
-import { useOmniSearch, type HistoryCell } from '@/composables/useOmniSearch'
+import { useOmniSearch, type HistoryCell, type PaletteMode, type PaletteOutcome } from '@/composables/useOmniSearch'
 import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
-import { AppButton, MotionList } from '@/components/ui'
+import { AppButton, EmptyState, MotionList } from '@/components/ui'
+import { useAppCommands } from '@/composables/useAppCommands'
 import OmniRowContent from './OmniRowContent.vue'
 import { useChat } from '@/composables/useChat'
 import { useChatAvailability } from '@/composables/useChatAvailability'
+import { usePhoneShell } from '@/composables/usePhoneLayout'
 import { useChatEntry } from '@/composables/useDisplayChoices'
 
 const router = useRouter()
 const { t, locale } = useI18n()
-const { registerAction } = useKeyboardShortcuts()
+const { registerAction, activeKeys } = useKeyboardShortcuts()
 const {
   isOpen,
+  mode,
+  step,
+  offline,
+  blocked,
+  setBlocked,
+  show,
+  back,
+  remembers,
   query,
   loading,
   selectedIndex,
@@ -50,7 +62,13 @@ const {
 const chat = useChat()
 const chatEntry = useChatEntry()
 const { restricted: chatRestricted } = useChatAvailability()
-const showAsk = computed(() => chatEntry.value === 'search' && !chatRestricted.value)
+useAppCommands()
+
+// Neither list opens during an assessment or interview. The backend knows of
+// one in progress on another page, so it is asked again each time.
+watch(chatRestricted, setBlocked, { immediate: true })
+watch(isOpen, opened => { if (opened) void chat.refreshStatus() })
+const showAsk = computed(() => mode.value === 'go' && chatEntry.value === 'search' && !chatRestricted.value)
 
 // The question lands in a new chat's message field, ready to send. The chat
 // loads first, so its stored draft cannot land on top of the question.
@@ -81,27 +99,32 @@ watch(packOffer, value => {
 
 const id = useId()
 
-/** The field is empty and remembered rows are showing. */
-const historyMode = computed(() => !query.value.trim() && visibleItems.value.length > 0)
-
-const showEmptyHint = computed(
-  () => isOpen.value && query.value.trim().length === 0 && visibleItems.value.length === 0,
-)
-
-const showNoResults = computed(
-  () =>
-    isOpen.value &&
-    query.value.trim().length > 0 &&
-    !loading.value &&
-    visibleItems.value.length === 0,
-)
+/** Go to with an empty field: where to continue, and what is remembered. */
+const historyMode = computed(() => mode.value === 'go' && !query.value.trim() && visibleItems.value.length > 0)
+const nothing = computed(() => !loading.value && visibleItems.value.length === 0)
+const phone = usePhoneShell()
+const clearable = computed(() => groupedItems.value.findIndex(group => group.remembered))
+const placeholder = computed(() => {
+  if (step.value) return step.value.placeholder
+  if (mode.value === 'commands') return t('omni.commandPlaceholder')
+  return phone.value ? t('omni.placeholderShort') : t('omni.placeholder')
+})
 
 const sections = computed(() => {
   let index = 0
-  return groupedItems.value.map(group => ({
-    key: group.type,
+  return groupedItems.value.map((group, at) => ({
+    key: `${group.type}-${at}`,
+    label: group.label,
+    remembered: group.remembered,
     rows: group.items.map(item => ({ item, index: index++ })),
   }))
+})
+
+// A command that joins the list late leaves the highlight on the row it was on.
+watch(visibleItems, (rows, before) => {
+  const at = mode.value === 'commands' && selectedIndex.value > 0
+    ? rows.findIndex(row => row.id === before[selectedIndex.value]?.id) : -1
+  if (at > 0) highlight(at)
 })
 
 const rowId = (index: number) => `${id}-row-${index}`
@@ -120,13 +143,15 @@ const activeDescendant = computed(() => {
 
 const status = computed(() => {
   const said = announcement.value
-  if (!said) return ''
+  if (!said) return [t(mode.value === 'go' ? 'omni.goTo' : 'omni.commands'), t('omni.resultCount', visibleItems.value.length)].join(' · ')
   return said.kind === 'removed' ? t('omni.removed', { title: said.title }) : t('omni.cleared')
 })
 
 function onInput(e: Event) {
   const target = e.target as HTMLInputElement
   setQuery(target.value)
+  // `>` changes the list and leaves the field without it.
+  if (target.value !== query.value) target.value = query.value
 }
 
 function keepFocus() {
@@ -134,7 +159,7 @@ function keepFocus() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (!isOpen.value) return
+  if (!isOpen.value || e.isComposing) return
   if (e.key === 'ArrowDown') {
     e.preventDefault()
     navigate(1)
@@ -151,21 +176,53 @@ function onKeydown(e: KeyboardEvent) {
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && e.shiftKey && historyMode.value) {
     e.preventDefault()
     void remove()
+  } else if (e.key === 'Backspace' && !query.value && mode.value === 'commands') {
+    e.preventDefault()
+    onBack()
   } else if (e.key === 'Enter') {
     e.preventDefault()
     if (historyMode.value && activeCell.value === 'remove') {
       void remove()
       return
     }
-    const route = select()
-    if (route) void router.push(route)
+    void follow(select())
   }
 }
 
+/** Does what was chosen, once the palette has closed and given focus back. */
+async function follow(outcome: PaletteOutcome) {
+  if (outcome === null) {
+    keepFocus()
+    void scrollSelectedIntoView()
+    return
+  }
+  await nextTick()
+  const from = router.currentRoute?.value.fullPath
+  if (typeof outcome === 'string') await router.push(outcome)
+  else await outcome()
+  await nextTick()
+  // A new page is read from its heading, unless it placed focus itself.
+  if (router.currentRoute?.value.fullPath === from || document.activeElement?.closest('main, [role="dialog"]')) return
+  const page = document.querySelector('main')
+  const heading = page?.querySelector<HTMLElement>('h1, h2') ?? page
+  if (!heading) return
+  heading.tabIndex = -1
+  heading.focus({ preventScroll: true })
+}
+
 function onClickItem(index: number) {
-  const route = selectAt(index)
-  if (route) void router.push(route)
-  else keepFocus()
+  void follow(selectAt(index))
+}
+
+function onMode(next: PaletteMode) {
+  show(next)
+  keepFocus()
+}
+
+function onBack() {
+  back()
+  keepFocus()
+  void scrollSelectedIntoView()
 }
 
 function onRemove(index: number) {
@@ -183,20 +240,25 @@ function onUndo() {
   keepFocus()
 }
 
-// Search shortcut (default Cmd+F) — dispatched by useKeyboardShortcuts.
-registerAction('search', () => {
-  if (isOpen.value) close()
-  else open()
-})
-// "/" focus-search (no modifier) — also dispatched by useKeyboardShortcuts.
+/** Opens this list, moves to it from the other one, or closes it when it is already showing. */
+function toggle(next: PaletteMode) {
+  if (isOpen.value && mode.value === next && !step.value) close()
+  else if (isOpen.value) onMode(next)
+  // Another dialog keeps the keys to itself.
+  else if (!anyModalOpen()) open(next)
+}
+registerAction('search', () => toggle('go'))
+registerAction('commands', () => toggle('commands'))
+// "/" outside a field.
 registerAction('focus-search', () => {
-  if (!isOpen.value) open()
+  if (!isOpen.value && !anyModalOpen()) open()
 })
 
 async function scrollSelectedIntoView() {
   await nextTick()
   const container = listRef.value
   if (!container) return
+  if (selectedIndex.value === 0) container.scrollTop = 0
   const el = container.querySelector<HTMLElement>('[data-omni-selected="true"]')
   if (el) el.scrollIntoView({ block: 'nearest' })
 }
@@ -217,25 +279,29 @@ watch(isOpen, async (val) => {
   <Teleport to="body">
     <Transition name="motion-fade">
       <div
-        v-if="isOpen"
+        v-if="isOpen && !blocked"
         data-modal-layer
         :style="{ '--modal-depth': layer }"
-        class="omni-backdrop fixed inset-0 flex items-start justify-center bg-black/40 backdrop-blur-sm px-4 pt-[15vh]"
+        class="omni-backdrop fixed inset-0 flex items-start justify-center bg-black/40 backdrop-blur-sm px-4 pt-[10vh]"
         @click.self="close"
       >
         <Transition name="motion-pop" appear>
           <div
             v-if="isOpen"
             ref="dialog"
-            class="omni-dialog card overflow-hidden w-full max-w-[40rem] shadow-lg flex flex-col"
+            class="omni-dialog card overflow-hidden w-full max-w-[40rem] flex flex-col"
             role="dialog"
             aria-modal="true"
-            :aria-label="$t('omni.ariaLabel')"
+            :aria-label="mode === 'go' ? t('omni.goTo') : t('omni.commands')"
           >
-            <!-- Search input -->
-            <div class="flex items-center gap-3 px-4 h-12 flex-shrink-0 border-b border-border">
-              <svg class="w-4 h-4 text-muted-foreground flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            <div class="omni-bar flex items-center gap-3 flex-shrink-0">
+              <button v-if="step" type="button" class="omni-plain pressable" :aria-label="t('omni.backToCommands')" @click="onBack">
+                <svg class="w-5 h-5 rtl:-scale-x-100" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+              <svg v-else class="w-5 h-5 flex-shrink-0 text-muted-foreground" :class="{ 'rtl:-scale-x-100': mode === 'commands' }" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" :d="mode === 'go' ? 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z' : 'M5 6l6 6-6 6m8 0h6'" />
               </svg>
               <input
                 ref="inputRef"
@@ -244,35 +310,53 @@ watch(isOpen, async (val) => {
                 role="combobox"
                 dir="auto"
                 autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
                 aria-autocomplete="list"
                 :aria-haspopup="historyMode ? 'grid' : 'listbox'"
-                :aria-label="$t('omni.ariaLabel')"
+                :aria-label="placeholder"
                 :aria-expanded="visibleItems.length > 0"
                 :aria-controls="popupIds"
                 :aria-activedescendant="activeDescendant"
-                :placeholder="$t('omni.placeholder')"
-                class="field-bare flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground"
+                :placeholder="placeholder"
+                class="omni-field field-bare flex-1 min-w-0 bg-transparent text-foreground placeholder:text-muted-foreground"
                 @input="onInput"
                 @keydown="onKeydown"
               />
-              <span v-if="loading" class="text-xs text-muted-foreground">{{ $t('omni.searching') }}</span>
-              <kbd class="hidden sm:inline-flex items-center gap-0.5 px-1.5 h-5 text-[10px] font-mono text-muted-foreground bg-muted/50 border border-border rounded">
-                esc
-              </kbd>
+              <span v-if="loading" class="text-xs text-muted-foreground max-sm:hidden">{{ $t('omni.searching') }}</span>
+              <button v-if="query" type="button" class="omni-plain pressable" :aria-label="t('omni.clearText')" @mousedown.prevent @click="setQuery(''); keepFocus()">
+                <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                  <path stroke-linecap="round" d="M4 4l8 8M12 4l-8 8" />
+                </svg>
+              </button>
+              <kbd class="omni-key max-sm:hidden">esc</kbd>
               <!-- On a phone the palette fills the screen, so it carries its own way out. -->
               <button type="button" class="omni-cancel pressable sm:hidden text-sm text-primary" @click="close">
                 {{ $t('common.actions.cancel') }}
               </button>
             </div>
 
-            <p v-if="correctedQuery" role="status" class="px-4 pt-3 text-sm text-muted-foreground">
+            <div class="omni-modes flex items-center flex-shrink-0 border-b border-border">
+              <button v-if="step" type="button" @click="onBack">
+                {{ t('omni.commands') }} <span aria-hidden="true">›</span> <span class="text-foreground">{{ step.command.title }}</span>
+              </button>
+              <template v-else>
+                <button v-for="one in (['go', 'commands'] as const)" :key="one" type="button" :aria-pressed="mode === one" @click="onMode(one)">
+                  {{ one === 'go' ? t('omni.goTo') : t('omni.commands') }}
+                  <kbd v-if="activeKeys(one === 'go' ? 'search' : 'commands')" class="omni-key" aria-hidden="true">{{ activeKeys(one === 'go' ? 'search' : 'commands') }}</kbd>
+                </button>
+              </template>
+              <span v-if="offline && mode === 'go'" class="ms-auto text-xs text-muted-foreground">{{ t('omni.offline') }}</span>
+            </div>
+
+            <p v-if="correctedQuery" role="status" class="px-5 pt-3 text-sm text-muted-foreground">
               {{ t('omni.correctedQuery', { query: correctedQuery }) }}
             </p>
 
             <button
               v-if="showAsk"
               type="button"
-              class="omni-ask pressable flex items-center gap-3 px-4 min-h-11 text-start text-sm text-primary border-b border-border hover:bg-muted/50"
+              class="omni-ask pressable flex items-center gap-3 px-5 min-h-11 text-start text-sm text-primary border-b border-border hover:bg-muted/50"
               data-testid="omni-ask"
               @click="askChat"
             >
@@ -283,36 +367,28 @@ watch(isOpen, async (val) => {
             </button>
 
             <div class="omni-body flex flex-col min-h-0">
-              <!-- Empty hint (no query, no recents) -->
-              <div v-if="showEmptyHint" class="px-4 py-8 text-center">
-                <p class="text-sm text-muted-foreground">
-                  {{ $t('omni.emptyHint') }}
-                </p>
-                <p class="mt-2 text-xs text-muted-foreground/70">
-                  {{ $t('omni.tryLabel') }} <span class="font-mono">{{ $t('omni.example1') }}</span>, <span class="font-mono">{{ $t('omni.example2') }}</span>, <span class="font-mono">{{ $t('omni.example3') }}</span>
-                </p>
+              <div v-if="nothing" class="overflow-y-auto px-5 py-6">
+                <EmptyState v-if="!query.trim()" compact illustration="books" :description="t('omni.emptyHint')">
+                  <template #action><AppButton @click="close(); router.push('/learn')">{{ t('omni.do.findCourse') }}</AppButton></template>
+                </EmptyState>
+                <EmptyState
+                  v-else
+                  compact
+                  illustration="search"
+                  :title="mode === 'go' ? t('omni.noResults', { query }) : t('omni.noCommands')"
+                  :description="mode === 'go' && offline ? t('omni.tryOnDevice') : t('omni.tryFewer')"
+                >
+                  <template #action><AppButton @click="setQuery(''); keepFocus()">{{ mode === 'go' ? t('omni.clearText') : t('omni.showAll') }}</AppButton></template>
+                </EmptyState>
               </div>
 
-              <!-- No results -->
-              <div v-else-if="showNoResults" class="px-4 py-8 text-center">
-                <p class="text-sm text-muted-foreground">
-                  {{ $t('omni.noResults', { query }) }}
-                </p>
-              </div>
-
-              <!-- Remembered rows: one grid per group, each row a text cell and a remove cell. -->
-              <div
-                v-else-if="historyMode"
-                ref="listRef"
-                class="omni-list overflow-y-auto py-2"
-              >
-                <section v-for="(section, sectionIndex) in sections" :key="section.key" class="mb-1">
-                  <div class="flex items-center justify-between gap-3 ps-4 pe-2 pt-1">
-                    <p :id="headerId(section.key)" class="py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      {{ $t(`omni.${section.key}`) }}
-                    </p>
+              <!-- Where to continue, and remembered rows: one grid per group, each remembered row a text cell and a remove cell. -->
+              <div v-else-if="historyMode" ref="listRef" class="omni-list overflow-y-auto">
+                <section v-for="(section, sectionIndex) in sections" :key="section.key">
+                  <div class="omni-label">
+                    <p :id="headerId(section.key)">{{ section.label }}</p>
                     <button
-                      v-if="sectionIndex === 0"
+                      v-if="sectionIndex === clearable"
                       type="button"
                       class="omni-clear pressable rounded px-2 text-xs font-medium text-primary hover:bg-muted/60"
                       @mousedown.prevent
@@ -328,16 +404,15 @@ watch(isOpen, async (val) => {
                       :key="item.id"
                       role="row"
                       :data-omni-selected="index === selectedIndex"
-                      class="omni-row w-full flex items-center ps-4 pe-2 cursor-pointer"
-                      :class="index === selectedIndex ? 'bg-primary/10 text-foreground' : 'hover:bg-muted/40 text-foreground'"
+                      class="omni-row w-full flex items-center cursor-pointer"
                       @mousedown.prevent
                       @click="onClickItem(index)"
                       @mousemove="highlight(index)"
                     >
-                      <div :id="cellId(index, 'item')" role="gridcell" class="pressable flex-1 min-w-0 flex items-center gap-3 py-2 *:pointer-events-none">
+                      <div :id="cellId(index, 'item')" role="gridcell" class="pressable flex-1 min-w-0 flex items-center gap-3 *:pointer-events-none">
                         <OmniRowContent :item="item" />
                       </div>
-                      <div :id="cellId(index, 'remove')" role="gridcell" class="flex-shrink-0">
+                      <div v-if="section.remembered" :id="cellId(index, 'remove')" role="gridcell" class="flex-shrink-0">
                         <button
                           type="button"
                           tabindex="-1"
@@ -356,19 +431,17 @@ watch(isOpen, async (val) => {
                 </section>
               </div>
 
-              <!-- Results list -->
+              <!-- Results and commands -->
               <div
                 v-else-if="visibleItems.length > 0"
                 :id="popupId('results')"
                 role="listbox"
-                :aria-label="$t('omni.ariaLabel')"
+                :aria-label="mode === 'go' ? t('omni.goTo') : t('omni.commands')"
                 ref="listRef"
-                class="omni-list overflow-y-auto py-2"
+                class="omni-list overflow-y-auto"
               >
-                <div v-for="section in sections" :key="section.key" role="group" :aria-labelledby="headerId(section.key)" class="mb-1">
-                  <p aria-hidden="true" :id="headerId(section.key)" class="px-4 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    {{ section.key === 'ranked' ? t('omni.ariaLabel') : $t(`omni.${section.key}`) }}
-                  </p>
+                <div v-for="section in sections" :key="section.key" role="group" :aria-labelledby="headerId(section.key)">
+                  <p aria-hidden="true" :id="headerId(section.key)" class="omni-label">{{ section.label }}</p>
                   <!-- A result's children take no pointer: WebKit drops :active when a press lands on a clipped (truncated) child. -->
                   <TransitionGroup name="motion-rise" appear>
                     <button
@@ -380,24 +453,23 @@ watch(isOpen, async (val) => {
                       tabindex="-1"
                       :aria-selected="index === selectedIndex"
                       :data-omni-selected="index === selectedIndex"
-                      class="pressable w-full flex items-center gap-3 px-4 py-2 text-start *:pointer-events-none"
-                      :class="
-                        index === selectedIndex
-                          ? 'bg-primary/10 text-foreground'
-                          : 'hover:bg-muted/40 text-foreground'
-                      "
+                      class="omni-row pressable w-full flex items-center gap-3 text-start *:pointer-events-none"
                       @click="onClickItem(index)"
                       @mousemove="highlight(index)"
                     >
                       <OmniRowContent :item="item" />
                       <span v-if="item.meaning" class="shrink-0 text-end text-xs text-muted-foreground">{{ t('omni.onDevice') }}</span>
+                      <span v-if="item.type === 'command' && item.subtitle" class="shrink-0 truncate text-xs text-muted-foreground">{{ item.subtitle }}</span>
+                      <kbd v-if="item.keys" class="omni-key">{{ item.keys }}</kbd>
+                      <span v-else-if="item.asks" aria-hidden="true" class="shrink-0 text-lg leading-none text-muted-foreground">›</span>
+                      <span v-else-if="index === selectedIndex" aria-hidden="true" class="shrink-0 text-primary max-sm:hidden">↵</span>
                     </button>
                   </TransitionGroup>
                 </div>
               </div>
             </div>
 
-            <section v-if="packOffer" ref="offerRef" class="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3" :aria-label="t('settings.searchPack.title')">
+            <section v-if="packOffer && mode === 'go'" ref="offerRef" class="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3" :aria-label="t('settings.searchPack.title')">
               <p role="status" class="grow basis-52 text-sm text-foreground">
                 <template v-if="packOffer.stage === 'metered'">{{ t('settings.searchPack.metered', { size: offerSize }) }}</template>
                 <template v-else-if="packOffer.stage === 'unknown_cost'">{{ t('settings.searchPack.unknownCost', { size: offerSize }) }}</template>
@@ -424,26 +496,17 @@ watch(isOpen, async (val) => {
             <div role="status" class="sr-only">{{ status }}</div>
 
             <!-- Footer: keyboard hints, where the history lives, the result count -->
-            <div class="omni-footer flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 min-h-9 flex-shrink-0 border-t border-border text-[11px] text-muted-foreground">
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pointer-coarse:hidden">
-                <span class="flex items-center gap-1">
-                  <kbd class="inline-flex items-center px-1 h-4 font-mono text-[10px] bg-muted/50 border border-border rounded">↑</kbd>
-                  <kbd class="inline-flex items-center px-1 h-4 font-mono text-[10px] bg-muted/50 border border-border rounded">↓</kbd>
-                  {{ $t('omni.hintNavigate') }}
-                </span>
-                <span class="flex items-center gap-1">
-                  <kbd class="inline-flex items-center px-1 h-4 font-mono text-[10px] bg-muted/50 border border-border rounded">↵</kbd>
-                  {{ $t('omni.hintSelect') }}
-                </span>
-                <span v-if="historyMode" class="omni-remove-hint flex items-center gap-1">
-                  <kbd class="inline-flex items-center px-1 h-4 font-mono text-[10px] bg-muted/50 border border-border rounded">⇧</kbd>
-                  <kbd class="inline-flex items-center px-1 h-4 font-mono text-[10px] bg-muted/50 border border-border rounded">⌫</kbd>
-                  {{ $t('omni.hintRemove') }}
-                </span>
+            <div class="omni-footer flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-2 flex-shrink-0 border-t border-border text-xs text-muted-foreground" :class="{ 'max-sm:hidden': mode === 'commands' && !query.trim() }">
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1 max-sm:hidden pointer-coarse:hidden">
+                <span class="flex items-center gap-1"><kbd class="omni-key">↑</kbd><kbd class="omni-key">↓</kbd> {{ $t('omni.hintNavigate') }}</span>
+                <span class="flex items-center gap-1"><kbd class="omni-key">↵</kbd> {{ mode === 'go' ? $t('omni.hintOpen') : $t('omni.hintSelect') }}</span>
+                <span v-if="historyMode && remembers(selectedIndex)" class="omni-remove-hint flex items-center gap-1"><kbd class="omni-key">⇧</kbd><kbd class="omni-key">⌫</kbd> {{ $t('omni.hintRemove') }}</span>
+                <span v-if="step || mode === 'commands' && !query" class="flex items-center gap-1"><kbd class="omni-key">⌫</kbd> {{ $t('omni.hintBack') }}</span>
+                <span v-else-if="mode === 'go'" class="flex items-center gap-1"><kbd class="omni-key">&gt;</kbd> {{ $t('omni.hintCommands') }}</span>
               </div>
               <div class="flex items-center gap-x-3 ms-auto">
-                <span v-if="!historyMode && query.trim()">{{ $t('omni.resultCount', visibleItems.length) }}</span>
-                <span class="omni-device">{{ $t('omni.deviceOnly') }}</span>
+                <span v-if="query.trim()">{{ $t('omni.resultCount', visibleItems.length) }}</span>
+                <span v-else-if="mode === 'go'" class="omni-device">{{ $t('omni.deviceOnly') }}</span>
               </div>
             </div>
           </div>
@@ -454,9 +517,37 @@ watch(isOpen, async (val) => {
 </template>
 
 <style scoped>
-.omni-list { max-height: 60vh; }
-.omni-row { min-height: 40px; }
-.omni-clear { min-height: 24px; }
+.omni-dialog { max-height: 80dvh; border-radius: 1rem; box-shadow: 0 24px 72px rgb(0 0 0 / 0.33), 0 3px 12px rgb(0 0 0 / 0.13); }
+.omni-bar { height: 58px; padding-inline: 20px; }
+.omni-field { font-size: 1rem; }
+.omni-plain { display: grid; flex: none; place-items: center; width: 28px; height: 28px; margin-inline: -4px; color: var(--app-muted-foreground); }
+.omni-plain:hover { color: var(--app-foreground); }
+.omni-key {
+  flex: none; padding: 2px 5px;
+  border: 1px solid var(--app-border); border-radius: 5px;
+  background: var(--app-background); color: var(--app-muted-foreground);
+  font: 11px var(--font-mono);
+}
+.omni-modes { gap: 22px; padding-inline: 20px; }
+.omni-modes button {
+  display: flex; align-items: center; gap: 8px; height: 41px;
+  border-bottom: 2px solid transparent;
+  color: var(--app-muted-foreground); font-size: 13px; font-weight: 550;
+}
+.omni-modes button[aria-pressed='true'] { border-color: var(--app-primary); color: var(--app-primary-ink); }
+.omni-list { padding: 0 9px 10px; overscroll-behavior: contain; scroll-padding: 28px; }
+.omni-label {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 11px 5px;
+  color: var(--app-muted-foreground); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
+}
+.omni-row { min-height: 46px; padding: 6px 12px; border-radius: 9px; color: var(--app-foreground); }
+.omni-row[data-omni-selected='true'] {
+  background: color-mix(in srgb, var(--app-primary) 11%, var(--app-card));
+  box-shadow: inset 3px 0 var(--app-primary);
+}
+[dir='rtl'] .omni-row[data-omni-selected='true'] { box-shadow: inset -3px 0 var(--app-primary); }
+.omni-clear { min-height: 24px; margin-block: -4px; letter-spacing: normal; text-transform: none; }
 .omni-undo-button { min-height: 32px; }
 /* The remove control: a 16 px glyph in a target of at least 24 by 24 px, shown on hover and on the highlighted row. */
 .omni-remove {
@@ -472,7 +563,10 @@ watch(isOpen, async (val) => {
 
 /* Touch: the remove control is always there, rows are 44 px tall and the target is 44 by 44 px. */
 @media (pointer: coarse) {
-  .omni-row { min-height: 44px; padding-inline-end: 0; }
+  .omni-row { min-height: 48px; padding-inline-end: 0; }
+  .omni-modes button { height: 44px; }
+  .omni-plain { width: 44px; height: 44px; margin-inline: -12px; }
+  .omni-label:has(button) { padding-block: 0; }
   .omni-remove { width: 44px; height: 44px; opacity: 1; }
   .omni-clear { min-height: 44px; padding-inline: 12px; }
   .omni-undo-button { min-height: 44px; }
@@ -482,12 +576,17 @@ watch(isOpen, async (val) => {
 @media (max-width: 639px) {
   .omni-backdrop { padding: 0; }
   .omni-dialog {
-    max-width: none; height: 100dvh; border: 0; border-radius: 0;
+    max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0;
     padding-top: var(--sat, env(safe-area-inset-top));
     padding-inline: var(--sal, env(safe-area-inset-left)) var(--sar, env(safe-area-inset-right));
   }
   .omni-body { flex: 1 1 auto; }
-  .omni-list { max-height: none; flex: 1 1 auto; }
+  .omni-list { flex: 1 1 auto; padding-bottom: max(20px, var(--sab, env(safe-area-inset-bottom))); }
+  .omni-bar { height: 56px; }
+  .omni-bar, .omni-modes { padding-inline: 15px; }
+  .omni-modes { gap: 18px; }
+  .omni-modes button { height: 44px; font-size: 14px; }
+  .omni-key { display: none; }
   .omni-footer { padding-bottom: max(0.5rem, var(--sab, env(safe-area-inset-bottom))); }
   .omni-cancel { min-height: 44px; padding-inline: 4px; }
 }

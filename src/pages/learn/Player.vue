@@ -18,6 +18,8 @@ import NotesDock from '@/components/notes/NotesDock.vue'
 import type { CaptureSource } from '@/components/notes/NoteCapture.vue'
 import { formatNoteTime, noteSource, useNotes } from '@/composables/useNotes'
 import { usePhoneLayout } from '@/composables/usePhoneLayout'
+import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
+import { COMMAND_ICONS, named, provideCommands } from '@/composables/useCommands'
 import SentinelIntro from '@/components/integrity/SentinelIntro.vue'
 import { useReadingPosition } from '@/composables/useReadingPosition'
 import { useReadingMode } from '@/composables/useReadingMode'
@@ -141,6 +143,12 @@ function openNotes() {
   scanSubscreenHeadings()
   notesOpen.value = true
 }
+
+// Here a quick note is one on this lesson, at the place the learner has reached.
+useKeyboardShortcuts().registerAction('quick-note', openNotes, { when: () => !chatRestricted.value })
+provideCommands(() => [
+  !chatRestricted.value && { id: 'quick-note', group: currentElement.value?.title ?? '', icon: COMMAND_ICONS.note, run: openNotes, ...named('omni.do.noteOnLesson', 'omni.words.note') },
+])
 
 /** The heading the learner is reading under: the last one above the middle of the lesson. */
 function findSectionInView() {

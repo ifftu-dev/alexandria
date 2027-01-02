@@ -8,6 +8,7 @@
  */
 
 import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { isMac } from '@/composables/usePlatform'
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>(),
@@ -119,7 +120,7 @@ describe('shortcutName', () => {
   })
 
   it('uses the translated name when the catalog has one', () => {
-    expect(shortcutName(def('search', 'ignored English label'))).toBe('Search')
+    expect(shortcutName(def('search', 'ignored English label'))).toBe('Go to')
   })
 
   it('falls back to the registry label for an id with no catalog entry', () => {
@@ -168,11 +169,72 @@ describe('punctuation bindings match the physical key', () => {
    */
   it('letter bindings are not pinned to a physical key', () => {
     for (const id of DEFAULT_SHORTCUT_IDS) {
+      // Option changes the letter a Mac reports, so only the key's place is the same.
+      if (DEFAULT_SHORTCUTS_FOR_TEST[id]?.keys.alt) continue
       const def = DEFAULT_SHORTCUTS_FOR_TEST[id]
       if (def && /^[a-z0-9]$/i.test(def.keys.key)) {
         expect(def.keys.code, id).toBeUndefined()
       }
     }
+  })
+})
+
+describe('which shortcut a key press runs', () => {
+  const press = (init: KeyboardEventInit) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ctrlKey: !isMac, metaKey: isMac, ...init })
+    document.dispatchEvent(event)
+    return event
+  }
+  async function listening() {
+    const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
+    const { mount } = await import('@vue/test-utils')
+    const ran: string[] = []
+    const kb = useKeyboardShortcuts()
+    const wrapper = mount({
+      setup() {
+        const { registerAction } = useKeyboardShortcuts()
+        for (const id of ['search', 'commands', 'toggle-sidebar', 'quick-note']) registerAction(id, () => ran.push(id))
+        return () => null
+      },
+    })
+    return { ran, kb, wrapper }
+  }
+
+  it('gives the keys a person chose to their shortcut, and leaves the default without any', async () => {
+    const { ran, kb, wrapper } = await listening()
+    kb.updateShortcut('toggle-sidebar', { mod: true, shift: true, alt: false, key: 'p' }, { onConflict: 'allow' })
+    press({ key: 'P', shiftKey: true })
+    expect(ran).toEqual(['toggle-sidebar'])
+    expect(kb.activeKeys('commands')).toBe('')
+    expect(kb.shadowedBy('commands')?.id).toBe('toggle-sidebar')
+    expect(kb.activeKeys('search')).toMatch(/P$/)
+    await kb.resetAll()
+    expect(kb.activeKeys('commands')).toMatch(/P$/)
+    wrapper.unmount()
+  })
+
+  it('runs once while the keys are held, and never lets the webview print', async () => {
+    const { ran, wrapper } = await listening()
+    expect(press({ key: 'p' }).defaultPrevented).toBe(true)
+    expect(press({ key: 'p', repeat: true }).defaultPrevented).toBe(true)
+    expect(ran).toEqual(['search'])
+    wrapper.unmount()
+  })
+
+  it('reaches a letter by its place on a keyboard that types another script, and Option-N by its key', async () => {
+    const { ran, wrapper } = await listening()
+    press({ key: 'ज', code: 'KeyP' })
+    press({ key: '˜', code: 'KeyN', altKey: true })
+    expect(ran).toEqual(['search', 'quick-note'])
+    wrapper.unmount()
+  })
+
+  it('leaves AltGr and an input method in the middle of a word alone', async () => {
+    const { ran, wrapper } = await listening()
+    press({ key: 'p', modifierAltGraph: true })
+    press({ key: 'p', isComposing: true })
+    expect(ran).toEqual([])
+    wrapper.unmount()
   })
 })
 
@@ -317,7 +379,7 @@ describe('validation, conflict handling, recording suspension, and reset', () =>
     expect(localStorage.getItem('alexandria-keyboard-shortcuts')).toBeNull()
 
     resetShortcutsForProfileLock()
-    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(shortcuts.search!.keys.key).toBe('p')
   })
 
   it('rolls back bindings and surfaces a localized error when shortcut IPC write fails', async () => {
@@ -333,7 +395,7 @@ describe('validation, conflict handling, recording suspension, and reset', () =>
       expect(await result.persisted).toBe(false)
     }
 
-    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(shortcuts.search!.keys.key).toBe('p')
     expect(saveError.value).toContain('disk full')
     clearError()
   })
@@ -347,7 +409,7 @@ describe('validation, conflict handling, recording suspension, and reset', () =>
     const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
     const { shortcuts } = useKeyboardShortcuts()
 
-    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(shortcuts.search!.keys.key).toBe('p')
     expect(localStorage.getItem('alexandria-keyboard-shortcuts')).toBeNull()
   })
 

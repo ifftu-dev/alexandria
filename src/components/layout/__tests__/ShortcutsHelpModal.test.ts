@@ -73,7 +73,7 @@ describe('ShortcutsHelpModal', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('Search')
+    expect(wrapper.text()).toContain('Go to')
     expect(wrapper.find('[data-testid="shortcuts-modal-gestures"]').exists()).toBe(false)
     wrapper.unmount()
   })

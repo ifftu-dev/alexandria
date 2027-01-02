@@ -2469,6 +2469,7 @@ pub fn run() {
             commands::taxonomy::list_subjects,
             commands::taxonomy::list_skills,
             commands::keyword_search::keyword_search,
+            commands::keyword_search::lesson_titles,
             commands::meaning_search::meaning_search,
             commands::meaning_search::claim_search_pack_offer,
             commands::taxonomy::get_skill,

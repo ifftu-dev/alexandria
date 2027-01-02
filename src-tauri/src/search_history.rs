@@ -41,8 +41,8 @@ pub const MAX_QUERY_CHARS: usize = 200;
 /// Rows untouched for this long (90 days) are deleted when the list is read.
 pub const EXPIRY_MS: i64 = 90 * 24 * 60 * 60 * 1000;
 
-/// The kinds of item the palette opens.
-const ITEM_KINDS: [&str; 4] = ["skill", "course", "catalog", "classroom"];
+/// The kinds of item the palette remembers. Notes and people are never kept.
+const ITEM_KINDS: [&str; 6] = ["skill", "course", "catalog", "classroom", "lesson", "page"];
 #[derive(Debug, Error)]
 pub enum SearchHistoryError {
     /// The opened item is malformed. The reason never carries its text.
@@ -88,7 +88,7 @@ pub struct SearchHistory {
 pub struct OpenedItem {
     /// The item's identifier, e.g. `skill:<id>`.
     pub id: String,
-    /// `skill`, `course`, `catalog` or `classroom`.
+    /// One of [`ITEM_KINDS`].
     pub kind: String,
     pub title: String,
     pub subtitle: Option<String>,

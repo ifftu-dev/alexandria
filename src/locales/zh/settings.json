@@ -159,7 +159,7 @@
     "shortcutsModalTitle": "键盘快捷键",
     "shortcutsModalHint": "可在“设置 → 个性化”中重新设置任意快捷键。",
     "shortcutNames": {
-      "search": "搜索",
+      "search": "前往",
       "toggle-sidebar": "显示或隐藏侧边栏",
       "settings": "打开设置",
       "nav-back": "后退",
@@ -168,7 +168,10 @@
       "switch-profile": "切换用户",
       "shortcuts-help": "显示键盘快捷键",
       "toggle-chat": "打开或关闭聊天",
-      "next-workspace": "前往下一个工作区"
+      "next-workspace": "前往下一个工作区",
+      "commands": "命令",
+      "find": "在此页面查找",
+      "quick-note": "快速笔记"
     },
     "input": {
       "shortcutsSyncNote": "会为此配置文件在你的各设备间同步。",
@@ -209,7 +212,8 @@
       "saveShortcutError": "无法保存键盘快捷键：{msg}",
       "saveGestureError": "无法保存触控手势设置：{msg}",
       "gestureUnavailableError": "此设备上的触控手势设置尚未就绪。"
-    }
+    },
+    "shortcutTaken": "未设置。{other} 正在使用这些按键。"
   },
   "storage": {
     "title": "存储",

@@ -27,7 +27,7 @@ vi.mock('vue-router', () => {
     useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   }
 })
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', async original => ({ ...await original<typeof import('vue-i18n')>(), useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@/composables/profileSession', () => ({ getProfileSessionToken: () => 'profile-1' }))
 vi.mock('@/composables/useCourseCompletion', () => ({ useCourseCompletion: () => ({ open: vi.fn() }) }))

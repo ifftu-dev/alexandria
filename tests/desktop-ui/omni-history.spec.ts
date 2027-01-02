@@ -27,7 +27,7 @@ test('Shift+Delete removes the highlighted row, the highlight lands on the next 
   const { field, rows, status } = await openPalette(page)
   await expect(page.getByText('On this device only')).toBeVisible()
   await expect(page.getByText(/⌫\s*remove$/)).toBeVisible()
-  await field.press('ArrowDown')
+  for (let i = 0; i < 3; i++) await field.press('ArrowDown')
   expect(await active(page)).toEqual({ row: 'binary search', cell: 0 })
   await field.press('Shift+Delete')
   await expect(rows).toHaveCount(5)
@@ -40,17 +40,19 @@ test('Shift+Delete removes the highlighted row, the highlight lands on the next 
 test('Shift+Backspace removes the last row and the highlight moves to the previous one', async ({ page }) => {
   const { field, rows, status } = await openPalette(page)
   await field.press('ArrowUp') // wraps to the last row
-  expect(await active(page)).toEqual({ row: 'Graphs 101', cell: 0 })
+  expect(await active(page)).toEqual({ row: 'الگورتھم کی بنیادیں', cell: 0 })
   await field.press('Shift+Backspace')
   await expect(rows).toHaveCount(5)
-  await expect(status).toHaveText('Removed “Graphs 101” from recent searches')
-  expect(await active(page)).toEqual({ row: 'Sorting algorithms', cell: 0 })
+  await expect(status).toHaveText('Removed “الگورتھم کی بنیادیں” from recent searches')
+  expect(await active(page)).toEqual({ row: 'cybersecurity basics', cell: 0 })
   await expect(field).toBeFocused()
   await expect(field).toHaveValue('')
 })
 
 test('Right Arrow reaches the remove cell, where Enter removes; the remove button names its search', async ({ page }) => {
   const { dialog, field, rows } = await openPalette(page)
+  await field.press('ArrowDown')
+  await field.press('ArrowDown')
   await field.press('ArrowRight')
   expect(await active(page)).toEqual({ row: 'graph theory', cell: 1 })
   const remove = dialog.getByRole('button', { name: 'Remove “graph theory” from recent searches' })
@@ -62,7 +64,7 @@ test('Right Arrow reaches the remove cell, where Enter removes; the remove butto
   expect(await active(page)).toEqual({ row: 'binary search', cell: 0 })
   // A mouse press on a row's remove button keeps focus in the field too.
   const target = dialog.getByRole('button', { name: 'Remove “cybersecurity basics” from recent searches' })
-  await rows.nth(1).hover()
+  await rows.nth(3).hover()
   const box = (await target.boundingBox())!
   expect(box.width).toBeGreaterThanOrEqual(24)
   expect(box.height).toBeGreaterThanOrEqual(24)
@@ -106,8 +108,7 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
     test.use({ hasTouch: true, isMobile: true, viewport: { width, height } })
     test('the palette fills the screen with an always-visible 44 by 44 pixel remove button that a tap uses', async ({ page }) => {
       const { dialog, field, rows, status } = await openPalette(page)
-      const box = (await dialog.boundingBox())!
-      expect(box).toEqual({ x: 0, y: 0, width, height })
+      await expect.poll(() => dialog.boundingBox()).toEqual({ x: 0, y: 0, width, height })
       expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
       await expect(page.getByText(/⌫\s*remove$/)).toBeHidden()
       await expect(page.getByText('On this device only')).toBeVisible()
@@ -119,12 +120,12 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
         expect(target.height).toBeGreaterThanOrEqual(44)
         expect((await rows.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44)
       }
-      const target = (await rows.nth(2).getByRole('button').boundingBox())!
+      const target = (await rows.nth(4).getByRole('button').boundingBox())!
       await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2)
       await expect(rows).toHaveCount(5)
       await expect(status).toHaveText('Removed “cybersecurity basics” from recent searches')
       // A tap on the row itself runs its search.
-      const row = (await rows.nth(0).boundingBox())!
+      const row = (await rows.nth(2).boundingBox())!
       await page.touchscreen.tap(row.x + 40, row.y + row.height / 2)
       await expect(field).toHaveValue('graph theory')
       await expect(dialog.getByRole('option', { name: /Sorting algorithms/ })).toBeVisible()
@@ -136,15 +137,17 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
 
 test('in a right-to-left locale the remove button and Clear all sit at the inline end, and Left Arrow reaches the remove cell', async ({ page }) => {
   const { dialog, field, rows } = await openPalette(page, '&locale=ur')
-  const text = (await rows.nth(0).locator('[dir="auto"]').boundingBox())!
-  const remove = (await rows.nth(0).getByRole('button').boundingBox())!
+  const text = (await rows.nth(2).locator('[dir="auto"]').boundingBox())!
+  const remove = (await rows.nth(2).getByRole('button').boundingBox())!
   expect(remove.x + remove.width).toBeLessThanOrEqual(text.x)
   const label = (await dialog.getByText('حالیہ تلاشیں').boundingBox())!
   const clear = (await dialog.getByRole('button', { name: 'سب صاف کریں' }).boundingBox())!
   expect(clear.x + clear.width).toBeLessThanOrEqual(label.x)
   // English text in an Urdu row reads left to right, Urdu text right to left.
-  expect(await rows.nth(0).locator('[dir="auto"]').evaluate(el => getComputedStyle(el).direction)).toBe('ltr')
-  expect(await rows.nth(3).locator('[dir="auto"]').evaluate(el => getComputedStyle(el).direction)).toBe('rtl')
+  expect(await rows.nth(2).locator('[dir="auto"]').evaluate(el => getComputedStyle(el).direction)).toBe('ltr')
+  expect(await rows.nth(5).locator('[dir="auto"]').evaluate(el => getComputedStyle(el).direction)).toBe('rtl')
+  await field.press('ArrowDown')
+  await field.press('ArrowDown')
   await field.press('ArrowLeft')
   expect(await active(page)).toEqual({ row: 'graph theory', cell: 1 })
   await field.press('Enter')

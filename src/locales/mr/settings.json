@@ -159,7 +159,7 @@
     "shortcutsModalTitle": "कीबोर्ड शॉर्टकट",
     "shortcutsModalHint": "यापैकी कोणतेही सेटिंग्ज → वैयक्तिकरण मध्ये पुन्हा नियुक्त करा.",
     "shortcutNames": {
-      "search": "शोधा",
+      "search": "येथे जा",
       "toggle-sidebar": "साइडबार टॉगल करा",
       "settings": "सेटिंग्ज उघडा",
       "nav-back": "मागे जा",
@@ -168,7 +168,10 @@
       "switch-profile": "वापरकर्ता बदला",
       "shortcuts-help": "कीबोर्ड शॉर्टकट दाखवा",
       "toggle-chat": "चॅट उघडा किंवा बंद करा",
-      "next-workspace": "पुढच्या वर्कस्पेसवर जा"
+      "next-workspace": "पुढच्या वर्कस्पेसवर जा",
+      "commands": "कमांड",
+      "find": "या पानावर शोधा",
+      "quick-note": "झटपट नोट"
     },
     "input": {
       "shortcutsSyncNote": "या प्रोफाइलसाठी तुमच्या डिव्हाइसेसवर सिंक केले.",
@@ -209,7 +212,8 @@
       "saveShortcutError": "कीबोर्ड शॉर्टकट जतन करता आले नाहीत: {msg}",
       "saveGestureError": "टच जेश्चर सेटिंग्ज जतन करता आल्या नाहीत: {msg}",
       "gestureUnavailableError": "या डिव्हाइसवर टच जेश्चर सेटिंग्ज अद्याप तयार नाहीत."
-    }
+    },
+    "shortcutTaken": "सेट नाही. या कळा {other} साठी आहेत."
   },
   "storage": {
     "title": "संचयन",

@@ -159,7 +159,7 @@
     "shortcutsModalTitle": "Keyboard shortcuts",
     "shortcutsModalHint": "Rebind any of these in Settings → Personalization.",
     "shortcutNames": {
-      "search": "Search",
+      "search": "Go to",
       "toggle-sidebar": "Toggle sidebar",
       "settings": "Open settings",
       "nav-back": "Navigate back",
@@ -168,7 +168,10 @@
       "switch-profile": "Switch user",
       "shortcuts-help": "Show keyboard shortcuts",
       "toggle-chat": "Open or close chat",
-      "next-workspace": "Go to the next workspace"
+      "next-workspace": "Go to the next workspace",
+      "commands": "Commands",
+      "find": "Find on this page",
+      "quick-note": "Quick note"
     },
     "input": {
       "shortcutsSyncNote": "Synced across your devices for this profile.",
@@ -209,7 +212,8 @@
       "saveShortcutError": "Could not save keyboard shortcuts: {msg}",
       "saveGestureError": "Could not save touch gesture settings: {msg}",
       "gestureUnavailableError": "Touch gesture settings are not ready on this device yet."
-    }
+    },
+    "shortcutTaken": "Not set. {other} uses these keys."
   },
   "storage": {
     "title": "Storage",

@@ -9,6 +9,10 @@ interface ModalEntry {
 
 const modalStack: ModalEntry[] = []
 let previousOverflow = ''
+
+/** Whether a dialog is open anywhere, which keeps the keys to itself. */
+export const anyModalOpen = () => modalStack.length > 0
+
 const focusableSelector = 'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]'
 
 export function useModalFocus(

@@ -311,7 +311,7 @@ describe('useTouchGestures', () => {
     clearSettingsCache()
     await nextTick()
 
-    expect(kb.shortcuts.search!.keys.key).toBe('f')
+    expect(kb.shortcuts.search!.keys.key).toBe('p')
     expect(gestures.enabled.value).toBe(false)
     expect(gestures.bindings['two-finger-swipe-up']).toBe('none')
 
@@ -324,7 +324,7 @@ describe('useTouchGestures', () => {
     await initTouchGesturesFromSettings()
     await nextTick()
 
-    expect(kb.shortcuts.search!.keys.key).toBe('f')
+    expect(kb.shortcuts.search!.keys.key).toBe('p')
     expect(gestures.enabled.value).toBe(false)
     expect(gestures.bindings['two-finger-swipe-up']).toBe('none')
   })

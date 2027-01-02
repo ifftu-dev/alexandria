@@ -5,7 +5,7 @@ for (const [width, height, theme] of [[1280, 800, 'light'], [390, 844, 'dark'], 
     await page.setViewportSize({ width, height })
     await page.goto(`/tests/desktop-ui/?screen=motion-surfaces&theme=${theme}`)
     await page.getByRole('button', { name: 'Open search' }).click()
-    const dialog = page.getByRole('dialog', { name: /search/i })
+    const dialog = page.getByRole('dialog', { name: 'Go to' })
     const input = dialog.getByRole('combobox')
     await input.fill('sort alg')
     const first = dialog.getByRole('option').first()

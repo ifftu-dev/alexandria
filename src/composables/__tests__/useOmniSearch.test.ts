@@ -237,13 +237,13 @@ describe('useOmniSearch', () => {
     const s = (await freshUseOmniSearch())()
     s.setQuery('graph')
     await waitForDebounce()
-    const fallback = [{ id: 'course:c', type: 'course', title: 'Micrographs', route: '/courses/c', subtitle: undefined }]
+    const fallback = [{ id: 'course:c', type: 'course', title: 'Micrographs', route: '/courses/c', subtitle: undefined, cover: { id: 'c', title: 'Micrographs' } }]
     expect(s.loading.value).toBe(false)
     expect(s.visibleItems.value).toEqual(fallback)
     reject(new Error('index unavailable'))
     await vi.waitFor(() => expect(mockInvokedCommands).toContain('decision_search'))
     expect(s.visibleItems.value).toEqual(fallback)
-    expect(s.groupedItems.value.map(group => group.type)).toEqual(['course'])
+    expect(s.groupedItems.value.map(group => group.type)).toEqual(['bestMatches'])
   })
 
   it('applies optional relevance scores to the merged local results', async () => {
@@ -374,31 +374,151 @@ describe('useOmniSearch', () => {
     expect(courses[0]!.title).toBe('Algorithms')
   })
 
-  it('groups results by canonical domain order', async () => {
-    mockResults['list_skills'] = [
-      { id: 's1', name: 'Skill', description: null, subject_id: null, subject_name: null, subject_field_id: null, subject_field_name: null, bloom_level: 'apply', prerequisite_count: 0, dependent_count: 0, created_at: null },
+  it('ranks one list by how well each title matches, whatever the kind', async () => {
+    mockResults.list_skills = [{ id: 's1', name: 'Sorting' }]
+    mockResults.list_courses = [
+      { id: 'c1', title: 'Resorting to proofs' }, { id: 'c2', title: 'Sorting' }, { id: 'c3', title: 'Advanced sorting' },
     ]
-    mockResults['list_courses'] = [
-      { id: 'c1', title: 'Course match', description: null, author_address: 'x', author_name: null, content_cid: null, thumbnail_cid: null, thumbnail_svg: null, tags: null, skill_ids: null, version: 1, status: 'published', published_at: null, on_chain_tx: null, created_at: '', updated_at: '' },
-    ]
-    mockResults['classroom_list'] = [
-      { id: 'cl1', name: 'Classroom match', description: null, icon_emoji: null },
-    ]
-
+    mockResults.classroom_list = [{ id: 'r1', name: 'Tuesday group', description: 'sorting practice' }]
+    mockResults.notes_page = { notes: [{ id: 'n1', heading: 'Sorting quickly', course_title: null }], next_cursor: null }
+    mockResults.search_people = [{ did: 'did:key:z1', username: 'sorting_sam', display_name: 'Sam', bio: null, avatar_cid: null }]
     const s = (await freshUseOmniSearch())()
     s.open()
-    s.setQuery('match')
+    s.setQuery('sorting')
     await waitForDebounce()
+    expect(s.visibleItems.value.map(item => item.id)).toEqual([
+      'skill:s1', 'course:c2', 'note:n1', 'course:c3', 'course:c1', 'classroom:r1', 'person:did:key:z1',
+    ])
+    // The search found a note and a person, so nothing outside the app is asked about it.
+    expect(mockInvokedCommands).not.toContain('decision_search')
+  })
 
-    const groups = s.groupedItems.value
-    const types = groups.map(g => g.type)
-    // Skills must come before courses must come before classrooms
-    const iSkill = types.indexOf('skill')
-    const iCourse = types.indexOf('course')
-    const iClassroom = types.indexOf('classroom')
-    expect(iSkill).toBeGreaterThanOrEqual(0)
-    expect(iSkill).toBeLessThan(iCourse)
-    expect(iCourse).toBeLessThan(iClassroom)
+  it('never remembers opening a note or a person, or what was typed to find them', async () => {
+    mockResults.notes_page = { notes: [{ id: 'n1', heading: 'Private thought', course_title: 'Graphs' }], next_cursor: null }
+    mockResults.search_people = [{ did: 'did:key:z1', username: 'pri', display_name: null, bio: null, avatar_cid: null }]
+    const use = await freshUseOmniSearch()
+    for (const [index, route] of [[0, '/learning/notebook?note=n1'], [1, '/u/did:key:z1']] as const) {
+      const s = use()
+      s.open()
+      s.setQuery('private')
+      await waitForDebounce()
+      expect(s.selectAt(index)).toBe(route)
+    }
+    expect(mockInvokedCommands).not.toContain('search_history_record')
+  })
+
+  it('offers the next lesson to continue, and finds lessons and pages before the search has answered', async () => {
+    mockResults.list_courses = [{ id: 'c1', title: 'Graph search' }]
+    mockResults.list_enrollments = [{ id: 'e1', course_id: 'c1', status: 'active', completed_at: null, last_element_id: 'l1' }]
+    mockResults.list_course_timings = [{ course_id: 'c1', progress: { enrollment_id: 'e1', started: true, completed: false, next_element_id: 'l2', next_element_title: 'Depth first' } }]
+    mockResults.lesson_titles = [{ id: 'l2', title: 'Depth first', course_id: 'c1', course_title: 'Graph search' }]
+    const s = (await freshUseOmniSearch())()
+    s.open()
+    await vi.waitFor(() => expect(s.visibleItems.value[0]).toMatchObject({ title: 'Depth first', subtitle: 'Graph search', route: '/learn/c1?element=l2' }))
+    s.setQuery('dep')
+    expect(s.visibleItems.value.map(item => item.route)).toEqual(['/learn/c1?element=l2'])
+    s.setQuery('goals')
+    expect(s.visibleItems.value.map(item => item.route)).toEqual(['/goals'])
+  })
+
+  it('opens what a remembered page is called now, and drops one this device no longer has', async () => {
+    const row = (id: string) => ({ id, kind: 'page', title: 'Old name', subtitle: null, icon: null, route: '/old', used_at: 1 })
+    mockResults.search_history_list = { searches: [], items: [row('page:guardian-alerts'), row('page:goals')] }
+    const s = (await freshUseOmniSearch())()
+    s.open()
+    await vi.waitFor(() => expect(s.visibleItems.value.map(item => [item.title, item.route])).toEqual([['Goals', '/goals']]))
+  })
+
+  it('keeps rows in place once the highlight has moved, and adds later finds below', async () => {
+    let finish!: (rows: unknown) => void
+    mockResults.list_skills = new Promise(done => { finish = done })
+    const s = (await freshUseOmniSearch())()
+    s.open()
+    s.setQuery('set')
+    const before = s.visibleItems.value.map(item => item.id)
+    expect(before).toContain('page:settings')
+    s.navigate(1)
+    await waitForDebounce()
+    finish([{ id: 'sets', name: 'Set' }])
+    await vi.waitFor(() => expect(s.visibleItems.value.map(item => item.id)).toEqual([...before, 'skill:sets']))
+  })
+
+  it('stays shut while an assessment or interview is open', async () => {
+    const s = (await freshUseOmniSearch())()
+    s.open()
+    s.setBlocked(true)
+    expect(s.isOpen.value).toBe(false)
+    s.open('commands')
+    expect(s.isOpen.value).toBe(false)
+    s.setBlocked(false)
+    s.open('commands')
+    expect(s.mode.value).toBe('commands')
+  })
+
+  describe('commands', () => {
+    async function withCommands(...ids: string[]) {
+      const use = await freshUseOmniSearch()
+      const { provideCommands } = await import('@/composables/useCommands')
+      const run = vi.fn()
+      const setTheme = vi.fn()
+      provideCommands(() => [
+        ...ids.map(id => ({ id, title: id, words: id === 'Settings' ? 'preferences' : '', group: 'App', icon: 'x', run: () => run(id) })),
+        {
+          id: 'theme', title: 'Change theme…', group: 'Settings', icon: 'x',
+          run: { placeholder: 'Filter options', choices: () => ['Light', 'Dark'].map(title => ({ id: title, title, run: () => setTheme(title) })) },
+        },
+      ])
+      return { s: use(), run, setTheme }
+    }
+    const titles = (s: ReturnType<UseOmniSearch>) => s.visibleItems.value.map(row => row.title)
+
+    it('typing > moves to commands, finds one by its other words, and empty Backspace goes back', async () => {
+      const { s, run } = await withCommands('Settings', 'Help')
+      s.open()
+      s.setQuery('> pref')
+      expect([s.mode.value, s.query.value, titles(s)]).toEqual(['commands', 'pref', ['Settings']])
+      const outcome = s.select()
+      expect(s.isOpen.value).toBe(false)
+      ;(outcome as () => void)()
+      expect(run).toHaveBeenCalledWith('Settings')
+      s.open('commands')
+      s.back()
+      expect(s.mode.value).toBe('go')
+    })
+
+    it('asks which in a second step, and goes back to the commands as they were', async () => {
+      const { s, setTheme } = await withCommands('Help', 'Theatre')
+      s.open('commands')
+      s.setQuery('the')
+      s.navigate(1)
+      expect(titles(s)[s.selectedIndex.value]).toBe('Change theme…')
+      expect(s.select()).toBeNull()
+      expect(titles(s)).toEqual(['Light', 'Dark'])
+      s.setQuery('da')
+      expect(titles(s)).toEqual(['Dark'])
+      s.back()
+      expect([s.query.value, s.selectedIndex.value]).toEqual(['the', 1])
+      s.select()
+      s.navigate(1)
+      ;(s.select() as () => void)()
+      expect(setTheme).toHaveBeenCalledWith('Dark')
+    })
+
+    it('leads with the last three used, and sends nothing to the backend', async () => {
+      const { s } = await withCommands('A', 'B', 'C', 'D')
+      for (const id of ['A', 'B', 'C', 'D', 'B']) {
+        s.open('commands')
+        s.selectAt(s.visibleItems.value.findIndex(row => row.id === id))
+      }
+      s.open('commands')
+      expect(s.groupedItems.value[0]).toMatchObject({ type: 'recentlyUsed' })
+      expect(titles(s).slice(0, 4)).toEqual(['B', 'D', 'C', 'A'])
+      invoke.mockClear()
+      s.setQuery('a secret')
+      await waitForDebounce()
+      expect(mockInvokedCommands).not.toContain('search_history_record')
+      expect(mockInvokedCommands).not.toContain('keyword_search')
+    })
   })
 
   it('navigate() wraps around with up/down', async () => {
@@ -494,20 +614,22 @@ describe('useOmniSearch', () => {
 
     it('remove deletes one row, the next kept row fills its group and the highlight stays on the next row', async () => {
       const s = await openWithHistory()
-      s.highlight(2)
+      s.highlight(5)
       await s.remove()
       expect(invoke).toHaveBeenCalledWith('search_history_delete', { id: 'q2' }, expect.anything())
-      expect(titles(s).slice(0, 8)).toEqual(['Search 0', 'Search 1', 'Search 3', 'Search 4', 'Search 5', 'Search 6', 'Search 7', 'Search 8'])
-      expect(s.selectedIndex.value).toBe(2)
+      expect(titles(s).slice(3)).toEqual(['Search 0', 'Search 1', 'Search 3', 'Search 4', 'Search 5', 'Search 6', 'Search 7', 'Search 8'])
+      expect(s.selectedIndex.value).toBe(5)
       expect(s.announcement.value).toEqual({ kind: 'removed', title: 'Search 2' })
-      // The last row: the highlight moves to the previous one.
-      s.highlight(10)
+      s.highlight(2)
       await s.remove()
       expect(invoke).toHaveBeenCalledWith('search_history_delete', { id: 'skill:2' }, expect.anything())
-      expect(titles(s).slice(8)).toEqual(['Skill 0', 'Skill 1', 'Skill 3'])
-      s.highlight(10)
-      await s.remove()
-      expect(titles(s).slice(8)).toEqual(['Skill 0', 'Skill 1'])
+      expect(titles(s).slice(0, 3)).toEqual(['Skill 0', 'Skill 1', 'Skill 3'])
+      // The last row, with none kept to follow it: the highlight moves to the previous one.
+      for (const left of [10, 9]) {
+        s.highlight(10)
+        await s.remove()
+        expect(s.visibleItems.value).toHaveLength(left === 10 ? 11 : 10)
+      }
       expect(s.selectedIndex.value).toBe(9)
     })
 
@@ -558,7 +680,7 @@ describe('useOmniSearch', () => {
     it('removal applies only to remembered rows, never to search results', async () => {
       mockResults.list_skills = [{ id: 's1', name: 'A', description: null, subject_id: null, subject_name: null, subject_field_id: null, subject_field_name: null, bloom_level: 'apply', prerequisite_count: 0, dependent_count: 0, created_at: null }]
       const s = await openWithHistory()
-      s.setQuery('a')
+      s.setQuery('zq')
       await waitForDebounce()
       await s.remove()
       expect(mockInvokedCommands).not.toContain('search_history_delete')

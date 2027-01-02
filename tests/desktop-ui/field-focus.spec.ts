@@ -37,7 +37,7 @@ for (const theme of THEMES) {
 test('the search palette draws no box around its field', async ({ page }) => {
   await openShell(page, '/home', { viewport: { width: 1280, height: 860 } })
   await settled(page)
-  await page.keyboard.press('Control+f')
+  await page.keyboard.press('Control+p')
   const field = page.getByRole('dialog').getByRole('combobox')
   await expect(field).toBeFocused()
   await expect(field).toHaveCSS('box-shadow', 'none')
