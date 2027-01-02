@@ -188,6 +188,7 @@ mod tests {
             completion_policy: None,
             tutor_policy: Default::default(),
             licence: None,
+            fingerprint_hash: None,
             teaching_roster: vec![owner],
         };
         serde_json::to_vec(&sign_course_document(&payload, key).unwrap()).unwrap()

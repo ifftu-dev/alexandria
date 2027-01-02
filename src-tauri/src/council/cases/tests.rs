@@ -81,6 +81,7 @@ fn course(
         completion_policy: None,
         tutor_policy: Default::default(),
         licence: None,
+        fingerprint_hash: None,
         teaching_roster: roster,
     };
     let signed =

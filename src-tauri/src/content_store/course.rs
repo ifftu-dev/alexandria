@@ -119,6 +119,7 @@ pub fn sign_course_document(
         tutor_policy: payload.tutor_policy.clone(),
         teaching_roster: payload.teaching_roster.clone(),
         licence: payload.licence,
+        fingerprint_hash: payload.fingerprint_hash.clone(),
         signature: hex::encode(signature.to_bytes()),
         public_key: hex::encode(public_key.to_bytes()),
     })
@@ -396,6 +397,7 @@ mod tests {
             tutor_policy: alexandria_studio::model::TutorPolicy::default(),
             teaching_roster: vec![],
             licence: None,
+            fingerprint_hash: None,
         }
     }
 

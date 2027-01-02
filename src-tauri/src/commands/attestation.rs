@@ -237,6 +237,7 @@ mod tests {
             tutor_policy: Default::default(),
             teaching_roster: vec![],
             licence: None,
+            fingerprint_hash: None,
         };
         let mut signed = content_course::sign_course_document(&payload, &key).unwrap();
         let json = serde_json::to_string(&signed).unwrap();

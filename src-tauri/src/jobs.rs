@@ -53,7 +53,11 @@ pub(crate) enum ProfileJob {
     /// one small check every three seconds.
     ClassroomSync,
 
-    // Started by something the person does.
+    // Started when a course arrives, or by something the person does.
+    /// Keeps the index of course fingerprints in step with the courses this
+    /// device knows, then ends. Nobody who neither publishes nor receives
+    /// courses starts it.
+    CourseFingerprints,
     /// Writes one chat answer, then ends.
     ChatAnswer,
     /// Collects relay receipts for a renamed username and publishes it, then
