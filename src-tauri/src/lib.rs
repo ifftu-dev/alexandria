@@ -51,6 +51,7 @@ pub mod network_profile;
 pub mod notifications;
 pub mod org_trust;
 pub mod outbound;
+pub mod overlap;
 pub mod p2p;
 pub mod package_serving;
 pub mod packages;

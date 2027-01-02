@@ -10,48 +10,23 @@
 //! Only item prompts and options are compared. Answer keys are never read.
 
 use std::collections::HashSet;
-use std::hash::{Hash, Hasher};
 
 use rusqlite::Connection;
 use serde_json::Value;
 
-/// Shingle width in characters after normalization.
+use crate::overlap::Text;
+
+/// Shingle width in letters and digits.
 const SHINGLE: usize = 5;
 /// Fraction of an item's shingles that must appear in the text.
 const THRESHOLD: f64 = 0.6;
-/// Items shorter than this (normalized) are too generic to compare.
-const MIN_ITEM_CHARS: usize = 30;
+/// Items with fewer letters and digits than this are too generic to compare.
+const MIN_ITEM_LETTERS: usize = 25;
 /// Most items read per check. Banks on one device are far smaller.
 const MAX_ITEMS: i64 = 20_000;
 
-fn normalize(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut space = false;
-    for c in text.chars().flat_map(char::to_lowercase) {
-        if c.is_alphanumeric() {
-            out.push(c);
-            space = false;
-        } else if !space && !out.is_empty() {
-            out.push(' ');
-            space = true;
-        }
-    }
-    out.trim_end().to_string()
-}
-
-fn shingles(normalized: &str) -> HashSet<u64> {
-    let chars: Vec<char> = normalized.chars().collect();
-    if chars.len() < SHINGLE {
-        return HashSet::new();
-    }
-    chars
-        .windows(SHINGLE)
-        .map(|w| {
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            w.hash(&mut hasher);
-            hasher.finish()
-        })
-        .collect()
+fn shingles(text: &Text) -> HashSet<u64> {
+    text.grams(|_| SHINGLE).into_iter().collect()
 }
 
 /// Fraction of `item`'s shingles found in `text`.
@@ -115,14 +90,14 @@ fn hold(texts: &[&str]) {
         return;
     };
     for text in texts {
-        let normalized = normalize(text);
-        if normalized.chars().count() < MIN_ITEM_CHARS {
+        let text = Text::new(&[text]);
+        if text.len() < MIN_ITEM_LETTERS {
             continue;
         }
         if held.len() >= MAX_HELD {
             held.pop_front();
         }
-        held.push_back(shingles(&normalized));
+        held.push_back(shingles(&text));
     }
 }
 
@@ -138,7 +113,7 @@ fn matches_held_item(text: &HashSet<u64>) -> bool {
 /// or an item a hosted attempt showed ([`hold_hosted_item`]). Fails closed:
 /// if the items cannot be read, the text is treated as a match.
 pub fn matches_assessment_item(conn: &Connection, text: &str) -> bool {
-    let text = shingles(&normalize(text));
+    let text = shingles(&Text::new(&[text]));
     if text.is_empty() {
         return false;
     }
@@ -158,11 +133,11 @@ pub fn matches_assessment_item(conn: &Connection, text: &str) -> bool {
         let Some(item) = item_text(&content) else {
             continue;
         };
-        let normalized = normalize(&item);
-        if normalized.chars().count() < MIN_ITEM_CHARS {
+        let item = Text::new(&[item]);
+        if item.len() < MIN_ITEM_LETTERS {
             continue;
         }
-        if containment(&shingles(&normalized), &text) >= THRESHOLD {
+        if containment(&shingles(&item), &text) >= THRESHOLD {
             return true;
         }
     }
