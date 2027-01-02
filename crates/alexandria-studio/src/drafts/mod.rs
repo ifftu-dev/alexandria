@@ -33,6 +33,7 @@ pub use image::{image_description_payload, LessonImage};
 
 mod kinds;
 mod practice;
+mod scenes;
 
 pub(crate) use kinds::same_quiz;
 
@@ -56,8 +57,8 @@ use crate::{Error, Result};
 
 /// Most output tokens a draft request asks for.
 const MAX_OUTPUT_TOKENS: u32 = 2_048;
-/// An activity carries its tests and two sample answers.
-const MAX_ACTIVITY_TOKENS: u32 = 8_192;
+/// An activity carries its tests and two sample answers, a video its scenes.
+const MAX_LONG_TOKENS: u32 = 8_192;
 /// Largest lesson or quiz a draft request reads or writes.
 const MAX_LESSON_BYTES: usize = 128_000;
 // Leave room in the Studio run for its review image and the undo snapshot.
@@ -346,10 +347,9 @@ pub fn begin_send(conn: &Connection, id: &str, expected: i64) -> Result<Sending>
             .to_owned();
         message.image_png = Some(png.to_owned());
     }
-    request.max_output_tokens = if meta.kind == DraftKind::Activity {
-        MAX_ACTIVITY_TOKENS
-    } else {
-        MAX_OUTPUT_TOKENS
+    request.max_output_tokens = match meta.kind {
+        DraftKind::Activity | DraftKind::VideoScenes => MAX_LONG_TOKENS,
+        _ => MAX_OUTPUT_TOKENS,
     };
     request.output_schema = Some(meta.schema()?);
     Ok(Sending {
@@ -548,13 +548,15 @@ pub fn discard(conn: &Connection, id: &str, expected: i64) -> Result<()> {
     Ok(())
 }
 
-/// The author's drafts for a course, newest first.
+/// The author's drafts for a course, newest first. Scenes are reviewed in
+/// their video and not here.
 pub fn list(conn: &Connection, course_id: &str) -> Result<Vec<StudioDocument<StudioRun>>> {
     store::owns_course(conn, course_id)?;
     let mut stmt = conn.prepare(
         "SELECT id FROM studio_documents
           WHERE kind='run' AND json_extract(value,'$.course_id')=?1
             AND json_extract(value,'$.draft') IS NOT NULL
+            AND json_extract(value,'$.draft.kind')<>'video_scenes'
           ORDER BY rowid DESC LIMIT 200",
     )?;
     let ids = stmt
@@ -565,7 +567,8 @@ pub fn list(conn: &Connection, course_id: &str) -> Result<Vec<StudioDocument<Stu
 
 /// The titles of the lessons or quizzes in `course_id` with machine-made text
 /// still waiting for review. Publishing refuses while there are any. A plan
-/// is not text for the course, so it never holds publishing back.
+/// and a video's scenes are not text in the course, so they never hold
+/// publishing back.
 pub fn unreviewed(conn: &Connection, course_id: &str) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(
         "SELECT DISTINCT e.title FROM studio_documents d
@@ -573,7 +576,7 @@ pub fn unreviewed(conn: &Connection, course_id: &str) -> Result<Vec<String>> {
           WHERE d.kind='run' AND json_extract(d.value,'$.course_id')=?1
             AND json_extract(d.value,'$.draft') IS NOT NULL
             AND json_extract(d.value,'$.status')='review'
-            AND json_extract(d.value,'$.draft.kind')<>'activity_plan'
+            AND json_extract(d.value,'$.draft.kind') NOT IN ('activity_plan','video_scenes')
           ORDER BY e.title",
     )?;
     let titles = stmt

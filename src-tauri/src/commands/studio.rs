@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 
 use alexandria_ai::model::Limits;
 use alexandria_learning_contracts::model_tasks::{ModelTask, TaskRequest};
-use alexandria_studio::{model::*, provider, store, Error as StudioError};
+use alexandria_studio::{drafts::Brief, model::*, provider, store, Error as StudioError};
 use tauri::Manager;
 
 use crate::profile::scope::ProfileLease;
@@ -724,21 +724,51 @@ pub async fn studio_prepare_activity(
     })
 }
 
-/// Runs the plugin's own check on a written activity. Any other draft passes.
-async fn verify_activity(run: &StudioRun, reply: &str) -> Result<(), String> {
+/// Stores a request for the scenes of a lesson video, or for one scene that
+/// shows what the author asks.
+#[tauri::command]
+pub async fn studio_prepare_scenes(
+    state: State<'_, AppState>,
+    course_id: String,
+    element_id: String,
+    scene: Option<String>,
+    connection_id: String,
+) -> Result<StudioDocument<StudioRun>, String> {
+    let brief = Brief::Scenes {
+        scene,
+        request: uuid::Uuid::new_v4().to_string(),
+    };
+    with_db(&state, |db| {
+        crate::studio_drafts::prepare_activity(db, &course_id, &element_id, brief, &connection_id)
+    })
+}
+
+/// Checks a draft beyond its shape: an activity with its plugin, and a
+/// video's scenes against the pictures Alexandria draws. Others pass.
+async fn verify_draft(run: &StudioRun, reply: &str) -> Result<(), String> {
     let Some(brief) = run.draft.as_ref().and_then(|meta| meta.brief.clone()) else {
         return Ok(());
     };
+    if matches!(brief, Brief::Scenes { .. }) {
+        return brief.drawable(reply).map_err(|e| e.to_string());
+    }
     let reply = reply.to_owned();
     tauri::async_runtime::spawn_blocking(move || crate::plugins::guides::verify(&brief, &reply))
         .await
         .map_err(|e| e.to_string())?
 }
 
+/// Whether `reply` holds scenes that can be used, with a plain picture where
+/// the model's own does not fit. Never for any other draft.
+fn usable_scenes(run: &StudioRun, reply: &str) -> bool {
+    let brief = run.draft.as_ref().and_then(|meta| meta.brief.as_ref());
+    brief.is_some_and(|b| matches!(b, Brief::Scenes { .. }) && b.validate(reply).is_ok())
+}
+
 /// Sends a prepared (or failed) draft request and records the reply: kept
 /// for review when it is valid, discarded when not. A failed request is
-/// recorded on the draft; refusals before sending are errors. An activity
-/// its plugin refuses is asked for once more, with the reason.
+/// recorded on the draft; refusals before sending are errors. A draft its
+/// check refuses is asked for once more, with the reason.
 #[tauri::command]
 pub async fn studio_send_draft(
     app: tauri::AppHandle,
@@ -777,16 +807,23 @@ pub async fn studio_send_draft(
     };
     let run = &sending.draft.value;
     let mut reply = ask(sending.request.clone()).await;
-    if let Ok(text) = &reply {
-        if let Err(problem) = verify_activity(run, text).await {
-            reply = match alexandria_studio::drafts::second_try(&sending, text, &problem) {
+    if let Ok(first) = &reply {
+        if let Err(problem) = verify_draft(run, first).await {
+            let again = match alexandria_studio::drafts::second_try(&sending, first, &problem) {
                 Ok(request) => ask(request).await,
                 Err(error) => Err(error.to_string()),
             };
-            if let Ok(text) = &reply {
-                if let Err(problem) = verify_activity(run, text).await {
-                    reply = Err(format!("activity_check: {problem}"));
-                }
+            let again = match again {
+                Ok(text) => match verify_draft(run, &text).await {
+                    Err(problem) if !usable_scenes(run, &text) => {
+                        Err(format!("activity_check: {problem}"))
+                    }
+                    _ => Ok(text),
+                },
+                Err(error) => Err(error),
+            };
+            if again.is_ok() || !usable_scenes(run, first) {
+                reply = again;
             }
         }
     }
@@ -811,7 +848,7 @@ pub async fn studio_keep_draft(
 ) -> Result<StudioDocument<StudioRun>, String> {
     bounded(&text, 64_000, "Draft").map_err(|e| e.to_string())?;
     let run = with_db(&state, |db| store::run(db, &run_id))?.value;
-    verify_activity(&run, &text)
+    verify_draft(&run, &text)
         .await
         .map_err(|problem| format!("activity_check: {problem}"))?;
     let terms = review_terms(&run, &text)?;

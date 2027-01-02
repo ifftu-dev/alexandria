@@ -135,9 +135,16 @@ pub fn recordings(plan: &Value) -> Result<Vec<String>> {
 }
 
 /// What AI did in the video this plan makes.
-pub fn credit(project: &VideoProject, voice_model: &str) -> Result<Vec<MadeWith>> {
+pub fn credit(
+    conn: &Connection,
+    project: &VideoProject,
+    voice_model: &str,
+) -> Result<Vec<MadeWith>> {
     let outline = outline(&project.plan)?;
-    let mut made_with = Vec::new();
+    let scenes = project.plan["scenes"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    let mut made_with = credit::of_scenes(conn, &project.element_id, scenes)?;
     let spoken = outline.scenes.iter().any(|scene| scene.recording.is_none());
     if outline.voice.is_some() && spoken {
         made_with.push(MadeWith {
@@ -264,7 +271,8 @@ mod tests {
                  ('quiz', 'ch', 'Quiz', 'quiz', '{}', 2), ('film', 'ch', 'Film', 'video', NULL, 3),
                  ('foreign', 'other', 'Theirs', 'text', 'Words', 0);
              CREATE TABLE video_chapters (id TEXT PRIMARY KEY, element_id TEXT, title TEXT, start_seconds INTEGER, position INTEGER);
-             CREATE TABLE studio_videos (element_id TEXT PRIMARY KEY, revision INTEGER, plan_json TEXT, kept_element_id TEXT, updated_at TEXT);",
+             CREATE TABLE studio_videos (element_id TEXT PRIMARY KEY, revision INTEGER, plan_json TEXT, kept_element_id TEXT, updated_at TEXT);
+             CREATE TABLE studio_documents (kind TEXT, id TEXT, revision INTEGER, value TEXT);",
         )
         .unwrap();
         conn
@@ -312,6 +320,7 @@ mod tests {
         let conn = db();
         save(&conn, "mine", "lesson", 0, &plan(Some("af_heart"), &[None])).unwrap();
         let voice = credit(
+            &conn,
             &load(&conn, "mine", "lesson").unwrap().unwrap(),
             "Kokoro 82M",
         )
@@ -345,7 +354,7 @@ mod tests {
         let conn = db();
         save(&conn, "mine", "film", 0, &plan(None, &[Some("a")])).unwrap();
         let project = load(&conn, "mine", "film").unwrap().unwrap();
-        assert!(credit(&project, "Kokoro 82M").unwrap().is_empty());
+        assert!(credit(&conn, &project, "Kokoro 82M").unwrap().is_empty());
         assert!(
             keep(&conn, "mine", "film", 9, &finished("one", &[])).is_err(),
             "not the plan that was watched"

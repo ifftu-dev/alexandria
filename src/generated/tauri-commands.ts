@@ -696,6 +696,7 @@ export const TAURI_COMMANDS = [
   "studio_prepare_activity",
   "studio_prepare_draft",
   "studio_prepare_run",
+  "studio_prepare_scenes",
   "studio_revoke_assistant",
   "studio_save_connection",
   "studio_save_course",

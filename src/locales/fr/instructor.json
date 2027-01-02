@@ -936,7 +936,24 @@
           }
         }
       },
-      "keepOpen": "Gardez cette fenêtre visible jusqu’à la fin."
+      "keepOpen": "Gardez cette fenêtre visible jusqu’à la fin.",
+      "draft": {
+        "open": "Ébaucher les scènes avec l’IA",
+        "heading": "Ébaucher toute la vidéo",
+        "help": "Un modèle que vous avez configuré prépare les scènes à partir de cette leçon. Elles remplacent celles que vous n’avez pas verrouillées. Vérifiez chacune avant de créer la vidéo.",
+        "scene": "Refaire avec l’IA",
+        "sceneHeading": "Refaire cette scène",
+        "sceneHelp": "La nouvelle scène remplace celle-ci. Vos autres scènes ne changent pas.",
+        "wanted": "Ce que la scène doit montrer",
+        "sendsWanted": "Le texte que vous avez écrit ci-dessus est aussi envoyé.",
+        "working": "Écriture des scènes. Cela peut prendre quelques minutes.",
+        "misfit": "La réponse du modèle ne convenait pas à une vidéo, donc rien n’a changé. Réessayez ou choisissez un autre modèle.",
+        "allLocked": "Toutes les scènes sont verrouillées. Déverrouillez celles que vous voulez refaire.",
+        "placed": "Ébauche de {model}. Vérifiez les mots, les images et les nombres de chaque scène.",
+        "doubts": "Absents de la leçon : {numbers}. Corrigez-les ou confirmez qu’ils sont justes.",
+        "doubtsRight": "Ils sont justes",
+        "checkNumbers": "Vérifiez les nombres des scènes : {scenes}."
+      }
     }
   },
   "package": {
