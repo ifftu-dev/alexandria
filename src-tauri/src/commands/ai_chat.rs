@@ -200,10 +200,10 @@ pub async fn chat_attach_note(
 pub async fn chat_attach_notebook(
     state: State<'_, AppState>,
     thread_id: String,
-    course_id: Option<String>,
+    course_id: String,
 ) -> Result<ChatBinding, String> {
     with_conn(&state, "chat.attach-notebook", move |conn| {
-        ops::attach_notebook(conn, &thread_id, course_id.as_deref()).map_err(|e| e.to_string())
+        ops::attach_notebook(conn, &thread_id, &course_id).map_err(|e| e.to_string())
     })
     .await
 }

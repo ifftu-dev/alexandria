@@ -348,6 +348,18 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "DELETE FROM course_prints;
          UPDATE course_marks_sample SET bits = 0;",
     ),
+    // Notes stand on their own instead of hanging off an enrolment, with an
+    // Inbox, Trash and a search index. See `crate::notes`.
+    (100, "notes", include_str!("notes.sql")),
+    // A kept question carries its answer, the note it came from, and how many
+    // times in a row it was remembered. See `crate::learner_notebook`.
+    (
+        101,
+        "recall_answers",
+        "ALTER TABLE learner_saved_questions ADD COLUMN answer TEXT;
+         ALTER TABLE learner_saved_questions ADD COLUMN note_id TEXT;
+         ALTER TABLE learner_saved_questions ADD COLUMN recall_step INTEGER NOT NULL DEFAULT 0;",
+    ),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

@@ -182,6 +182,7 @@ url = "2"
 # through pdf-extract.
 encoding_rs = "0.8"
 uuid = { version = "1", features = ["v4", "serde"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 unicode-normalization = "0.1"
 chrono = { version = "0.4", features = ["serde"] }
 # Reading a calendar file the learner picks, to mark offered interview times

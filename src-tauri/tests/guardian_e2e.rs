@@ -700,8 +700,8 @@ fn two_adult_privacy_lifecycle_push_pull_queue_retry_pause_resume_and_selective_
                     ('el-after', 'ch-frac', 'POST_RESUME_LESSON', 'text', 3);
              INSERT INTO element_progress (id, enrollment_id, element_id, status, score, time_spent, completed_at, updated_at)
              VALUES ('p-retry', 'en-frac', 'el-retry', 'in_progress', 0.25, 60, NULL, '2026-06-02T09:20:00Z');
-             INSERT INTO course_notes (id, enrollment_id, element_id, preview_text, updated_at)
-             VALUES ('note-priv', 'en-frac', 'el-halves', 'PRIVATE_LESSON_NOTE_991', '2026-06-02T09:25:00Z');
+             INSERT INTO notes (id, source_course_id, element_id, body, heading, versions, filed_at, created_at, updated_at)
+             VALUES ('note-priv', 'c-frac', 'el-halves', 'PRIVATE_LESSON_NOTE_991', '', '{}', '2026', '2026', '2026-06-02T09:25:00Z');
              INSERT INTO family_goals (id, child_key, title, authorship, proposed_by, learner_accepted, guardian_accepted, is_private)
              VALUES ('goal-priv', 'self', 'PRIVATE_PERSONAL_GOAL_992', 'learner_personal', 'learner', 1, 0, 1);
              INSERT INTO learner_saved_questions (id, question_text, lesson_ref)

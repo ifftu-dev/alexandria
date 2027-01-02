@@ -458,15 +458,13 @@ fn write_chapters(
         "DELETE FROM course_elements WHERE chapter_id IN (SELECT id FROM course_chapters WHERE course_id=?1)
            AND id NOT IN (SELECT value FROM json_each(?2))
            AND id NOT IN (SELECT element_id FROM element_progress)
-           AND id NOT IN (SELECT element_id FROM element_submissions)
-           AND id NOT IN (SELECT element_id FROM course_notes WHERE element_id IS NOT NULL)",
+           AND id NOT IN (SELECT element_id FROM element_submissions)",
         params![course_id, keep],
     )
     .map_err(|e| e.to_string())?;
     conn.execute(
         "DELETE FROM course_chapters WHERE course_id=?1
-           AND id NOT IN (SELECT chapter_id FROM course_elements)
-           AND id NOT IN (SELECT chapter_id FROM course_notes WHERE chapter_id IS NOT NULL)",
+           AND id NOT IN (SELECT chapter_id FROM course_elements)",
         [course_id],
     )
     .map_err(|e| e.to_string())?;

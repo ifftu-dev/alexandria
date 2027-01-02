@@ -3656,8 +3656,8 @@ mod tests {
         .unwrap();
         // Private lesson note, private personal goal, and private saved question.
         conn.execute(
-            "INSERT INTO course_notes (id, enrollment_id, element_id, preview_text, updated_at) \
-             VALUES ('note1', 'en1', 'el1', 'SECRET_PRIVATE_NOTE', '2026-06-01T10:30:00Z')",
+            "INSERT INTO notes (id, source_course_id, element_id, body, heading, versions, filed_at, created_at, updated_at) \
+             VALUES ('note1', 'c1', 'el1', 'SECRET_PRIVATE_NOTE', '', '{}', '2026', '2026', '2026-06-01T10:30:00Z')",
             [],
         )
         .unwrap();
@@ -3668,17 +3668,37 @@ mod tests {
             [],
         )
         .unwrap();
-        crate::learner_notebook::save_question(conn, "c1", "el1", "SECRET_SAVED_QUESTION").unwrap();
+        crate::learner_notebook::save_question(
+            conn,
+            &crate::domain::guardian::SaveQuestionRequest {
+                question: "SECRET_SAVED_QUESTION".into(),
+                answer: Some("SECRET_SAVED_ANSWER".into()),
+                course_id: Some("c1".into()),
+                element_id: Some("el1".into()),
+                note_id: None,
+            },
+        )
+        .unwrap();
         let questions = crate::learner_notebook::questions(conn).unwrap();
         assert_eq!(questions[0].lesson_title, "Halves");
         assert_eq!(questions[0].element_id.as_deref(), Some("el1"));
-        crate::learner_notebook::review_question(conn, &questions[0].id, false).unwrap();
+        crate::learner_notebook::review_question(
+            conn,
+            &questions[0].id,
+            crate::domain::guardian::RecallRating::GotIt,
+        )
+        .unwrap();
         assert_eq!(crate::learner_notebook::questions(conn).unwrap().len(), 1);
 
         let payload = build_recipient_payload(conn, "link-a").expect("build sanitized payload");
         let wire_json = serde_json::to_string(&payload).unwrap();
 
-        crate::learner_notebook::review_question(conn, &questions[0].id, true).unwrap();
+        crate::learner_notebook::review_question(
+            conn,
+            &questions[0].id,
+            crate::domain::guardian::RecallRating::Retire,
+        )
+        .unwrap();
         assert!(crate::learner_notebook::questions(conn).unwrap().is_empty());
 
         for secret in [
@@ -3687,6 +3707,7 @@ mod tests {
             "SECRET_DETAIL",
             "SECRET_PRIVATE_SUB",
             "SECRET_PRIVATE_NOTE",
+            "SECRET_SAVED_ANSWER",
             "SECRET_PERSONAL_GOAL",
             "SECRET_SAVED_QUESTION",
             "answers_json",

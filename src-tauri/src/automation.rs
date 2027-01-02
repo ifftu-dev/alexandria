@@ -1203,9 +1203,7 @@ fn run_scheduled_check_at(
     // `irl_review::pending_queue` opens its own read transaction.
     let counts = ScheduledDomainCounts {
         due_revision_cards: if needs_revision {
-            learner_notebook::questions(conn)
-                .ok()
-                .and_then(|q| u32::try_from(q.len()).ok())
+            learner_notebook::due_count(conn).ok()
         } else {
             None
         },

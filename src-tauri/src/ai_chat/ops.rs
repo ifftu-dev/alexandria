@@ -209,48 +209,39 @@ pub(crate) fn attach_note(
     note_id: &str,
 ) -> Result<ChatBinding, OpError> {
     gate(conn, Surface::ChatState)?;
-    let note = crate::course_notes::get_opt(conn, note_id)
+    let note = crate::notes::get_opt(conn, note_id)
         .map_err(OpError::Note)?
         .ok_or(OpError::NoteGone)?;
-    let label = note
-        .title
-        .clone()
-        .filter(|t| !t.trim().is_empty())
-        .or_else(|| note.element_title.clone())
-        .unwrap_or_else(|| "Note".to_string());
+    let note = note.summary;
     store::add_note_binding(
         conn,
         &uuid::Uuid::new_v4().to_string(),
         thread_id,
-        &note.course_id,
+        note.source_course_id.as_deref().unwrap_or_default(),
         &note.id,
-        &label,
+        &note.heading,
         &now(),
     )
     .map_err(OpError::from)
 }
 
+/// Attaches the notes of one course. There is no way to attach them all at
+/// once: what goes to a model is chosen, not swept up.
 pub(crate) fn attach_notebook(
     conn: &Connection,
     thread_id: &str,
-    course_id: Option<&str>,
+    course_id: &str,
 ) -> Result<ChatBinding, OpError> {
     gate(conn, Surface::ChatState)?;
-    let scope = course_id.map(str::trim).filter(|s| !s.is_empty());
-    let (course_key, label) = match scope {
-        Some(cid) => {
-            let title = crate::course_notes::course_title(conn, cid)
-                .map_err(OpError::Note)?
-                .ok_or(OpError::CourseGone)?;
-            (cid.to_string(), format!("Notebook · {title}"))
-        }
-        None => (String::new(), "My Notebook".to_string()),
-    };
+    let title = crate::notes::course_title(conn, course_id)
+        .map_err(OpError::Note)?
+        .ok_or(OpError::CourseGone)?;
+    let label = format!("Notebook · {title}");
     store::add_notebook_binding(
         conn,
         &uuid::Uuid::new_v4().to_string(),
         thread_id,
-        &course_key,
+        course_id,
         &label,
         &now(),
     )
@@ -550,7 +541,7 @@ mod tests {
             (
                 "chat_attach_notebook",
                 false,
-                Box::new(|| attach_notebook(conn, "t", None).map(drop)),
+                Box::new(|| attach_notebook(conn, "t", "course").map(drop)),
             ),
             (
                 "chat_detach",
@@ -655,7 +646,7 @@ mod tests {
             (
                 "chat_save_course_note",
                 false,
-                Box::new(|| crate::course_notes::save_from_chat(conn, "artifact").map(drop)),
+                Box::new(|| crate::notes::save_from_chat(conn, "artifact").map(drop)),
             ),
             (
                 "chat_allow_action",

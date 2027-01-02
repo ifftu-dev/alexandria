@@ -255,9 +255,32 @@ pub struct LocalNotebook {
 pub struct SavedRecallQuestion {
     pub id: String,
     pub question_text: String,
+    pub answer: Option<String>,
+    /// The note it came from.
+    pub note_id: Option<String>,
     pub course_id: Option<String>,
     pub element_id: Option<String>,
+    /// The lesson or note it is about.
     pub lesson_title: String,
+    pub due_at: String,
+}
+
+/// A question to keep, about a note or a lesson.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SaveQuestionRequest {
+    pub question: String,
+    pub answer: Option<String>,
+    pub note_id: Option<String>,
+    pub course_id: Option<String>,
+    pub element_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecallRating {
+    Again,
+    GotIt,
+    Retire,
 }
 
 #[derive(Debug, Serialize)]

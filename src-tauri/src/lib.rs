@@ -14,7 +14,6 @@ pub mod command_gate;
 pub mod commands;
 pub mod content_store;
 pub mod council;
-pub mod course_notes;
 pub mod course_staff;
 pub mod course_timing;
 pub mod credentials;
@@ -48,6 +47,7 @@ pub mod model_packs;
 mod model_payload_tests;
 pub mod net;
 pub mod network_profile;
+pub mod notes;
 pub mod notifications;
 pub mod org_trust;
 pub mod outbound;
@@ -2258,12 +2258,21 @@ pub fn run() {
             commands::ai_signin::ai_signin_code_finish,
             commands::ai_signin::ai_disconnect,
             commands::ai_signin::ai_open_provider_page,
-            commands::course_notes::chat_save_course_note,
-            commands::course_notes::course_notes_list,
-            commands::course_notes::course_notes_list_all,
-            commands::course_notes::course_note_create,
-            commands::course_notes::course_note_update,
-            commands::course_notes::course_note_delete,
+            commands::notes::chat_note_to_notebook,
+            commands::notes::notes_page,
+            commands::notes::notes_overview,
+            commands::notes::notes_for_course,
+            commands::notes::notes_export,
+            commands::notes::notes_empty_trash,
+            commands::notes::note_get,
+            commands::notes::note_create,
+            commands::notes::note_update,
+            commands::notes::note_file,
+            commands::notes::note_pin,
+            commands::notes::note_trash,
+            commands::notes::note_restore,
+            commands::notes::note_delete_forever,
+            commands::notes::note_resolve,
             commands::ai_chat::chat_delete_artifact,
             commands::ai_chat::chat_list_artifacts,
             commands::ai_chat::chat_request_guardian_approval,

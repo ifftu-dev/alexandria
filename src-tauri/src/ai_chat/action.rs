@@ -86,7 +86,7 @@ pub fn allow(
             text,
             ..
         } => {
-            crate::course_notes::insert(&tx, course_id, element_id, &item.title, text)?;
+            crate::notes::insert(&tx, Some((course_id, element_id)), &item.title, text)?;
             store::mark_added(&tx, artifact_id, now).map_err(|e| e.to_string())?
         }
         Body::Enroll { course_id, .. } => {
@@ -301,21 +301,17 @@ mod tests {
             text: "Bayes: update a prior with evidence.".into(),
         };
         propose(&db, "n", "Bayes rule", &body);
-        let err = allow(&db, "n", None, NOW).err().unwrap();
-        assert!(err.starts_with("not_enrolled"), "{err}");
-        assert_eq!(status(&db, "n"), "proposed");
-
         db.conn()
             .execute_batch("INSERT INTO enrollments(id, course_id) VALUES ('en', 'course');")
             .unwrap();
         assert_eq!(allow(&db, "n", None, NOW).unwrap().artifact.status, "added");
         propose(&db, "n2", "Bayes rule", &body);
         allow(&db, "n2", None, NOW).unwrap();
-        let notes = crate::course_notes::list(db.conn(), "course").unwrap();
+        let notes = crate::notes::for_course(db.conn(), "course").unwrap();
         assert_eq!(notes.len(), 1, "the same note is kept once");
-        assert_eq!(notes[0].element_id.as_deref(), Some("lesson"));
-        assert_eq!(notes[0].origin.as_deref(), Some("chat"));
-        assert_eq!(notes[0].title.as_deref(), Some("Bayes rule"));
+        assert_eq!(notes[0].summary.element_id.as_deref(), Some("lesson"));
+        assert_eq!(notes[0].summary.origin.as_deref(), Some("chat"));
+        assert_eq!(notes[0].summary.title.as_deref(), Some("Bayes rule"));
     }
 
     #[test]

@@ -488,6 +488,7 @@ dependencies = [
  "x-wing",
  "x11rb",
  "zeroize",
+ "zip 9.7.3",
 ]
 
 [[package]]
