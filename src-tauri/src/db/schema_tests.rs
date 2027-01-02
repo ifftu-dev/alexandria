@@ -774,6 +774,7 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (95, "council_cases".into()),
             (96, "application_guardian_approval".into()),
             (97, "course_credit".into()),
+            (98, "course_overlap".into()),
         ]
     );
     let applied_at: String = db

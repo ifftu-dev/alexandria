@@ -92,6 +92,11 @@ pub struct CourseDocumentPayload {
     /// published before licences existed has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub licence: Option<Licence>,
+    /// BLAKE3 hash of the course's text fingerprint, by which other devices
+    /// find passages it shares with other courses. Published courses name
+    /// one when they have written lessons. See `crate::overlap::course`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint_hash: Option<String>,
 }
 
 fn default_kind() -> String {
@@ -192,6 +197,8 @@ pub struct SignedCourseDocument {
     pub teaching_roster: Vec<TeachingRosterMember>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub licence: Option<Licence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint_hash: Option<String>,
 
     // -- Cryptographic fields --
     /// Ed25519 signature over the payload JSON (hex-encoded, 128 chars).
@@ -222,6 +229,7 @@ impl SignedCourseDocument {
             tutor_policy: self.tutor_policy.clone(),
             teaching_roster: self.teaching_roster.clone(),
             licence: self.licence,
+            fingerprint_hash: self.fingerprint_hash.clone(),
         }
     }
 }

@@ -12,6 +12,7 @@
 
 mod entry;
 mod evidence;
+pub(crate) use evidence::paragraphs;
 mod state;
 mod view;
 

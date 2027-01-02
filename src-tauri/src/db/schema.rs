@@ -337,6 +337,9 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
          ALTER TABLE course_elements ADD COLUMN sources_json TEXT
              CHECK (sources_json IS NULL OR json_valid(sources_json));",
     ),
+    // Fingerprints of published courses, and the sampled index that finds
+    // courses sharing text. See `crate::overlap::index`.
+    (98, "course_overlap", include_str!("course_overlap.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

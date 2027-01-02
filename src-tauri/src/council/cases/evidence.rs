@@ -93,7 +93,7 @@ const BLOCKS: [&str; 24] = [
 
 /// A lesson's text, one entry for each block a reader sees. Every device gets
 /// the same list, so a paragraph can be cited by its place in it.
-fn paragraphs(html: &str) -> Vec<String> {
+pub(crate) fn paragraphs(html: &str) -> Vec<String> {
     fn walk(node: &NodeRef<'_>, current: &mut String, out: &mut Vec<String>) {
         for child in node.children_it(false) {
             if child.is_text() {

@@ -532,6 +532,9 @@ async fn prepare_course_document(
         }
     }
 
+    if publish {
+        crate::overlap::job::start(&state).await;
+    }
     Ok(prepared.result)
 }
 
@@ -768,6 +771,7 @@ pub(crate) async fn prepare_course_document_core(
                     tutor_policy,
                     teaching_roster,
                     licence: course.licence,
+                    fingerprint_hash: None,
                 },
                 inline_lessons,
                 lesson_plugin_ids,
@@ -858,6 +862,12 @@ pub(crate) async fn prepare_course_document_core(
                 .map_err(|error| format!("package {hash}: {error}"))?;
         }
     }
+    let fingerprint = if publish {
+        publish_fingerprint(node, &payload).await?
+    } else {
+        None
+    };
+    payload.fingerprint_hash = fingerprint.as_ref().map(|added| added.hash.clone());
     if !profile_unchanged() {
         return Err("profile changed during publication".into());
     }
@@ -956,7 +966,13 @@ pub(crate) async fn prepare_course_document_core(
                 content_size,
                 false, // auto_unpin = false: authored content is never evicted
             )?;
-            for config in &config_pins {
+            db.conn()
+                .execute(
+                    "UPDATE courses SET fingerprint_cid = ?2 WHERE id = ?1",
+                    params![update_course_id, payload.fingerprint_hash],
+                )
+                .map_err(|e| e.to_string())?;
+            for config in config_pins.iter().chain(&fingerprint) {
                 crate::content_store::storage::upsert_pin(
                     db.conn(),
                     &config.hash,
@@ -1024,12 +1040,36 @@ pub(crate) async fn prepare_course_document_core(
             public_lesson_hashes.push(config_cid.clone());
         }
     }
+    public_lesson_hashes.extend(signed.fingerprint_hash.clone());
     Ok(PreparedCourse {
         public_lesson_hashes,
         result,
         announcement,
         version,
     })
+}
+
+/// Stores the fingerprint of the course's written lessons beside them.
+async fn publish_fingerprint(
+    node: &ContentNode,
+    payload: &CourseDocumentPayload,
+) -> Result<Option<crate::content_store::content::AddResult>, String> {
+    let mut lessons = Vec::new();
+    for element in payload.chapters.iter().flat_map(|c| &c.elements) {
+        let (true, Some(hash)) = (element.element_type == "text", &element.content_hash) else {
+            continue;
+        };
+        if let Some(text) = crate::overlap::job::stored_lesson(node, hash).await {
+            lessons.push((element.id.clone(), text));
+        }
+    }
+    let Some(fingerprint) = crate::overlap::job::fingerprint_of(lessons).await else {
+        return Ok(None);
+    };
+    crate::content_store::content::add_bytes_unencrypted(node, &fingerprint.encode())
+        .await
+        .map(Some)
+        .map_err(|error| error.to_string())
 }
 
 fn ensure_drafts_reviewed(conn: &rusqlite::Connection, course_id: &str) -> Result<(), String> {
@@ -1692,6 +1732,52 @@ mod tests {
                 .unwrap();
             let credit = &sources_from_json(Some(stored))[0];
             assert_eq!(credit.authors.as_deref(), Some("R. Diestel"));
+            author.node.shutdown().await.unwrap();
+        }
+
+        /// Other devices compare a course by the fingerprint its document
+        /// names, so the author keeps and serves it. A draft has none.
+        #[tokio::test]
+        async fn a_published_course_names_its_fingerprint_and_a_draft_does_not() {
+            use crate::overlap::course::{CourseFingerprint, MAX_BYTES};
+            let author = Author::new().await;
+            author.course_with(None);
+            let text: String = (0..300).map(|n| format!("word{} ", n * n)).collect();
+            author
+                .db
+                .lock()
+                .unwrap()
+                .conn()
+                .execute(
+                    "UPDATE course_elements SET element_type = 'text', content_inline = ?1",
+                    [&text],
+                )
+                .unwrap();
+            let named = |prepared: &PreparedCourse| {
+                let hash = prepared.result.content_hash.clone();
+                let node = &author.node;
+                async move {
+                    content_course::resolve_course_document(node, &hash)
+                        .await
+                        .unwrap()
+                        .fingerprint_hash
+                }
+            };
+            let draft = author.prepare(false).await.unwrap();
+            assert_eq!(named(&draft).await, None);
+
+            let release = author.prepare(true).await.unwrap();
+            let hash = named(&release).await.expect("a fingerprint is named");
+            assert!(release.public_lesson_hashes.contains(&hash));
+            assert_eq!(author.pin(&hash), Some(("course".into(), 0)));
+            let bytes =
+                crate::content_store::content::get_bytes_bounded(&author.node, &hash, MAX_BYTES)
+                    .await
+                    .unwrap();
+            let fingerprint = CourseFingerprint::decode(&bytes).unwrap();
+            let expected =
+                crate::overlap::job::fingerprint_of(vec![("element-package".into(), text)]).await;
+            assert_eq!(Some(fingerprint), expected);
             author.node.shutdown().await.unwrap();
         }
 

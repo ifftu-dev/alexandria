@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 97 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 232 tables, 168 indexes, 3 views, 33 triggers.
+**Schema**: 98 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 235 tables, 168 indexes, 3 views, 33 triggers.
 
 ---
 
@@ -120,6 +120,7 @@ and requires a database's history to be an exact prefix of this list:
 95. `council_cases`
 96. `application_guardian_approval`
 97. `course_credit`
+98. `course_overlap`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -734,6 +735,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `author_username` TEXT
 - `co_instructors_json` TEXT
 - `licence` TEXT
+- `fingerprint_cid` TEXT
 
 #### `element_progress`
 
@@ -809,6 +811,28 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `start_seconds` INTEGER NOT NULL
 - `position` INTEGER NOT NULL default `0`
 - `created_at` TEXT NOT NULL default `datetime('now')`
+
+### Copying checks (3)
+
+#### `course_marks`
+
+- `hash` INTEGER PK
+- `print_id` INTEGER PK → `course_prints.id`
+
+#### `course_marks_sample`
+
+- `one` INTEGER PK
+- `bits` INTEGER NOT NULL
+
+#### `course_prints`
+
+- `id` INTEGER PK
+- `course_id` TEXT NOT NULL → `courses.id`
+- `release` TEXT NOT NULL
+- `source` TEXT NOT NULL
+- `letters` INTEGER NOT NULL default `0`
+- `attempts` INTEGER NOT NULL default `0`
+- `checked_at` INTEGER NOT NULL
 
 ### Assessments (9)
 
@@ -2972,9 +2996,11 @@ erDiagram
     course_elements ||--o{ course_lesson_feedback : element_id
     courses ||--o{ course_lesson_feedback : course_id
     enrollments ||--o{ course_lesson_feedback : enrollment_id
+    course_prints ||--o{ course_marks : print_id
     course_elements ||--o{ course_notes : element_id
     course_chapters ||--o{ course_notes : chapter_id
     enrollments ||--o{ course_notes : enrollment_id
+    courses ||--o{ course_prints : course_id
     courses ||--o{ course_staff_grants : course_id
     courses ||--o{ course_staff_handoffs : course_id
     courses ||--o{ course_staff_lists : course_id
